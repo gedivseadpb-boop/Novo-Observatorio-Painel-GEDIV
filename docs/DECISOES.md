@@ -2,6 +2,17 @@
 
 Formato curto: contexto → decisão → consequência. Decisões novas entram no topo.
 
+## D-15 · Escopo, grupos e Abono de Permanência (28/11/2026)
+- **Decisões da responsável** (pelo chat de dúvidas, encaminhadas com a autorização dela):
+  1. **Abono de Permanência pertence à GEDIV.** O enquadramento como 8ª subcategoria do eixo Tempo de Serviço (`ABONO_PERMANENCIA`, D-10) fica **provisório, a confirmar no documento oficial** "Eixos e grupos da GEDIV" (que lista 7). Na interface, só sai de "Outros benefícios" para Tempo de Serviço depois da confirmação dela.
+  2. **Nome oficial:** "Gerência Executiva de Concessão de Direitos e Vantagens" (igual ao cabeçalho do DOE e ao D-14), em todos os documentos e prompts.
+  3. **Escopo (caminho B):** Observatório do DOE + página de **referência** (grupos, leis, estado de homologação, cobertura). Gestão individual de direitos funcionais fica **fora do escopo** até decisão formal (cadastro funcional, base legal e avaliação de impacto LGPD).
+  4. **Grupos oficiais:** os 16 do catálogo (MAG, SSA, GAJ, FAP, AST, ANS, ESP, DPS, SFT, OSPB, GPC, SEI, SAT, ACI, PPGG, INT). A hipótese de "22 grupos" foi descartada por falta de comprovação.
+  5. **Art. 9º, §2º da Lei 14.386/2026:** pendente; não bloqueia o Observatório.
+  6. **Conferência:** não conferir todo o acervo. 20 DOEs de treino como gabarito; o resto por alerta e amostragem, por ato; o aprendizado de máquina só ordena a fila depois de cerca de 200 conferências (D-13).
+- **Esclarecimentos registrados:** "Condicional" é **condição** (Plena, Condicional, Não informada), dimensão separada da modalidade; grupo não se aplica a Tempo de Serviço e vem do preâmbulo, nunca do cargo da linha; TEC. ADM. segue separado de AST até homologação (D-09). **A verificar:** o catálogo reconhece "profissionais de Educação" como MAG, mas a questão Q4 em `docs/homologacao/questoes-pendentes-gediv.md` segue pendente.
+- **Em aberto para a responsável:** até o acervo ser conferido, o site segue sem dados (D-08) ou mostra números preliminares rotulados?
+
 ## D-14 · Novo cabeçalho do painel aprovado: "Observatório de Dados GEDIV" (28/11/2026)
 - **Decisão da responsável:** layout aprovado por imagem ("Layout aprovado, pode aplicar"). Texto à esquerda "GEDIV · DEREH · SEAD / Gerência Executiva de Concessão de Direitos e Vantagens", logo do Governo da Paraíba em branco, título central "Observatório de Dados GEDIV" com o subtítulo mantido, faixas laranja em cima e embaixo.
 - **Escopo:** só o cabeçalho de `observatorio/web/unificado/index.html` (e do modelo sanitizado). O resto da interface aprovada não mudou. Publicar no site exige autorização à parte.

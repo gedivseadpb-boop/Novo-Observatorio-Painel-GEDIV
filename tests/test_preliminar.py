@@ -1,0 +1,79 @@
+"""Publicação PRELIMINAR (D-16): agregados em conferência, sem dado individual. Dados FICTÍCIOS."""
+from __future__ import annotations
+
+import importlib.util
+import json
+import tempfile
+import unittest
+from datetime import date
+from pathlib import Path
+
+from observatorio.gerencias.gediv import processo as PROC
+from observatorio.nucleo.banco import Banco
+from observatorio.operacao import preliminar as P
+from tests.test_csv_diario import BLOCO
+
+RAIZ = Path(__file__).resolve().parent.parent
+spec = importlib.util.spec_from_file_location("pacote", RAIZ / "scripts" / "preparar_pacote_oficial_pages.py")
+PAC = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(PAC)
+
+
+class TestePreliminar(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.pasta = Path(tmp.name)
+        banco = Banco(self.pasta / "observatorio.sqlite3")
+        try:
+            for i, data in enumerate(("2026-11-10", "2026-10-09")):
+                sha = str(i) * 64
+                banco.con.execute("INSERT INTO arquivo VALUES (?, 10, 'x', 'agora')", (sha,))
+                banco.registrar_leitura(sha, "LIDA", "t", [{"numero": 3, "metodo": "TEXTO", "colunas": 2, "texto": BLOCO,
+                                                            "palavras": 60, "qualidade": "OK"}], f"189{i}", data, None)
+            PROC.classificar_pendentes(banco)
+        finally:
+            banco.fechar()
+        self.saida = self.pasta / "preliminar.json"
+        self.r = P.exportar(self.pasta, date(2026, 11, 1), date(2026, 11, 25), self.saida)
+
+    def test_so_o_periodo_e_sem_dado_individual(self):
+        self.assertEqual(self.r["registros"], 2)                       # só a edição de novembro
+        texto = self.saida.read_text(encoding="utf-8")
+        for proibido in ("FICTICIA", "9000301", "SAD-PSE-2026"):
+            self.assertNotIn(proibido, texto)
+        pacote = json.loads(texto)
+        self.assertEqual({r["process"] for r in pacote["rows"]}, {"P-0001", "P-0002"})
+        self.assertTrue(all(r["server"] == "" and r["registration"] == "" for r in pacote["rows"]))
+
+    def test_validacao_recusa_nome_e_periodo(self):
+        pacote = json.loads(self.saida.read_text(encoding="utf-8"))
+        ruim = json.loads(json.dumps(pacote)); ruim["rows"][0]["server"] = "ALGUEM"
+        with self.assertRaises(P.Recusado):
+            P.validar(ruim)
+        ruim = json.loads(json.dumps(pacote)); ruim["rows"][0]["date"] = "2026-12-01"
+        with self.assertRaises(P.Recusado):
+            P.validar(ruim)
+        ruim = json.loads(json.dumps(pacote)); ruim["rows"][0]["process"] = "SAD-PSE-2026/90301"
+        with self.assertRaises(P.Recusado):
+            P.validar(ruim)
+
+    def test_pacote_do_site_em_modo_preliminar(self):
+        original = PAC.PRELIMINAR_JSON
+        PAC.PRELIMINAR_JSON = self.saida
+        try:
+            site = self.pasta / "site"
+            PAC.construir_pacote_oficial(site)
+            r = PAC.validar_pacote_oficial(site)
+        finally:
+            PAC.PRELIMINAR_JSON = original
+        self.assertEqual((r["estado"], r["registros"]), ("PRELIMINAR", 2))
+        html = (site / "index.html").read_text(encoding="utf-8")
+        self.assertIn("Dados PRELIMINARES · em conferência (01/11 a 25/11/2026)", html)
+        estado = json.loads((site / "estado-publicacao.json").read_text(encoding="utf-8"))
+        self.assertIs(estado["dados_individuais"], False)
+        self.assertIs(estado["dados_conferidos"], False)
+
+
+if __name__ == "__main__":
+    unittest.main()

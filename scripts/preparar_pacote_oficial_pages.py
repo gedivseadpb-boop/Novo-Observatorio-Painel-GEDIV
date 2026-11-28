@@ -28,6 +28,9 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parent.parent
 HTML_ORIGEM = RAIZ / "observatorio" / "web" / "unificado" / "index.html"
 PALETA_JSON = RAIZ / "observatorio" / "web" / "unificado" / "paleta-aprovada.json"
+# Dados PRELIMINARES autorizados (D-16): se o arquivo existir, o site mostra os agregados com aviso visível.
+PRELIMINAR_JSON = RAIZ / "publicacao" / "preliminar.json"
+sys.path.insert(0, str(RAIZ))
 
 ESTADO_ARQUIVO = "estado-publicacao.json"
 PERMITIDOS = {".nojekyll", "index.html", ESTADO_ARQUIVO}
@@ -85,7 +88,7 @@ def _substituir(html: str, antigo: str, novo: str, rotulo: str) -> str:
     return html.replace(antigo, novo, 1)
 
 
-def adaptar_html_oficial_vazio(html_orig: str) -> str:
+def adaptar_html_oficial_vazio(html_orig: str, preliminar: dict | None = None) -> str:
     """Aplica à interface aprovada o estado 'Dados oficiais em validação', sem tocar no arquivo de origem."""
     html = html_orig
 
@@ -105,7 +108,7 @@ def adaptar_html_oficial_vazio(html_orig: str) -> str:
 window.GEDIV_FETCH_DATA=async()=>window.GEDIV_BOOTSTRAP;
 window.GEDIV_READY=(async()=>{
  const d=window.GEDIV_BOOTSTRAP;
- d.rows=[];d.events=[];d.otherPublications=[];
+ d.rows=__ROWS__;d.events=[];d.otherPublications=[];
  d.meta=Object.assign({},d.meta,{coverage:'Dados oficiais em validação: a cobertura das edições ainda não foi validada.',personal:'Nenhum dado individual é publicado neste endereço.'});
  try{const r=await fetch('./estado-publicacao.json',{cache:'no-store',headers:{Accept:'application/json'}});if(r.ok)window.GEDIV_ESTADO_PUBLICACAO=await r.json();}catch(err){console.warn('Estado da publicação indisponível:',err);}
  window.GEDIV_DATA=d;
@@ -158,8 +161,35 @@ window.GEDIV_READY=(async()=>{
                        " if(bx)bx.textContent=isOficialVazio()?'Cobertura das edições ainda não validada. Nenhum número é exibido até a aprovação dos dados.':isAuth?'Registros extraídos sujeitos a conferência documental.':'Dados públicos agregados (sujeitos a conferência); registros individuais protegidos.';",
                        "texto da faixa de cobertura")
 
-    html = _substituir(html, "</head>", ESTILO + "</head>", "</head>")
-    html = _substituir(html, "<body>", '<body class="estado-validacao">', "<body>")
+    if preliminar:
+        per = preliminar["periodo"]
+        rot = f"{per['inicio'][8:10]}/{per['inicio'][5:7]} a {per['fim'][8:10]}/{per['fim'][5:7]}/{per['fim'][:4]}"
+        titulo = f"Dados PRELIMINARES · em conferência ({rot})"
+        texto = ("Extraídos automaticamente do Diário Oficial e ainda não conferidos pela GEDIV; podem mudar. "
+                 "Somente números agregados: nenhum dado individual é publicado.")
+        html = html.replace("isOficialVazio()?'Dados oficiais em validação':edC?", f"isOficialVazio()?{json.dumps(titulo, ensure_ascii=False)}:edC?", 1)
+        html = html.replace("isOficialVazio()?'Cobertura das edições ainda não validada. Nenhum número é exibido até a aprovação dos dados.':",
+                            f"isOficialVazio()?{json.dumps(texto, ensure_ascii=False)}:", 1)
+        html = html.replace("isOficialVazio()?'Dados oficiais em validação':isAuth?", f"isOficialVazio()?{json.dumps("Preliminar · em conferência", ensure_ascii=False)}:isAuth?", 1)
+        linhas = json.dumps(preliminar["rows"], ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+        extra = ("d.dashboard=Object.assign({},d.dashboard,{defaultScope:'pendente'});"
+                 f"d.meta=Object.assign({{}},d.meta,{{verifiedAt:{json.dumps(preliminar['gerado_em'])},version:'Preliminar · em conferência'}});")
+        html = html.replace("d.rows=__ROWS__;", f"window.GEDIV_PRELIMINAR=true;d.rows={linhas};" + "__EXTRA__", 1)
+        html = html.replace(" window.GEDIV_DATA=d;\n return d;\n})();", " window.GEDIV_DATA=d;\n return d;\n})();", 1)
+        html = html.replace("__EXTRA__", "", 1)
+        i = html.index("personal:'Nenhum dado individual é publicado neste endereço.'});") + len("personal:'Nenhum dado individual é publicado neste endereço.'});")
+        html = html[:i] + extra + html[i:]
+        html = html.replace("if(!meta.verifiedAt)$('#bannerText').textContent='Nenhuma edição carregada nesta cópia; consulte a cobertura.'",
+                            "if(!meta.verifiedAt)$('#bannerText').textContent='Nenhuma edição carregada nesta cópia; consulte a cobertura.';"
+                            f"if(window.GEDIV_PRELIMINAR)$('#bannerText').textContent={json.dumps(texto, ensure_ascii=False)}", 1)
+        estilo = ('<style id="estado-preliminar">#banner,.banner{background:#fff7e9!important;border-color:#f8e6c9!important}'
+                  '.banner strong{color:#99744a!important}.banner span{color:#99744a!important}</style>')
+        html = _substituir(html, "</head>", estilo + "</head>", "</head>")
+        html = _substituir(html, "<body>", '<body class="estado-preliminar">', "<body>")
+    else:
+        html = html.replace("d.rows=__ROWS__;", "d.rows=[];", 1)
+        html = _substituir(html, "</head>", ESTILO + "</head>", "</head>")
+        html = _substituir(html, "<body>", '<body class="estado-validacao">', "<body>")
 
     cores_aprovadas = {c.lower() for c in json.loads(PALETA_JSON.read_text(encoding="utf-8"))["cores_hex"]}
     novas = {c.lower() for c in re.findall(r"#[0-9a-fA-F]{3,8}\b", html)} - cores_aprovadas
@@ -167,7 +197,13 @@ window.GEDIV_READY=(async()=>{
     return html
 
 
-def estado_publicacao(gerado_em: str | None = None) -> dict:
+def estado_publicacao(gerado_em: str | None = None, preliminar: dict | None = None) -> dict:
+    if preliminar:
+        return {"estado": "PRELIMINAR", "titulo": "Dados preliminares em conferência", "mensagem": preliminar["aviso"],
+                "dados_publicados": True, "dados_conferidos": False, "cobertura_validada": False,
+                "periodo": preliminar["periodo"], "registros_agregados": len(preliminar["rows"]),
+                "autorizacao": preliminar.get("autorizacao"), "dados_individuais": False,
+                "gerado_em": gerado_em or datetime.now(timezone.utc).isoformat(timespec="seconds")}
     return {
         "estado": "EM_VALIDACAO",
         "titulo": TITULO_AVISO,
@@ -214,6 +250,17 @@ def validar_pacote_oficial(pasta: Path, permitir_cname: bool = False) -> dict:
 
     boot = _bootstrap(html)
     assert "/api/pdf/" not in json.dumps(boot, ensure_ascii=False), "Rota de PDF privado nos dados embutidos"
+    if estado.get("estado") == "PRELIMINAR":
+        from observatorio.operacao import preliminar as P
+        m = re.search(r"window\.GEDIV_PRELIMINAR=true;d\.rows=", html)
+        assert m and html.count("window.GEDIV_PRELIMINAR=true") == 1, "Linhas preliminares ausentes"
+        rows, _ = json.JSONDecoder().raw_decode(html, m.end())
+        P.validar({"estado": "PRELIMINAR", "periodo": estado["periodo"], "rows": rows})
+        assert estado.get("registros_agregados") == len(rows) and estado.get("dados_individuais") is False
+        assert "Dados PRELIMINARES" in html and '<body class="estado-preliminar">' in html, "Aviso preliminar ausente"
+        assert 'id="avisoValidacao"' not in html
+        assert html.count('data-view="') >= 7 and html.count("\r\n") == 0
+        return {"arquivos": arquivos, "registros": len(rows), "estado": "PRELIMINAR"}
     for chave in ("rows", "events", "otherPublications"):
         assert boot.get(chave) == [], f"O pacote oficial vazio não pode trazer registros em {chave}"
     assert estado.get("estado") == "EM_VALIDACAO" and estado.get("dados_publicados") is False, "Estado da publicação inválido"
@@ -238,13 +285,18 @@ def construir_pacote_oficial(saida: Path, gerado_em: str | None = None) -> Path:
     if saida.exists():
         shutil.rmtree(saida)
     saida.mkdir(parents=True)
-    html = adaptar_html_oficial_vazio(HTML_ORIGEM.read_text(encoding="utf-8"))
+    preliminar = json.loads(PRELIMINAR_JSON.read_text(encoding="utf-8")) if PRELIMINAR_JSON.is_file() else None
+    if preliminar:
+        from observatorio.operacao import preliminar as P
+        P.validar(preliminar)
+    html = adaptar_html_oficial_vazio(HTML_ORIGEM.read_text(encoding="utf-8"), preliminar)
     (saida / ".nojekyll").write_text("", encoding="utf-8", newline="\n")
     (saida / "index.html").write_text(html, encoding="utf-8", newline="\n")
-    (saida / ESTADO_ARQUIVO).write_text(json.dumps(estado_publicacao(gerado_em), ensure_ascii=False, indent=1) + "\n",
+    (saida / ESTADO_ARQUIVO).write_text(json.dumps(estado_publicacao(gerado_em, preliminar), ensure_ascii=False, indent=1) + "\n",
                                         encoding="utf-8", newline="\n")
     validar_pacote_oficial(saida)
-    print(f"Pacote oficial validado em: {saida} (estado vazio: {TITULO_AVISO}; 0 registros; sem dados fictícios)")
+    r = validar_pacote_oficial(saida)
+    print(f"Pacote oficial validado em: {saida} (estado: {r['estado']}; {r['registros']} registros agregados; sem dados individuais)")
     return saida
 
 

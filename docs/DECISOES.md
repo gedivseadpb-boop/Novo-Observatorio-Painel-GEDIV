@@ -2,6 +2,11 @@
 
 Formato curto: contexto → decisão → consequência. Decisões novas entram no topo.
 
+## D-16 · Publicação PRELIMINAR de novembro/2026 no site público (28/11/2026)
+- **Decisão da responsável:** "Autorizo publicar no site público os dados agregados de novembro de 2026 (01/11 a 25/11), como PRELIMINARES, em conferência, com aviso visível. Sem nomes, matrículas ou CSV. Esta decisão altera a regra D-08 apenas para este caso."
+- **Implementação:** `exportar-preliminar` (no PC dela) gera `publicacao/preliminar.json` a partir do banco privado: só decisões originais em conferência do período, sem nome, matrícula, lotação, cargo ou trecho; processo trocado por código sequencial (P-0001), só para contar. Verificação fechada antes de gravar e antes de publicar. O site mostra a faixa "Dados PRELIMINARES · em conferência (01/11 a 25/11/2026)"; exportação de lista continua bloqueada.
+- **Limite:** vale só para esse período; outro período exige nova autorização.
+
 ## D-15 · Escopo, grupos e Abono de Permanência (28/11/2026)
 - **Decisões da responsável** (pelo chat de dúvidas, encaminhadas com a autorização dela):
   1. **Abono de Permanência pertence à GEDIV.** O enquadramento como 8ª subcategoria do eixo Tempo de Serviço (`ABONO_PERMANENCIA`, D-10) fica **provisório, a confirmar no documento oficial** "Eixos e grupos da GEDIV" (que lista 7). Na interface, só sai de "Outros benefícios" para Tempo de Serviço depois da confirmação dela.

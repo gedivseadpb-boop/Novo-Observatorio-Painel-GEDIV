@@ -1,0 +1,97 @@
+"""Exportação PRELIMINAR para o site público (D-16): decisões ainda em conferência, de um período autorizado,
+sem nenhum dado individual.
+
+    python -m observatorio.operacao exportar-preliminar --inicio 2026-11-01 --fim 2026-11-25 --dados C:\\GEDIV\\dados --saida C:\\GEDIV\\repo\\publicacao\\preliminar.json
+
+Cada decisão vira uma linha só com campos de classificação (data, resenha, página, link oficial, eixo, modalidade,
+condição, grupo, serviço, resultado). Nome, matrícula, lotação, cargo, trecho, revisor e justificativa saem vazios;
+o número do processo é trocado por um código sequencial ("P-0001"), só para contar processos distintos.
+O arquivo passa por uma verificação fechada (lista de campos permitidos + padrões de CPF, matrícula e processo) e,
+se passar, pode ir ao repositório: o site o publica com o aviso "PRELIMINAR · em conferência".
+"""
+from __future__ import annotations
+
+import json
+import re
+from datetime import date, datetime, timezone
+from pathlib import Path
+
+VERSAO = "preliminar-2026.11.28"
+CAMPOS = ("id", "act", "resenha_id", "date", "resenha", "orgao", "actType", "natureza", "axis", "modality", "condition",
+          "group", "groupCanonical", "groupExpression", "groupLabel", "groupPendingConfirmation", "category", "merit",
+          "validation", "page", "url", "process", "levelFrom", "levelTo", "levelTransition", "levelStatus",
+          "levelLabel", "levelReason", "refeito", "semEfeito", "sourceMention")
+VAZIOS = ("server", "registration", "lotacao", "cargo", "evidence", "revisor", "revisadoEm", "justificativa",
+          "preliminaryReview", "levelNote", "dateExpediente", "resultadoOriginal", "origemTempo")
+PROIBIDOS = (
+    (re.compile(r"\b\d{3}\.\d{3}\.\d{3}-\d{2}\b"), "CPF"),
+    (re.compile(r"\b[A-Z]{2,6}-(?:PSE|PRC|OFI)-\d{4}[/-]\d+"), "número de processo"),
+    (re.compile(r"\b\d{3}\.?\d{3}-\d\b|\b\d{5,6}-\d\b"), "matrícula"),
+    (re.compile(r"[A-Za-z]:[\\/]+(?:Users|GEDIV)[\\/]+", re.I), "caminho local"),
+    (re.compile(r"/api/pdf/"), "rota de PDF privado"),
+)
+
+
+class Recusado(ValueError):
+    pass
+
+
+def validar(pacote: dict) -> dict:
+    """Verificação fechada: só campos permitidos, nada individual, só decisões em conferência do período."""
+    if pacote.get("estado") != "PRELIMINAR":
+        raise Recusado("estado deve ser PRELIMINAR")
+    ini, fim = date.fromisoformat(pacote["periodo"]["inicio"]), date.fromisoformat(pacote["periodo"]["fim"])
+    for r in pacote["rows"]:
+        extras = set(r) - set(CAMPOS) - set(VAZIOS) - {"detalhe", "retificacoesAplicadas", "conflitoAberto", "pdfNoAcervo", "urlOficial"}
+        if extras:
+            raise Recusado(f"campos não permitidos: {sorted(extras)}")
+        if any(r.get(c) for c in VAZIOS) or r.get("detalhe") or r.get("urlOficial") or r.get("pdfNoAcervo"):
+            raise Recusado("linha com dado individual preenchido")
+        if not re.fullmatch(r"P-\d{4,6}|", r.get("process") or ""):
+            raise Recusado("processo deve estar pseudonimizado (P-0001)")
+        if not ini <= date.fromisoformat(r["date"][:10]) <= fim:
+            raise Recusado(f"decisão fora do período autorizado: {r['date']}")
+        if r.get("validation") != "pendente" or r.get("natureza") != "original":
+            raise Recusado("só decisões originais em conferência entram no preliminar")
+    texto = json.dumps(pacote, ensure_ascii=False)
+    for padrao, motivo in PROIBIDOS:
+        if padrao.search(texto):
+            raise Recusado(f"dado proibido encontrado ({motivo})")
+    return {"registros": len(pacote["rows"]), "periodo": pacote["periodo"]}
+
+
+def exportar(dados, inicio: date, fim: date, saida) -> dict:
+    from ..nucleo.banco import Banco
+    from ..painel import adaptador, indicadores
+    banco = Banco(Path(dados) / "observatorio.sqlite3")
+    try:
+        linhas = indicadores.painel(banco, {"escopo": "pendente"}, indicadores.GERENCIA_PERFIL)["linhas"]
+    finally:
+        banco.fechar()
+    rows, pseud = [], {}
+    for l in linhas:
+        r = adaptador.backend_para_frontend_linha(l)
+        d = (r.get("date") or "")[:10]
+        if not d or not inicio <= date.fromisoformat(d) <= fim:
+            continue
+        if r.get("natureza") != "original" or r.get("validation") != "pendente":
+            continue
+        proc = (r.get("process") or "").strip()
+        codigo = pseud.setdefault(proc, f"P-{len(pseud) + 1:04d}") if proc else ""
+        limpa = {c: r.get(c) for c in CAMPOS}
+        limpa.update({c: "" for c in VAZIOS})
+        limpa.update(process=codigo, date=d, detalhe={}, retificacoesAplicadas=[], conflitoAberto=False)
+        rows.append(limpa)
+    pacote = {"estado": "PRELIMINAR", "versao": VERSAO, "periodo": {"inicio": inicio.isoformat(), "fim": fim.isoformat()},
+              "gerado_em": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+              "aviso": "Dados PRELIMINARES, em conferência pela GEDIV: extraídos automaticamente do Diário Oficial e "
+                       "ainda não conferidos. Podem mudar. Nenhum dado individual é publicado.",
+              "autorizacao": "D-16 (responsável pelo projeto, 28/11/2026)", "rows": rows}
+    resumo = validar(pacote)
+    destino = Path(saida)
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    destino.write_text(json.dumps(pacote, ensure_ascii=False, indent=0) + "\n", encoding="utf-8", newline="\n")
+    resumo.update(arquivo=str(destino), processos_distintos=len(pseud),
+                  deferidos=sum(r["merit"] == "deferido" for r in rows),
+                  indeferidos=sum(r["merit"] == "indeferido" for r in rows))
+    return resumo

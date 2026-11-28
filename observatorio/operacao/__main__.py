@@ -31,6 +31,8 @@
     python -m observatorio.operacao configurar-revisao --autor USUARIO --dados PASTA
     python -m observatorio.operacao gerar-revisao --dados PASTA / aplicar-revisao --dados PASTA
         revisão pela planilha PASTA/revisao/revisao-pendente.xlsx (Excel ou Drive), aplicada com auditoria
+    python -m observatorio.operacao exportar-preliminar --inicio AAAA-MM-DD --fim AAAA-MM-DD --dados PASTA --saida ARQ.json
+        agregados PRELIMINARES (em conferência, sem dado individual) para o site público, só com autorização (D-16)
     python -m observatorio.operacao exportar-csv --dados PASTA
         CSV diário em PASTA/exportacao: completo (interno) e público (só conferidos, iniciais e matrícula mascarada)
     python -m observatorio.operacao agendar-windows --dados PASTA [--aplicar]
@@ -77,7 +79,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="observatorio.operacao", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("comando", choices=["executar", "demonstracao", "publicar-snapshot-publico", "gerar-candidato-snapshot",
                                         "promover-snapshot-publico", "revogar-snapshot-publico", "backup", "restaurar",
-                                        "rotina-diaria", "exportar-csv", "gerar-revisao", "aplicar-revisao", "configurar-revisao", "agendar-windows", "prova-coleta", "validar-real", "ouro", "corpus",
+                                        "rotina-diaria", "exportar-csv", "exportar-preliminar", "gerar-revisao", "aplicar-revisao", "configurar-revisao", "agendar-windows", "prova-coleta", "validar-real", "ouro", "corpus",
                                         "sonda", "coletar-dia", "coletar-intervalo", "cobertura", "reabrir", "liberar-fonte"])
     ap.add_argument("origem", nargs="?")
     ap.add_argument("--dados", default="dados")
@@ -119,6 +121,12 @@ def main(argv=None) -> int:
             r = RP.aplicar(a.dados, a.arquivo, a.autor)
         print(json.dumps(r, ensure_ascii=False, indent=2))
         return saida.CONCLUIDO_COM_PENDENCIAS if r.get("recusadas") else saida.SUCESSO
+    if a.comando == "exportar-preliminar":
+        from . import preliminar
+        if not (a.inicio and a.fim and a.saida):
+            ap.error("exportar-preliminar exige --inicio, --fim e --saida")
+        print(json.dumps(preliminar.exportar(a.dados, a.inicio, a.fim, a.saida), ensure_ascii=False, indent=2))
+        return saida.SUCESSO
     if a.comando == "exportar-csv":
         from . import csv_diario
         print(json.dumps(csv_diario.exportar(a.dados), ensure_ascii=False, indent=2))

@@ -2,6 +2,12 @@
 
 Formato curto: contexto → decisão → consequência. Decisões novas entram no topo.
 
+## D-17 · Dados completos no painel privado; anonimização só no público (28/11/2026)
+- **Decisão da responsável:** "vamos anonimizar os dados somente no público e eu falarei como. O painel privado pode conter os dados."
+- **Painel privado** (computador dela ou futuro servidor com login, B-08): mantém todos os dados (nome, matrícula, processo, lotação, cargo, trecho e PDF). Continua fora do Git e de qualquer lugar público.
+- **Site público:** só recebe dados anonimizados. **A forma de anonimizar será definida pela responsável.** Até ela definir, vale o que já está em vigor: agregados sem nenhum dado individual (D-16) e CSV público com iniciais e matrícula na opção B (D-12), este sem publicação autorizada.
+- **Não muda:** o repositório continua sem dados pessoais (regra 1 do AGENTS.md).
+
 ## D-16 · Publicação PRELIMINAR de novembro/2026 no site público (28/11/2026)
 - **Decisão da responsável:** "Autorizo publicar no site público os dados agregados de novembro de 2026 (01/11 a 25/11), como PRELIMINARES, em conferência, com aviso visível. Sem nomes, matrículas ou CSV. Esta decisão altera a regra D-08 apenas para este caso."
 - **Implementação:** `exportar-preliminar` (no PC dela) gera `publicacao/preliminar.json` a partir do banco privado: só decisões originais em conferência do período, sem nome, matrícula, lotação, cargo ou trecho; processo trocado por código sequencial (P-0001), só para contar. Verificação fechada antes de gravar e antes de publicar. O site mostra a faixa "Dados PRELIMINARES · em conferência (01/11 a 25/11/2026)"; exportação de lista continua bloqueada.

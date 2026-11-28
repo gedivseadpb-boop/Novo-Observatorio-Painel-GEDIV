@@ -1,6 +1,6 @@
 # Retomada do trabalho (para Antigravity, Claude, Codex ou outra IA)
 
-Atualizado em 26/11/2026. Leia este arquivo inteiro antes de agir. Depois leia, nesta ordem: `AGENTS.md`, `docs/CHECKPOINT.md`, `docs/DECISOES.md` (D-11) e `docs/BLOQUEIOS.md`.
+Atualizado em 28/11/2026. Leia este arquivo inteiro antes de agir. **Para o Antigravity (ou outra IA que entre agora), leia primeiro `docs/RELATORIO_ANTIGRAVITY.md`**, que resume tudo. Depois leia, nesta ordem: `AGENTS.md`, `docs/CHECKPOINT.md`, `docs/DECISOES.md` (D-11) e `docs/BLOQUEIOS.md`.
 
 ## ORDEM COMBINADA COM A RESPONSÁVEL (27/11/2026) — leia antes de agir
 1. **Primeiro: ajustar a tela.** A responsável vai preencher a planilha-modelo `docs/modelos/dicionario-e-modelo-revisao.xlsx` (dados fictícios, editável) com a organização correta dos eixos, colunas e categorias da GEDIV. A IA analisa a viabilidade, propõe as mudanças nas regras (nova versão, com homologação dela) e na interface, e implementa só com a aprovação dela.

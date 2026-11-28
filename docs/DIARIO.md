@@ -28,6 +28,13 @@ retome de onde parou. Complementa o `docs/CHECKPOINT.md` (último estado verific
 
 ## Registros
 
+### 2026-11-28 — relatório de situação para o Antigravity
+
+- **Quem fez:** Agente de IA (Claude), a pedido da responsável pelo projeto
+- **O que mudou:** criado `docs/RELATORIO_ANTIGRAVITY.md` (estado, decisões D-11 a D-17, ordem combinada, pendências, comandos e regras de registro); publicação preliminar de novembro (D-16) e anonimização só no público (D-17) implementadas e registradas
+- **Evidência:** suíte 739 aprovados (1 falha conhecida sem Tesseract); site público conferido no ar com o cabeçalho aprovado e sem dados
+- **Próximo passo:** a responsável roda `exportar-preliminar` no PC e envia `publicacao/preliminar.json`; depois, ajuste dos eixos pela planilha-modelo
+
 ### 2026-11-26 — reconciliação em somente leitura entre banco (3.821 vigentes) e painel (3.702 originais)
 
 - **Quem fez:** Agente de IA (Antigravity), a pedido da responsável pelo projeto

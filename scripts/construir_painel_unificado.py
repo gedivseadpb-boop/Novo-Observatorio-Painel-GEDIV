@@ -1607,6 +1607,68 @@ function levelChartHorizontal(){
     a_ls2 = "$('#levelReconcileNoteH').addEventListener('click',e=>{if(e.target.closest('#openHzMatrix'))openHorizontalLevelDialog(S.group);});"
     assert html.count(a_ls2) == 1
     html = html.replace(a_ls2, a_ls2 + "\n $('#openAeIcon')?.addEventListener('click',()=>openGroupLevelDialog(S.group));\n $('#openHzIcon')?.addEventListener('click',()=>openHorizontalLevelDialog(S.group));", 1)
+    # D-22: seta ↗ EM CADA NÍVEL (Vertical A–F e Horizontal I–X) abrindo a janela daquele nível, com os registros dele.
+    janela_nivel = """function openLevelWindow(kind,code){
+ const base=window.GEDIV_MODEL.dashboardModel(data,{...S,level:'',card:'',groupNames}).rows;
+ const prog=base.filter(r=>r.axis==='progressao'&&(!S.group||(S.group==='NAO_INFORMADO'?!r.group:r.group===S.group)));
+ let rows,tituloNivel,desc,universo,transicao;
+ if(kind==='V'){
+  universo=prog.filter(r=>r.modality==='Vertical');rows=universo.filter(r=>r.levelStatus===code);
+  const meta=LEVEL_META[code]||{label:`Nível ${code}`,desc:''};tituloNivel=`${meta.label} · Progressão Vertical`;desc=meta.desc;transicao=r=>r.levelTransition||'';
+ }else{
+  universo=prog.filter(r=>r.modality==='Horizontal');const info=new Map(universo.map(r=>[r,horizontalLevelOf(r)]));
+  const rot={INDEFERIDO:['Indeferidas (sem nível)','Progressão horizontal indeferida; não há nível a efetivar.'],NAO_LIDO:['Deferidas sem nível lido','Deferida, mas o nível não constava na publicação ou não pôde ser extraído.'],ESTRUTURA:['Em classes (não níveis)','Publicada com classes A–F, não com níveis; mantida como publicada.']};
+  if(rot[code]){rows=universo.filter(r=>info.get(r).status===code);tituloNivel=`${rot[code][0]} · Progressão Horizontal`;desc=rot[code][1];}
+  else{rows=universo.filter(r=>{const h=info.get(r);return h.status==='NIVEL'&&h.to===code;});tituloNivel=`${hLevelLabel(code)} · Progressão Horizontal`;desc=`Progressão horizontal com nível de destino ${hLevelKey(code)}. "NÍVEL n" e o romano equivalente contam juntos.`;}
+  transicao=r=>{const h=info.get(r);return h&&h.transition?h.transition:'';};
+ }
+ const d=rows.filter(r=>r.merit==='deferido').length,i=rows.filter(r=>r.merit==='indeferido').length,n=rows.length;
+ const cont=(f)=>{const m=new Map();for(const r of rows){const k=f(r);if(k)m.set(k,(m.get(k)||0)+1);}return [...m.entries()].sort((a,b)=>b[1]-a[1]);};
+ const grupos=cont(r=>r.group?labelGroup(r.group):'Grupo não informado').map(([g,c])=>`${esc(g)} (${c})`).join(', ')||'—';
+ const trans=cont(transicao).map(([t,c])=>`${esc(t)} (${c})`).join(', ')||'—';
+ const pub=kind==='H'?cont(r=>(r.detalhe||{}).nivel_publicado).map(([t,c])=>`${esc(t)} (${c})`).join(', '):'';
+ const LIM=300,mostra=[...rows].sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,LIM);
+ const linha=r=>`<tr><td class="nowrap" data-label="Data">${esc(dt(r.date))}</td><td class="nowrap" data-label="Resenha">${esc(r.resenha||'')}</td><td class="nowrap" data-label="Processo">${esc(r.process||'—')}</td><td data-label="Servidor">${esc(r.server||'—')}</td><td class="nowrap" data-label="Grupo">${esc(r.group?labelGroup(r.group):'—')}</td><td class="nowrap" data-label="Transição">${esc(transicao(r)||'—')}</td><td class="nowrap" data-label="Resultado">${esc(r.merit||'')}</td></tr>`;
+ const body=`<p>${esc(desc)}</p>
+ <div class="reconcile-box">
+  <div class="reconcile-item"><small>Neste nível</small><b>${n}</b><span>${d} D · ${i} I${universo.length?` · ${pct(n,universo.length)} das ${universo.length} ${kind==='V'?'verticais':'horizontais'}`:''}</span></div>
+  <div class="reconcile-item"><small>Grupos</small><span>${grupos}</span></div>
+  <div class="reconcile-item"><small>Transições lidas</small><span>${trans}</span></div>${pub?`<div class="reconcile-item"><small>Como saiu no DOE</small><span>${pub}</span></div>`:''}
+ </div>
+ ${n?`<div class="table-scroll"><table class="dialog-table is-cards-sm"><thead><tr><th>Data</th><th>Resenha</th><th>Processo</th><th>Servidor</th><th>Grupo</th><th>Transição</th><th>Resultado</th></tr></thead><tbody>${mostra.map(linha).join('')}</tbody></table></div>${n>LIM?`<div class="reconcile-note">Mostrando as ${LIM} mais recentes de ${n}. Use os filtros da tela para ver todas.</div>`:''}`:'<div class="empty-small">Nenhuma decisão neste nível no recorte atual.</div>'}`;
+ openDialog(tituloNivel,body,{wide:true});
+}
+"""
+    a_sb2 = "function serviceBars(rows){"
+    assert html.count(a_sb2) == 1
+    html = html.replace(a_sb2, janela_nivel + a_sb2, 1)
+    seta_v = ('<span class="lvl-open" role="button" tabindex="0" data-open-level="${esc(lv.code)}" '
+              'aria-label="Abrir a janela do ${esc(lv.label)}" title="Abrir a janela do ${esc(lv.label)}">↗</span>')
+    a_rv = '<span class="result-track">${barHtml}</span><b>${txt}</b></button>`;'
+    assert html.count(a_rv) == 1
+    html = html.replace(a_rv, '<span class="result-track">${barHtml}</span><b>${txt}</b>' + seta_v + '</button>`;', 1)
+    seta_h = ('<span class="lvl-open" role="button" tabindex="0" data-open-hlevel="${esc(e.to)}" '
+              'aria-label="Abrir a janela do ${esc(hLevelLabel(e.to))}" title="Abrir a janela do ${esc(hLevelLabel(e.to))}">↗</span>')
+    a_rh = '</span></span><b>${txt}</b></div>`;};'
+    assert html.count(a_rh) == 1
+    html = html.replace(a_rh, '</span></span><b>${txt}</b>' + seta_h + '</div>`;};', 1)
+    seta_m = ('<span class="lvl-open" role="button" tabindex="0" data-open-hlevel="${s}" '
+              'aria-label="Abrir a janela: ${esc(label)}" title="Abrir a janela: ${esc(label)}">↗</span>')
+    a_rm = "<b>${n?(isPct?pct(n,total):n):'—'}</b></div>`;};"
+    assert html.count(a_rm) == 1
+    html = html.replace(a_rm, "<b>${n?(isPct?pct(n,total):n):'—'}</b>" + seta_m + "</div>`;};", 1)
+    a_ls3 = "$('#openAeIcon')?.addEventListener('click',()=>openGroupLevelDialog(S.group));"
+    assert html.count(a_ls3) == 1
+    html = html.replace(a_ls3, a_ls3 + r"""
+ const abreNivel=(e,kind,attr)=>{const a=e.target.closest('['+attr+']');if(!a)return false;if(e.type==='keydown'&&!(e.key==='Enter'||e.key===' '))return false;e.preventDefault();e.stopPropagation();openLevelWindow(kind,a.getAttribute(attr));return true;};
+ $('#levelChart').addEventListener('click',e=>abreNivel(e,'V','data-open-level'),true);
+ $('#levelChart').addEventListener('keydown',e=>abreNivel(e,'V','data-open-level'),true);
+ $('#levelChartH').addEventListener('click',e=>abreNivel(e,'H','data-open-hlevel'),true);
+ $('#levelChartH').addEventListener('keydown',e=>abreNivel(e,'H','data-open-hlevel'),true);""", 1)
+    html = html.replace("</head>", "<style>#levelChart .group-row,#levelChartH .group-row{grid-template-columns:minmax(132px,41%) minmax(40px,1fr) 70px 24px!important}"
+                        ".lvl-open{cursor:pointer;color:#1265ef;font-weight:700;text-align:center;border-radius:5px;line-height:20px}"
+                        ".lvl-open:hover,.lvl-open:focus-visible{background:#ecf4ff;outline:2px solid #175ca8}"
+                        "@media print{.lvl-open{display:none!important}}</style></head>", 1)
     a_pr = "#openAeMatrix{display:none!important}"
     assert html.count(a_pr) == 1
     html = html.replace(a_pr, "#openAeMatrix,#openHzMatrix{display:none!important}", 1)

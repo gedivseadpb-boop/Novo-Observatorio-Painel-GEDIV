@@ -340,7 +340,7 @@ body{background:#f3f7fb!important}
  #connectionBar,#receivedSummaryBar,.back-button,.clear-inline,.active-filters button b,.metric-switch,#toggleZeroGroups,#openAeMatrix,#openHzMatrix{display:none!important}
 }
 </style>
-<style id="layout-cabecalho-2026-11-28">.topbar{position:relative;border-top:5px solid #ff973c;border-bottom:4px solid #ff973c!important;min-height:86px!important}.brand{flex:0 0 auto!important;gap:22px!important}.brand-org{align-items:flex-end;text-align:right;gap:2px!important}.brand-org b{font-size:13px;letter-spacing:.2px}.brand-org small{font-size:11px!important;color:#fff!important;font-weight:600}.brand img{width:150px!important;max-height:56px!important;filter:grayscale(1) invert(1) contrast(1.6);mix-blend-mode:screen}.header-title{flex:1 1 auto;text-align:center;border-right:1px solid rgba(255,255,255,.17);padding-right:26px}.header-title h1{font-size:24px!important}.header-title p{font-size:12px!important}@media(max-width:1100px){.brand-org{display:none}}@media(max-width:700px){.header-title{text-align:left;border-right:0;padding-right:0}}</style><style>#levelChartH .group-row{grid-template-columns:minmax(132px,46%) minmax(38px,1fr) 84px}#groupCard{grid-column:1 / -1}</style></head>
+<style id="layout-cabecalho-2026-11-28">.topbar{position:relative;border-top:5px solid #ff973c;border-bottom:4px solid #ff973c!important;min-height:86px!important}.brand{flex:0 0 auto!important;gap:22px!important}.brand-org{align-items:flex-end;text-align:right;gap:2px!important}.brand-org b{font-size:13px;letter-spacing:.2px}.brand-org small{font-size:11px!important;color:#fff!important;font-weight:600}.brand img{width:150px!important;max-height:56px!important;filter:grayscale(1) invert(1) contrast(1.6);mix-blend-mode:screen}.header-title{flex:1 1 auto;text-align:center;border-right:1px solid rgba(255,255,255,.17);padding-right:26px}.header-title h1{font-size:24px!important}.header-title p{font-size:12px!important}@media(max-width:1100px){.brand-org{display:none}}@media(max-width:700px){.header-title{text-align:left;border-right:0;padding-right:0}}</style><style>#levelChartH .group-row{grid-template-columns:minmax(132px,46%) minmax(38px,1fr) 84px}#groupCard{grid-column:1 / -1}</style><style>#levelChart .group-row,#levelChartH .group-row{grid-template-columns:minmax(132px,41%) minmax(40px,1fr) 70px 24px!important}.lvl-open{cursor:pointer;color:#1265ef;font-weight:700;text-align:center;border-radius:5px;line-height:20px}.lvl-open:hover,.lvl-open:focus-visible{background:#ecf4ff;outline:2px solid #175ca8}@media print{.lvl-open{display:none!important}}</style></head>
 <body><a href="#reportRoot" class="skip-link">Pular para o conteúdo principal</a><section id="connectionBar" style="background:#eaf6f1;border:1px solid #a8cfbf;padding:12px 20px;display:flex;gap:14px;align-items:center;flex-wrap:wrap"><strong id="connectionState" role="status">Conectando ao servidor GEDIV…</strong><span class="auth-pill is-public" id="authBadge">Consulta pública (dados individuais restritos)</span><span class="static-badge" id="staticBadge" hidden>Modo consulta estática</span><button type="button" id="authToggleBtn">Acesso da gerência</button><button type="button" id="logoutBtn" hidden>Encerrar sessão</button><button id="refreshData">Atualizar dados</button><button id="receiveBatch">Receber lote oficial</button></section>
 <section class="received-summary is-collapsed" id="receivedSummaryBar" aria-label="Dados recebidos"><div><strong id="receivedTotal">328 registros recebidos</strong><span class="received-meta-pill" id="receivedMetaPill"></span><p id="receivedValidation">327 em conferência · 0 conferidos · 1 rejeitados</p><p id="scopeNotice">PRÉVIA: os resultados extraídos abaixo aguardam conferência documental. Nenhum registro foi homologado por esta visualização.</p></div><label>Dados exibidos no painel <select id="validationScope" aria-label="Situação dos dados no dashboard"><option value="pendente">Em conferência (327)</option><option value="conferido">Conferidos (0)</option></select></label><button type="button" id="toggleReceivedSummary" aria-expanded="false">Expandir detalhes ▾</button></section>
 <dialog id="batchDialog" aria-labelledby="batchDialogTitle"><div class="dialog-head"><div><span class="eyebrow">ADMINISTRAÇÃO · VALIDAÇÃO PRELIMINAR DE LOTE</span><h2 id="batchDialogTitle">Validar lote oficial (sem importação no banco)</h2></div><button type="button" id="closeBatchTop" class="icon-btn" aria-label="Fechar janela">×</button></div><div class="dialog-body"><p>Validação estrutural e verificação de duplicidades com registro em auditoria. <strong>Os registros são apenas validados e NÃO são incorporados ao banco principal nesta etapa (importação definitiva: pendência operacional).</strong></p><input type="file" id="batchFile" accept="application/json,.json" aria-label="Arquivo do lote"><details><summary>Colar conteúdo JSON do lote</summary><textarea id="batchText" aria-label="Lote JSON" placeholder="Cole aqui o JSON do lote oficial..."></textarea></details><p id="batchResult" role="status"></p></div><div class="dialog-footer"><button type="button" id="closeBatch" class="btn-secondary">Fechar</button><button type="button" id="sendBatch">Validar lote (sem importar)</button></div></dialog>
@@ -1157,6 +1157,36 @@ function openHorizontalLevelDialog(groupId){
  <div class="reconcile-note"><b>Leitura:</b> nenhuma decisão some dos totais globais. Cada linha é o nível de <b>destino</b> da progressão; as transições mostram de onde cada uma saiu. Níveis publicados como "NÍVEL n" aparecem no mesmo item do romano equivalente.</div>`;
  openDialog(`${scopeTitle} · Progressão Horizontal (níveis)`,body,{wide:true});
 }
+function openLevelWindow(kind,code){
+ const base=window.GEDIV_MODEL.dashboardModel(data,{...S,level:'',card:'',groupNames}).rows;
+ const prog=base.filter(r=>r.axis==='progressao'&&(!S.group||(S.group==='NAO_INFORMADO'?!r.group:r.group===S.group)));
+ let rows,tituloNivel,desc,universo,transicao;
+ if(kind==='V'){
+  universo=prog.filter(r=>r.modality==='Vertical');rows=universo.filter(r=>r.levelStatus===code);
+  const meta=LEVEL_META[code]||{label:`Nível ${code}`,desc:''};tituloNivel=`${meta.label} · Progressão Vertical`;desc=meta.desc;transicao=r=>r.levelTransition||'';
+ }else{
+  universo=prog.filter(r=>r.modality==='Horizontal');const info=new Map(universo.map(r=>[r,horizontalLevelOf(r)]));
+  const rot={INDEFERIDO:['Indeferidas (sem nível)','Progressão horizontal indeferida; não há nível a efetivar.'],NAO_LIDO:['Deferidas sem nível lido','Deferida, mas o nível não constava na publicação ou não pôde ser extraído.'],ESTRUTURA:['Em classes (não níveis)','Publicada com classes A–F, não com níveis; mantida como publicada.']};
+  if(rot[code]){rows=universo.filter(r=>info.get(r).status===code);tituloNivel=`${rot[code][0]} · Progressão Horizontal`;desc=rot[code][1];}
+  else{rows=universo.filter(r=>{const h=info.get(r);return h.status==='NIVEL'&&h.to===code;});tituloNivel=`${hLevelLabel(code)} · Progressão Horizontal`;desc=`Progressão horizontal com nível de destino ${hLevelKey(code)}. "NÍVEL n" e o romano equivalente contam juntos.`;}
+  transicao=r=>{const h=info.get(r);return h&&h.transition?h.transition:'';};
+ }
+ const d=rows.filter(r=>r.merit==='deferido').length,i=rows.filter(r=>r.merit==='indeferido').length,n=rows.length;
+ const cont=(f)=>{const m=new Map();for(const r of rows){const k=f(r);if(k)m.set(k,(m.get(k)||0)+1);}return [...m.entries()].sort((a,b)=>b[1]-a[1]);};
+ const grupos=cont(r=>r.group?labelGroup(r.group):'Grupo não informado').map(([g,c])=>`${esc(g)} (${c})`).join(', ')||'—';
+ const trans=cont(transicao).map(([t,c])=>`${esc(t)} (${c})`).join(', ')||'—';
+ const pub=kind==='H'?cont(r=>(r.detalhe||{}).nivel_publicado).map(([t,c])=>`${esc(t)} (${c})`).join(', '):'';
+ const LIM=300,mostra=[...rows].sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,LIM);
+ const linha=r=>`<tr><td class="nowrap" data-label="Data">${esc(dt(r.date))}</td><td class="nowrap" data-label="Resenha">${esc(r.resenha||'')}</td><td class="nowrap" data-label="Processo">${esc(r.process||'—')}</td><td data-label="Servidor">${esc(r.server||'—')}</td><td class="nowrap" data-label="Grupo">${esc(r.group?labelGroup(r.group):'—')}</td><td class="nowrap" data-label="Transição">${esc(transicao(r)||'—')}</td><td class="nowrap" data-label="Resultado">${esc(r.merit||'')}</td></tr>`;
+ const body=`<p>${esc(desc)}</p>
+ <div class="reconcile-box">
+  <div class="reconcile-item"><small>Neste nível</small><b>${n}</b><span>${d} D · ${i} I${universo.length?` · ${pct(n,universo.length)} das ${universo.length} ${kind==='V'?'verticais':'horizontais'}`:''}</span></div>
+  <div class="reconcile-item"><small>Grupos</small><span>${grupos}</span></div>
+  <div class="reconcile-item"><small>Transições lidas</small><span>${trans}</span></div>${pub?`<div class="reconcile-item"><small>Como saiu no DOE</small><span>${pub}</span></div>`:''}
+ </div>
+ ${n?`<div class="table-scroll"><table class="dialog-table is-cards-sm"><thead><tr><th>Data</th><th>Resenha</th><th>Processo</th><th>Servidor</th><th>Grupo</th><th>Transição</th><th>Resultado</th></tr></thead><tbody>${mostra.map(linha).join('')}</tbody></table></div>${n>LIM?`<div class="reconcile-note">Mostrando as ${LIM} mais recentes de ${n}. Use os filtros da tela para ver todas.</div>`:''}`:'<div class="empty-small">Nenhuma decisão neste nível no recorte atual.</div>'}`;
+ openDialog(tituloNivel,body,{wide:true});
+}
 function serviceBars(rows){
  if(isPublicAgg()){
   const bs=data.backend.series||{},subs=bs.por_subcategoria||[],isPct=metricMode.service==='pct';
@@ -1223,8 +1253,8 @@ function levelChartHorizontal(){
  const den=isPct?Math.max(1,total):Math.max(1,...lv.map(x=>x.total),...motivos.map(([s])=>cnt(s)));
  const lvRow=e=>{const tip=`${hLevelLabel(e.to)}: ${e.total} de ${total} horizontais · ${[...e.tr.entries()].sort((a,b)=>b[1]-a[1]).slice(0,4).map(([t,n])=>`${t} (${n})`).join(', ')}`;
   const txt=!e.total?'—':isPct?`${pct(e.total,total)}`:`${e.d} D · ${e.i} I`;
-  return `<div class="group-row" aria-label="${esc(tip)}" title="${esc(tip)}"><span class="level-row-lbl">${esc(hLevelLabel(e.to))}</span><span class="result-track"><span class="part good" style="width:${e.d*100/den}%"></span><span class="part bad" style="width:${e.i*100/den}%"></span></span><b>${txt}</b></div>`;};
- const mRow=([s,label,dot,desc])=>{const n=cnt(s);return `<div class="group-row" aria-label="${esc(label)}: ${n}" title="${esc(label)}: ${n} de ${total} horizontais · ${esc(desc)}"><span class="level-row-lbl"><i class="level-dot" style="background:${dot}"></i>${esc(label)}</span><span class="result-track">${n?`<span class="part" style="width:${n*100/den}%;background:${dot}"></span>`:''}</span><b>${n?(isPct?pct(n,total):n):'—'}</b></div>`;};
+  return `<div class="group-row" aria-label="${esc(tip)}" title="${esc(tip)}"><span class="level-row-lbl">${esc(hLevelLabel(e.to))}</span><span class="result-track"><span class="part good" style="width:${e.d*100/den}%"></span><span class="part bad" style="width:${e.i*100/den}%"></span></span><b>${txt}</b><span class="lvl-open" role="button" tabindex="0" data-open-hlevel="${esc(e.to)}" aria-label="Abrir a janela do ${esc(hLevelLabel(e.to))}" title="Abrir a janela do ${esc(hLevelLabel(e.to))}">↗</span></div>`;};
+ const mRow=([s,label,dot,desc])=>{const n=cnt(s);return `<div class="group-row" aria-label="${esc(label)}: ${n}" title="${esc(label)}: ${n} de ${total} horizontais · ${esc(desc)}"><span class="level-row-lbl"><i class="level-dot" style="background:${dot}"></i>${esc(label)}</span><span class="result-track">${n?`<span class="part" style="width:${n*100/den}%;background:${dot}"></span>`:''}</span><b>${n?(isPct?pct(n,total):n):'—'}</b><span class="lvl-open" role="button" tabindex="0" data-open-hlevel="${s}" aria-label="Abrir a janela: ${esc(label)}" title="Abrir a janela: ${esc(label)}">↗</span></div>`;};
  $('#levelCardTitleH').textContent=S.group?`Horizontais · ${S.group==='NAO_INFORMADO'?'Sem grupo':S.group}`:'Progressões Horizontais (níveis)';
  $('#levelCardSubH').textContent=`${total} Horizontais · todos os níveis (I a X) e situações sem nível lido`;
  $('#levelChartH').innerHTML=total?lv.map(lvRow).join('')
@@ -1271,7 +1301,7 @@ function levelChartVertical(){
   const trTip=lv.transitions.length?` · Ocorrências: ${lv.transitions.slice(0,4).map(t=>`${t.label} (${t.count})`).join(', ')}`:'';
   const tip=`${lv.label}: ${lv.total} de ${totalV} verticais (${pTxt}) · ${lv.desc}${trTip}`;
   const barHtml=lv.total?`<span class="part ${lv.barClass}" style="width:${lv.total*100/den}%"></span>`:'';
-  return `<button class="group-row ${S.level===lv.code?'selected-row':''}" data-level="${esc(lv.code)}" aria-pressed="${S.level===lv.code?'true':'false'}" aria-label="${esc(tip)}" title="${esc(tip)}"><span class="level-row-lbl">${lv.isAf?'':`<i class="level-dot" style="background:${lv.dot}"></i>`}${esc(lv.label)}</span><span class="result-track">${barHtml}</span><b>${txt}</b></button>`;
+  return `<button class="group-row ${S.level===lv.code?'selected-row':''}" data-level="${esc(lv.code)}" aria-pressed="${S.level===lv.code?'true':'false'}" aria-label="${esc(tip)}" title="${esc(tip)}"><span class="level-row-lbl">${lv.isAf?'':`<i class="level-dot" style="background:${lv.dot}"></i>`}${esc(lv.label)}</span><span class="result-track">${barHtml}</span><b>${txt}</b><span class="lvl-open" role="button" tabindex="0" data-open-level="${esc(lv.code)}" aria-label="Abrir a janela do ${esc(lv.label)}" title="Abrir a janela do ${esc(lv.label)}">↗</span></button>`;
  };
  $('#levelChart').innerHTML=afLevels.map(renderLvlRow).join('')
   +`<div class="level-sep"><span>Sem nível A–F efetivado (por motivo)</span><span>${sum.vertical.unidentified}</span></div>`
@@ -2214,6 +2244,11 @@ function bind(){
  $('#levelReconcileNote').addEventListener('click',e=>{if(e.target.closest('#openAeMatrix'))openGroupLevelDialog(S.group);});
  $('#levelReconcileNoteH').addEventListener('click',e=>{if(e.target.closest('#openHzMatrix'))openHorizontalLevelDialog(S.group);});
  $('#openAeIcon')?.addEventListener('click',()=>openGroupLevelDialog(S.group));
+ const abreNivel=(e,kind,attr)=>{const a=e.target.closest('['+attr+']');if(!a)return false;if(e.type==='keydown'&&!(e.key==='Enter'||e.key===' '))return false;e.preventDefault();e.stopPropagation();openLevelWindow(kind,a.getAttribute(attr));return true;};
+ $('#levelChart').addEventListener('click',e=>abreNivel(e,'V','data-open-level'),true);
+ $('#levelChart').addEventListener('keydown',e=>abreNivel(e,'V','data-open-level'),true);
+ $('#levelChartH').addEventListener('click',e=>abreNivel(e,'H','data-open-hlevel'),true);
+ $('#levelChartH').addEventListener('keydown',e=>abreNivel(e,'H','data-open-hlevel'),true);
  $('#openHzIcon')?.addEventListener('click',()=>openHorizontalLevelDialog(S.group));
  $('#datePresets').addEventListener('click',e=>{const b=e.target.closest('[data-preset]');if(!b)return;const [pf,pt]=presetRange(b.dataset.preset);if(S.from===pf&&S.to===pt){S.from='';S.to='';}else{S.from=pf;S.to=pt;}S.page=0;timelinePrev=null;beforeToday=null;commitHistory();render();});
  $('#dateWarning').addEventListener('click',e=>{

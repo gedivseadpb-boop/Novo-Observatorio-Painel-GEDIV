@@ -41,6 +41,8 @@ def gerar(dados) -> dict:
     sem_nivel = [l for l in vert if l["nivel_info"].get("categoria") not in tuple("ABCDEF")]
     por_cat = Counter(l["nivel_info"].get("categoria") for l in sem_nivel)
     nd = [l for l in sem_nivel if l["nivel_info"].get("categoria") == "NAO_DETERMINADO"]
+    tec = [l for l in prog if l["grupo_expressao"] == "TEC. ADM"]
+    ast = [l for l in prog if l["grupo"] == "AST"]
     return {
         "situacao": "GERADO", "total_decisoes_originais": len(todas),
         "1_modalidade_pendente": {"decisoes": len(sem_mod), "motivos": _motivos(sem_mod), "resenhas": _resenhas(sem_mod)},
@@ -48,6 +50,16 @@ def gerar(dados) -> dict:
         "3_grupo_nao_informado": {
             "decisoes": len(sem_grupo), "expressao_publicada": dict(Counter(l["grupo_expressao"] or "(nenhum grupo reconhecido)" for l in sem_grupo).most_common(6)),
             "motivos": _motivos(sem_grupo), "resenhas": _resenhas(sem_grupo)},
+        "5_tec_adm_e_ast": {
+            "ast_total": len(ast),
+            "ast_por_expressao_publicada": dict(Counter(l["grupo_expressao"] or "AST (sigla publicada)" for l in ast).most_common(5)),
+            "tec_adm_total": len(tec),
+            "tec_adm_ja_unida_ao_ast": sum(1 for l in tec if l["grupo"] == "AST"),
+            "tec_adm_ainda_separada": sum(1 for l in tec if l["grupo"] != "AST"),
+            "tec_adm_separada_por_resultado": dict(Counter(l["resultado"] for l in tec if l["grupo"] != "AST")),
+            "tec_adm_separada_por_cargo": dict(Counter((l["cargo"] or "(sem cargo lido)") for l in tec if l["grupo"] != "AST").most_common(6)),
+            "tec_adm_separada_motivos": _motivos([l for l in tec if l["grupo"] != "AST"]),
+            "tec_adm_separada_resenhas": _resenhas([l for l in tec if l["grupo"] != "AST"], 15)},
         "4_sem_nivel_a_f": {
             "decisoes_verticais": len(vert), "sem_nivel": len(sem_nivel), "por_situacao": dict(por_cat),
             "deferidas_sem_nivel_por_motivo": dict(Counter(l["nivel_info"].get("motivo") for l in nd)),

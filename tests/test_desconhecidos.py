@@ -19,6 +19,15 @@ class TesteDesconhecidos(unittest.TestCase):
         for proibido in ("FICTICIA", "9000", "SAD-PSE"):
             self.assertNotIn(proibido, texto)
 
+    def test_tec_adm_e_ast_aparecem_no_diagnostico(self):
+        tmp, banco = banco_com([(REPUBLICADO, "2026-04-15")])
+        self.addCleanup(tmp.cleanup)
+        banco.fechar()
+        r = D.gerar(tmp.name)["5_tec_adm_e_ast"]
+        self.assertEqual(r["tec_adm_total"], 3)
+        self.assertEqual(r["tec_adm_ja_unida_ao_ast"], 3)               # com a homologação de 29/11/2026
+        self.assertEqual(r["tec_adm_ainda_separada"], 0)
+
     def test_sem_banco(self):
         self.assertEqual(D.gerar("/caminho/que/nao/existe")["situacao"], "SEM_BANCO")
 

@@ -2,6 +2,13 @@
 
 Formato curto: contexto → decisão → consequência. Decisões novas entram no topo.
 
+## D-20 · Cartões "Refeitos" e "Sem efeito" ligados aos eventos reais da base (29/11/2026)
+- **Decisão da responsável:** "mude o cartão para ter números reais, e não criados por você; ele deve estar conectado com a base."
+- **Antes:** em "Em conferência" os dois cartões ficavam em "—" ("Vínculo ainda pendente"), porque só contavam eventos validados.
+- **Agora (painel privado):** mostram a contagem **dos eventos que estão na base** (republicação, retificação, correção, tornado sem efeito), excluídos os rejeitados, respeitando o período e os filtros, e rotulados **"a conferir"**. O número "conferido" continua exigindo a validação do vínculo (regra da Especificação V3). Nenhum número é criado: tudo vem do banco.
+- **Site público preliminar:** continua "—" (os eventos não são publicados; um zero ali seria um número inventado).
+- **Arquivos:** `scripts/construir_painel_unificado.py` (fonte) e `observatorio/web/unificado/index.html` (gerado; teste de reprodutibilidade aprovado).
+
 ## D-19 · Regra de vínculo com a GEDIV e conteúdo do painel (29/11/2026)
 - **Hierarquia de busca definida pela responsável:** (1) seção "Secretaria de Estado da Administração" do DOE; (2) dentro dela, a "Gerência Executiva de Concessão de Direitos e Vantagens" (com variações de abreviação).
 - **Regra 1:** ato que cita **só a DEREH**, sem a GEDIV no texto, **não conta como GEDIV**, **exceto Abono de Permanência concedido**.

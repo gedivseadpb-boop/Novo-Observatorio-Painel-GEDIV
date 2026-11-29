@@ -59,7 +59,7 @@ def mascarar_matricula(matricula: str | None, visiveis: int = 3) -> str:
 
 
 _PROCESSO_OK = re.compile(r"^[A-Z]{2,6}-(?:PSE|PRC|OFI)-\d{4}[/-]\d{3,9}$|^\d{2,3}\.\d{3}-\d$")
-_MATRICULA_OK = re.compile(r"^\d{3}\.?\d{3}-?[\dX]$|^\d{5,8}$")
+_MATRICULA_OK = re.compile(r"^\d{2,3}\.?\d{3}-?[\dX]$|^\d{5,8}$")
 
 
 def alertas(r: dict, duplicadas: set[str]) -> list[str]:

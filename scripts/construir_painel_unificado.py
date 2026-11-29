@@ -1503,8 +1503,8 @@ function levelChartHorizontal(){
  const den=isPct?Math.max(1,total):Math.max(1,...lv.map(x=>x.total),...motivos.map(([s])=>cnt(s)));
  const lvRow=e=>{const tip=`${hLevelLabel(e.to)}: ${e.total} de ${total} horizontais · ${[...e.tr.entries()].sort((a,b)=>b[1]-a[1]).slice(0,4).map(([t,n])=>`${t} (${n})`).join(', ')}`;
   const txt=!e.total?'—':isPct?`${pct(e.total,total)}`:`${e.d} D · ${e.i} I`;
-  return `<button class="group-row" disabled aria-label="${esc(tip)}" title="${esc(tip)}"><span class="level-row-lbl">${esc(hLevelLabel(e.to))}</span><span class="result-track"><span class="part good" style="width:${e.d*100/den}%"></span><span class="part bad" style="width:${e.i*100/den}%"></span></span><b>${txt}</b></button>`;};
- const mRow=([s,label,dot,desc])=>{const n=cnt(s);return `<button class="group-row" disabled aria-label="${esc(label)}: ${n}" title="${esc(label)}: ${n} de ${total} horizontais · ${esc(desc)}"><span class="level-row-lbl"><i class="level-dot" style="background:${dot}"></i>${esc(label)}</span><span class="result-track">${n?`<span class="part" style="width:${n*100/den}%;background:${dot}"></span>`:''}</span><b>${n?(isPct?pct(n,total):n):'—'}</b></button>`;};
+  return `<div class="group-row" aria-label="${esc(tip)}" title="${esc(tip)}"><span class="level-row-lbl">${esc(hLevelLabel(e.to))}</span><span class="result-track"><span class="part good" style="width:${e.d*100/den}%"></span><span class="part bad" style="width:${e.i*100/den}%"></span></span><b>${txt}</b></div>`;};
+ const mRow=([s,label,dot,desc])=>{const n=cnt(s);return `<div class="group-row" aria-label="${esc(label)}: ${n}" title="${esc(label)}: ${n} de ${total} horizontais · ${esc(desc)}"><span class="level-row-lbl"><i class="level-dot" style="background:${dot}"></i>${esc(label)}</span><span class="result-track">${n?`<span class="part" style="width:${n*100/den}%;background:${dot}"></span>`:''}</span><b>${n?(isPct?pct(n,total):n):'—'}</b></div>`;};
  $('#levelCardTitle').textContent=S.group?`Horizontais · ${S.group==='NAO_INFORMADO'?'Sem grupo':S.group}`:'Progressões Horizontais (níveis)';
  $('#levelCardSub').textContent=`${total} Horizontais · todos os níveis (I a X) e situações sem nível lido`;
  $('#levelChart').innerHTML=total?lv.map(lvRow).join('')
@@ -1519,6 +1519,41 @@ function levelChartHorizontal(){
                    " const sum=summarizeGroupLevels(baseRows,S.group),totalV=sum.vertical.total,isPct=metricMode.level==='pct';")
     assert html.count(ancora_ramo) == 1
     html = html.replace(ancora_ramo, " return;\n }\n if(S.view==='horizontal'||S.modality==='Horizontal'){levelChartHorizontal();return;}\n" + ancora_ramo[len(" return;\n }\n"):], 1)
+
+    # D-22 (29/11/2026): o cartão HORIZONTAL é um cartão próprio, ao lado do Vertical A–F (não troca de lugar com ele).
+    html = html.replace(" if(S.view==='horizontal'||S.modality==='Horizontal'){levelChartHorizontal();return;}\n", "", 1)
+    assert html.count("function levelChart(){\n if(isPublicAgg()){") == 1
+    html = html.replace("function levelChart(){\n if(isPublicAgg()){", "function levelChartVertical(){\n if(isPublicAgg()){", 1)
+    ini_h = html.index("function levelChartHorizontal(){")
+    fim_h = html.index("function levelChartVertical(){")
+    seg = html[ini_h:fim_h]
+    seg = (seg.replace("#levelCardTitle", "#levelCardTitleH").replace("#levelCardSub", "#levelCardSubH")
+              .replace("#levelReconcileNote", "#levelReconcileNoteH").replace("#levelChart", "#levelChartH")
+              .replace("metricMode.level", "metricMode.levelH"))
+    seg = seg.replace("function levelChartHorizontal(){\n", ("function levelChartHorizontal(){\n"
+        " const cardH=$('#levelCardH');if(!cardH)return;\n"
+        " const mostrar=!isPublicAgg()&&!['vertical','tempo','outras'].includes(S.view)&&S.axis!=='tempo'&&S.axis!=='outros'&&S.modality!=='Vertical';\n"
+        " cardH.style.display=mostrar?'':'none';if(!mostrar)return;\n"), 1)
+    html = html[:ini_h] + seg + html[fim_h:]
+    ancora_res = "function resultsChart(rows){"
+    assert html.count(ancora_res) == 1
+    html = html.replace(ancora_res, ("function levelChart(){\n const hz=S.view==='horizontal'||S.modality==='Horizontal';\n"
+        " const c=$('#levelCard');if(c)c.style.display=(hz&&!isPublicAgg())?'none':'';\n levelChartVertical();levelChartHorizontal();\n}\n") + ancora_res, 1)
+    cartao_h = ('<section id="levelCardH" class="card"><div class="card-heading"><div><h3 id="levelCardTitleH">Progressões Horizontais (níveis)</h3>'
+                '<p id="levelCardSubH">Todos os níveis (I a X)</p></div><div class="card-actions"><div class="metric-switch" role="group" '
+                'aria-label="Unidade de Progressões Horizontais" data-metric-group="levelH"><button type="button" class="active" data-unit="qty" '
+                'aria-pressed="true">Quantidade</button><button type="button" data-unit="pct" aria-pressed="false">%</button></div></div></div>'
+                '<div id="levelChartH" class="group-chart"></div><div class="service-note" id="levelReconcileNoteH"></div></section>')
+    ancora_card = '<div id="levelChart" class="group-chart"></div><div class="service-note" id="levelReconcileNote"></div></section>'
+    assert html.count(ancora_card) == 1
+    html = html.replace(ancora_card, ancora_card + "\n    " + cartao_h, 1)
+    a_mm = "const metricMode={results:'qty',service:'qty',group:'qty',level:'qty'};"
+    assert html.count(a_mm) == 1
+    html = html.replace(a_mm, "const metricMode={results:'qty',service:'qty',group:'qty',level:'qty',levelH:'qty'};", 1)
+    a_h = "else if(g==='level')levelChart();"
+    assert html.count(a_h) == 1
+    html = html.replace(a_h, "else if(g==='level')levelChartVertical();else if(g==='levelH')levelChartHorizontal();", 1)
+    html = html.replace("</head>", "<style>#levelChartH .group-row{grid-template-columns:minmax(132px,46%) minmax(38px,1fr) 84px}</style></head>", 1)
 
     # 5d. Proteger exportXlsx() e exportCsv() no modo público para zero vazamento e explicitar escopo
     old_exports = """function exportXlsx(){let m=model(),summary=[['Visão',views[S.view][1]],['Filtros',filterText()],['Cobertura',data.meta.coverage],['Atualização',data.meta.automation],[],['Indicador','Valor'],...Object.entries(m.metrics)],list=[['Resenha / processo','Assunto','Resultado','Data','Quantidade'],...exportRows()];exp.download(exp.xlsx({'Resumo':summary,'Visão selecionada':list,'Decisões':decisionRows()}),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','GEDIV-visao-selecionada.xlsx');toast('Planilha da visão selecionada gerada.');}

@@ -41,6 +41,7 @@ def gerar(dados) -> dict:
     sem_nivel = [l for l in vert if l["nivel_info"].get("categoria") not in tuple("ABCDEF")]
     por_cat = Counter(l["nivel_info"].get("categoria") for l in sem_nivel)
     nd = [l for l in sem_nivel if l["nivel_info"].get("categoria") == "NAO_DETERMINADO"]
+    inc = [l for l in sem_nivel if l["nivel_info"].get("categoria") == "INCONSISTENTE"]
     tec = [l for l in prog if l["grupo_expressao"] == "TEC. ADM"]
     ast = [l for l in prog if l["grupo"] == "AST"]
     return {
@@ -63,5 +64,10 @@ def gerar(dados) -> dict:
         "4_sem_nivel_a_f": {
             "decisoes_verticais": len(vert), "sem_nivel": len(sem_nivel), "por_situacao": dict(por_cat),
             "deferidas_sem_nivel_por_motivo": dict(Counter(l["nivel_info"].get("motivo") for l in nd)),
-            "resenhas_com_mais_deferidas_sem_nivel": _resenhas(nd)},
+            "resenhas_com_mais_deferidas_sem_nivel": _resenhas(nd),
+            "inconsistentes_por_motivo": dict(Counter(l["nivel_info"].get("motivo") for l in inc)),
+            "inconsistentes_por_transicao": dict(Counter(l["nivel_info"].get("transicao") for l in inc).most_common(10)),
+            "inconsistentes_com_classe_anterior_nao_lida": sum(1 for l in inc if (l.get("detalhe") or {}).get("classe_anterior_nao_lida")),
+            "classe_anterior_nao_lida_total": sum(1 for l in vert if (l.get("detalhe") or {}).get("classe_anterior_nao_lida")),
+            "resenhas_com_mais_inconsistentes": _resenhas(inc)},
     }

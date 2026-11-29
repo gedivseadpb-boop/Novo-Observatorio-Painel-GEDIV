@@ -385,7 +385,8 @@ def projetar_para_dashboard_2910(painel_resp: dict, outras_resp: list[dict] | No
             res_id_o = meta_o.get("ato_id") or oid
             res_lbl_o = meta_o.get("resenha") or str(o.get("titulo") or "").replace("Resenha ", "") or o.get("nome_tipo") or "Publicação GEDIV"
             url_of = str(o.get("url_oficial") or "").split("#")[0]
-            res_txt = meta_o.get("resultado") or (
+            sem_resultado = str(o.get("tipo") or "") in ("REPUBLICADO_POR_INCORRECAO", "PORTARIA", "ATO_NORMATIVO", "ALTERACAO_LEI")
+            res_txt = "NAO_INFORMADO" if sem_resultado else meta_o.get("resultado") or (
                 "DEFERIDO" if "DEFERI" in trecho.upper() and "INDEFERI" not in trecho.upper()
                 else ("INDEFERIDO" if "INDEFERI" in trecho.upper() else "NAO_INFORMADO")
             )

@@ -1669,6 +1669,11 @@ function levelChartHorizontal(){
                         ".lvl-open{cursor:pointer;color:#1265ef;font-weight:700;text-align:center;border-radius:5px;line-height:20px}"
                         ".lvl-open:hover,.lvl-open:focus-visible{background:#ecf4ff;outline:2px solid #175ca8}"
                         "@media print{.lvl-open{display:none!important}}</style></head>", 1)
+    # D-23: a seção "Outros" mostra o TIPO da publicação (Republicado por incorreção, Portaria, Abono...), não "Outro ato GEDIV".
+    a_lbl = "const labelRow=r=>r.axis==='progressao'?'Progressão '+(r.modality||'não informada'):r.axis==='tempo'?catName(r.category):'Outro ato GEDIV';"
+    assert html.count(a_lbl) == 1
+    html = html.replace(a_lbl, "const OUTRO_TIPO={REPUBLICADO_POR_INCORRECAO:'Republicado por incorreção',PORTARIA:'Portaria',ATO_NORMATIVO:'Ato normativo',ALTERACAO_LEI:'Alteração na lei',TEMA_FORA_DOS_EIXOS:'Tema GEDIV fora dos eixos'};\n"
+                        "const labelRow=r=>r.axis==='progressao'?'Progressão '+(r.modality||'não informada'):r.axis==='tempo'?catName(r.category):(r.category==='ABONO_PERMANENCIA'?'Abono de Permanência':(OUTRO_TIPO[r.actType]||'Outro ato GEDIV'));", 1)
     a_pr = "#openAeMatrix{display:none!important}"
     assert html.count(a_pr) == 1
     html = html.replace(a_pr, "#openAeMatrix,#openHzMatrix{display:none!important}", 1)

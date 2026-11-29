@@ -160,3 +160,40 @@ class TesteConsolidarSintetico(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TesteCaruimboLogoAbaixoDaTabela(unittest.TestCase):
+    """D-23: o leitor olha LOGO ABAIXO da tabela (também depois do Publique-se), só na seção da GEDIV."""
+    BASE = (CAB174.replace("PROGRESSAO FUNCIONAL VERTICAL do Grupo TEC. ADM.", "ANOTACAO DE TEMPO DE SERVICO / CONTRIBUICAO")
+            .replace("Processo Matricula Nome Cargo Classe P/Classe", "Lotacao N Processo Matricula Nome Privada Federal Estadual Municipal")
+            + "SEC.EST.EDUCACAO SAD-PSE-2026/19726 1450085 PESSOA FICTICIA UM 0 0 0 999\\n".replace("\\\\n", "\n"))
+
+    def run_(self, resto):
+        return K.classificar([(1, self.BASE + resto)], "y" * 64)
+
+    def test_republicar_no_infinitivo_antes_ou_depois_do_publique_se(self):
+        for resto in ("Publicado no D.O.E. Edição do dia : 02/10/2026\nREPUBLICAR POR INCORREÇÃO\nPUBLIQUE-SE\n",
+                      "PUBLIQUE-SE\nPublicado no D.O.E. Edição do dia : 02/10/2026\nREPUBLICAR POR INCORREÇÃO\n"):
+            r = self.run_(resto)
+            self.assertEqual(r.atos[0].natureza, C.REPUBLICACAO)
+            self.assertIn("publicação original em 2026-10-02", " ".join(r.atos[0].pendencias))
+            self.assertEqual(len(r.decisoes), 1)                              # as linhas da tabela continuam lidas
+            self.assertIn("(publicação original em 02/10/2026)", r.outras[0].titulo)
+
+    def test_carimbo_de_outra_secao_nao_republica_o_ato(self):
+        r = self.run_("PUBLIQUE-SE\nSECRETARIA DE ESTADO DA SAUDE\nREPUBLICADO POR INCORRECAO\n")
+        self.assertEqual(r.atos[0].natureza, C.ORIGINAL)
+
+    def test_aviso_da_secao_outros_nao_vira_decisao_deferida(self):
+        tmp, banco = banco_com([(self.BASE + "PUBLIQUE-SE\nPublicado no D.O.E. Edição do dia : 02/10/2026\nREPUBLICAR POR INCORREÇÃO\n", "2026-10-10")])
+        self.addCleanup(tmp.cleanup)
+        from observatorio.painel import adaptador
+        resp = indicadores.painel(banco, {"escopo": "pendente"}, indicadores.GERENCIA_PERFIL)
+        outras = indicadores.outras_publicacoes(banco, indicadores.GERENCIA_PERFIL)
+        marcador = [o for o in outras if o["tipo"] == "REPUBLICADO_POR_INCORRECAO"]
+        self.assertEqual(len(marcador), 1)
+        self.assertIn("republicada por incorreção", marcador[0]["titulo"])
+        dados = adaptador.projetar_para_dashboard_2910(resp, outras, [])
+        linhas = [x for x in dados.get("otherPublications", []) if x.get("actType") == "REPUBLICADO_POR_INCORRECAO"]
+        self.assertTrue(all(x["merit"] == "outro" for x in linhas))                 # o aviso não é uma decisão
+        banco.fechar()

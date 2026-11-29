@@ -39,7 +39,7 @@ def _outras(banco: Path) -> dict:
         "por_mes": dict(sorted(Counter((d or "")[:7] for _, _, d, _ in linhas).items())),
         "com_abono_no_titulo": sum(1 for *_, t in linhas if re.search(r"ABONO", t or "", re.I)),
         "atos_de_abono_de_permanencia_em_tempo_de_servico": abono,
-        "titulos_por_tipo": {tipo: [re.sub(r"\s+", " ", t)[:90] for tt, _, _, t in linhas if tt == tipo][:6] for tipo in por_tipo},
+        "titulos_por_tipo": {tipo: [re.sub(r"\s+", " ", t)[:90] for tt, _, _, t in linhas if tt == tipo][:40] for tipo in por_tipo},
     }
 
 

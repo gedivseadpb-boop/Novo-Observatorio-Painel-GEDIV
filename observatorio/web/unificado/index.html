@@ -718,7 +718,8 @@ const dateOK=d=>(!S.from||d>=S.from)&&(!S.to||d<=S.to);
 const catName=id=>id==='SEM_SUBCATEGORIA'?'Subcategoria pendente de conferência':(data.categories.find(x=>x[0]===id)?.[1]||'Não informado');
 const mentionLabel=value=>value==='nao_expresso'?'não expressa':value==='expresso'?'expressa':value||'não informado';
 const labelGroup=id=>groupNames[resolveGroupKey(id)]||id||'Grupo não informado';
-const labelRow=r=>r.axis==='progressao'?'Progressão '+(r.modality||'não informada'):r.axis==='tempo'?catName(r.category):'Outro ato GEDIV';
+const OUTRO_TIPO={REPUBLICADO_POR_INCORRECAO:'Republicado por incorreção',PORTARIA:'Portaria',ATO_NORMATIVO:'Ato normativo',ALTERACAO_LEI:'Alteração na lei',TEMA_FORA_DOS_EIXOS:'Tema GEDIV fora dos eixos'};
+const labelRow=r=>r.axis==='progressao'?'Progressão '+(r.modality||'não informada'):r.axis==='tempo'?catName(r.category):(r.category==='ABONO_PERMANENCIA'?'Abono de Permanência':(OUTRO_TIPO[r.actType]||'Outro ato GEDIV'));
 const badge=r=>r.axis==='tempo'?'<span class="badge t">Tempo de Serviço</span>':r.axis==='outros'?'<span class="badge o">Outros benefícios</span>':r.modality==='Vertical'?'<span class="badge v">Vertical</span>':r.modality==='Horizontal'?'<span class="badge h">Horizontal</span>':'<span class="badge t">Modalidade pendente</span>';
 const meritBadge=r=>'<span class="badge '+(r.merit==='indeferido'?'neg':'ok')+'">'+(r.merit==='indeferido'?'Indeferido':r.merit==='deferido'?'Deferido':'Outro')+'</span>';
 function official(url,page){try{let u=new URL(url),p=Number(page);if(u.protocol!=='https:'||!['auniao.pb.gov.br','www.auniao.pb.gov.br'].includes(u.hostname)||u.username||u.password||(u.port&&u.port!=='443'))return '';u.hash=Number.isInteger(p)&&p>0?'page='+p:'';return u.href;}catch{return '';}}

@@ -296,6 +296,35 @@ def _fim(linhas: list[Linha], inicio: int, marco: int, proximo: int, tipo: str) 
     return proximo, None
 
 
+def _cauda_do_ato(linhas: list[Linha], fim: int, proximo: int, limite: int = 6) -> str:
+    """Linhas LOGO ABAIXO do ato (depois do "Publique-se" ou da assinatura), onde o DOE imprime o carimbo
+    "Publicado no D.O.E. edição do dia ... / REPUBLICAR POR INCORREÇÃO". Só até o próximo ato e nunca atravessa o cabeçalho
+    de outra unidade: o leitor se limita à seção da GEDIV (D-19, 29/11/2026)."""
+    saida = []
+    for j in range(fim, min(proximo, fim + limite, len(linhas))):
+        n = linhas[j].norm
+        if (PAT_OUTRA_SECRETARIA.match(n) or _resenha_no_cabecalho(n) or _portaria_no_cabecalho(n)
+                or n.startswith(("GOVERNO DO", "SECRETARIA DE ESTADO"))
+                or (PAT_OUTRA_GERENCIA.match(n) and not PAT_GEDIV.search(n))):
+            break
+        saida.append(n)
+    return " ".join(saida)
+
+
+def _natureza_ato(norm: str, regiao: str) -> tuple[str, str | None]:
+    """Como `_natureza`, mas a REPUBLICAÇÃO só vale no cabeçalho do ato ou LOGO ABAIXO da tabela (`regiao`); mencionar
+    "republicar" no meio do texto não republica nada. As demais alterações seguem o texto inteiro."""
+    for tipo, padrao in _ALTERACOES:
+        if padrao.search(regiao if tipo == C.REPUBLICACAO else norm):
+            if tipo == C.REPUBLICACAO:
+                if re.search(r"POR\s+[IL1]NCORRE", regiao):
+                    return tipo, "POR_INCORRECAO"
+                if re.search(r"PARA\s+CORRE[CC]AO|PARA\s+CORRIGIR", regiao):
+                    return tipo, "PARA_CORRECAO"
+            return tipo, None
+    return C.ORIGINAL, None
+
+
 def _continuidade_duvidosa(corpo: list[Linha], pendencia_de_fim: str | None) -> str | None:
     """Motivo de dúvida na continuidade de um ato que atravessa página ou coluna; None quando ela está demonstrada:
     o ato termina em "Publique-se" e tem linhas de processo na primeira e na última página (ou o cabeçalho foi
@@ -724,7 +753,9 @@ def classificar(paginas, chave_arquivo: str = "") -> Resultado:
         primeiro = PAT_PROCESSO.search(norm)
         preambulo = norm[:primeiro.start()] if primeiro else norm[:1500]
         tema = _tema(preambulo)
-        natureza, subtipo = _natureza(norm)
+        cauda = _cauda_do_ato(linhas, fim, proximo)
+        regiao = " ".join([preambulo[:300], *(l.norm for l in corpo[-8:]), cauda])      # título do ato + logo abaixo da tabela
+        natureza, subtipo = _natureza_ato(norm, regiao)
         pagina = linhas[marco].pagina
         titulo = f"{'Resenha' if tipo == 'RESENHA' else 'Portaria'} nº {numero}"
 
@@ -796,7 +827,7 @@ def classificar(paginas, chave_arquivo: str = "") -> Resultado:
             resultado=_merito(preambulo), texto=trecho[:6000], pendencias=list(tema["pendencias"]),
         )
         if natureza == C.REPUBLICACAO:
-            original = _data_original(norm)
+            original = _data_original(regiao)
             rotulo = {"POR_INCORRECAO": "republicado por incorreção", "PARA_CORRECAO": "republicado para correção"}.get(subtipo, "republicação")
             ato.pendencias.append(f"{rotulo}" + (f"; publicação original em {original}" if original else "; data da publicação original não identificada"))
         if ocorrencia_ato > 1:
@@ -822,8 +853,12 @@ def classificar(paginas, chave_arquivo: str = "") -> Resultado:
             resultado.eventos.append(Evento(id_ev, ato.id, natureza, subtipo,
                                             pagina, titulo, citadas, processos, vinculo, trecho[:2000], publicacoes))
             if subtipo == "POR_INCORRECAO":
+                orig_marcador = _data_original(regiao)
                 resultado.outras.append(Outra(_id(chave_arquivo, "REPUB", numero, pagina), "REPUBLICADO_POR_INCORRECAO", pagina,
-                                              titulo, vinculo, trecho[:600]))
+                                              titulo + " — republicada por incorreção"
+                                              + (f" (publicação original em {orig_marcador[8:]}/{orig_marcador[5:7]}/{orig_marcador[:4]})"
+                                                 if orig_marcador else ""),
+                                              vinculo, trecho[:600]))
         if tipo == "RESENHA" and ato.eixo:
             decisoes = _decisoes(ato, corpo, chave_arquivo)
             if ato.eixo == C.PROGRESSAO and decisoes:

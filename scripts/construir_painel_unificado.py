@@ -1553,7 +1553,7 @@ function levelChartHorizontal(){
     a_h = "else if(g==='level')levelChart();"
     assert html.count(a_h) == 1
     html = html.replace(a_h, "else if(g==='level')levelChartVertical();else if(g==='levelH')levelChartHorizontal();", 1)
-    html = html.replace("</head>", "<style>#levelChartH .group-row{grid-template-columns:minmax(132px,46%) minmax(38px,1fr) 84px}</style></head>", 1)
+    html = html.replace("</head>", "<style>#levelChartH .group-row{grid-template-columns:minmax(132px,46%) minmax(38px,1fr) 84px}#groupCard{grid-column:1 / -1}</style></head>", 1)
 
     # 5d. Proteger exportXlsx() e exportCsv() no modo público para zero vazamento e explicitar escopo
     old_exports = """function exportXlsx(){let m=model(),summary=[['Visão',views[S.view][1]],['Filtros',filterText()],['Cobertura',data.meta.coverage],['Atualização',data.meta.automation],[],['Indicador','Valor'],...Object.entries(m.metrics)],list=[['Resenha / processo','Assunto','Resultado','Data','Quantidade'],...exportRows()];exp.download(exp.xlsx({'Resumo':summary,'Visão selecionada':list,'Decisões':decisionRows()}),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','GEDIV-visao-selecionada.xlsx');toast('Planilha da visão selecionada gerada.');}

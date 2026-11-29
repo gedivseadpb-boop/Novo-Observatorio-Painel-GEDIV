@@ -87,6 +87,39 @@ def linhas_de_duvida(dados) -> list[list]:
     return saida
 
 
+COLUNAS_RESUMO = ["Resenha", "Data_Publicacao", "Pagina_PDF", "Link_PDF_Oficial", "Tipo_Duvida", "Motivos_da_Duvida",
+                  "Qtd_Decisoes_Afetadas", "Exemplo_Processo", "Exemplo_Servidor", "O_que_o_sistema_entendeu",
+                  "Concorda (SIM/NAO)", "Correcao_se_NAO", "OBSERVAÇÃO"]
+
+
+def resumir(linhas: list[list]) -> list[list]:
+    """Uma linha por (resenha, tipo de dúvida): a resposta vale para TODAS as decisões afetadas daquele grupo."""
+    i = {c: n for n, c in enumerate(COLUNAS)}
+    grupos: dict[tuple, list[list]] = {}
+    for l in linhas:
+        grupos.setdefault((l[i["Resenha"]], l[i["Data_Publicacao"]], l[i["Tipo_Duvida"]]), []).append(l)
+    saida = []
+    for (resenha, data, tipo), itens in grupos.items():
+        a = itens[0]
+        motivos = sorted({m.strip() for l in itens for m in str(l[i["Motivos_da_Duvida"]]).split(";") if m.strip()})
+        saida.append([resenha, data, a[i["Pagina_PDF"]], a[i["Link_PDF_Oficial"]], tipo, "; ".join(motivos), len(itens),
+                      a[i["Processo"]], a[i["Servidor"]], a[i["O_que_o_sistema_entendeu"]], "", "", ""])
+    saida.sort(key=lambda l: (-l[6], str(l[4]), str(l[1])))
+    return saida
+
+
+def _gravar(destino: Path, nome: str, tabela: list[list]) -> Path:
+    arq = destino / nome
+    tmp = destino / (nome + ".tmp")
+    tmp.write_bytes(_csv(tabela))
+    try:
+        tmp.replace(arq)
+    except PermissionError:                         # arquivo aberto no Excel
+        arq = destino / nome.replace(".csv", "-novo.csv")
+        tmp.replace(arq)
+    return arq
+
+
 def gerar(dados) -> dict:
     pasta = Path(dados)
     if not (pasta / "observatorio.sqlite3").is_file():
@@ -94,18 +127,20 @@ def gerar(dados) -> dict:
     linhas = linhas_de_duvida(pasta)
     destino = pasta / "exportacao"
     destino.mkdir(parents=True, exist_ok=True)
-    arq = destino / "duvidas-para-conferir.csv"
-    tmp = destino / (arq.name + ".tmp")
-    tmp.write_bytes(_csv([COLUNAS] + linhas))
-    try:
-        tmp.replace(arq)
-    except PermissionError:                         # arquivo aberto no Excel
-        arq = destino / "duvidas-para-conferir-novo.csv"
-        tmp.replace(arq)
+    resumo = resumir(linhas)
+    arq_resumo = _gravar(destino, "duvidas-resumo-por-resenha.csv", [COLUNAS_RESUMO] + resumo)
+    arq = _gravar(destino, "duvidas-para-conferir.csv", [COLUNAS] + linhas)
     por_tipo: dict[str, int] = {}
     for l in linhas:
         por_tipo[l[5]] = por_tipo.get(l[5], 0) + 1
-    return {"situacao": "GERADO", "arquivo": str(arq), "linhas": len(linhas), "por_tipo": por_tipo}
+    motivos: dict[str, int] = {}
+    for l in linhas:
+        for m in str(l[6]).split(";"):
+            if m.strip():
+                motivos[m.strip()[:90]] = motivos.get(m.strip()[:90], 0) + 1
+    return {"situacao": "GERADO", "responder_este": str(arq_resumo), "linhas_para_responder": len(resumo),
+            "detalhe_completo": str(arq), "decisoes_em_duvida": len(linhas), "por_tipo": por_tipo,
+            "motivos_mais_comuns": dict(sorted(motivos.items(), key=lambda kv: -kv[1])[:12])}
 
 
 _SO_TEC = __import__("re").compile(r"^\s*TEC\w*\.?\s*$", __import__("re").I)

@@ -28,6 +28,8 @@ class TesteDuvidas(unittest.TestCase):
             banco.fechar()
         r = D.gerar(pasta)
         self.assertEqual(r["situacao"], "GERADO")
+        resumo = ler(pasta / "exportacao" / "duvidas-resumo-por-resenha.csv")
+        self.assertEqual((len(resumo), resumo[0]["Qtd_Decisoes_Afetadas"]), (1, "1"))
         linhas = ler(pasta / "exportacao" / "duvidas-para-conferir.csv")
         self.assertEqual(len(linhas), 1)
         self.assertIn("matrícula ausente", linhas[0]["Motivos_da_Duvida"])

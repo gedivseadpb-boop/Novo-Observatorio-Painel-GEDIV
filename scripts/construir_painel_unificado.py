@@ -1555,6 +1555,53 @@ function levelChartHorizontal(){
     html = html.replace(a_h, "else if(g==='level')levelChartVertical();else if(g==='levelH')levelChartHorizontal();", 1)
     html = html.replace("</head>", "<style>#levelChartH .group-row{grid-template-columns:minmax(132px,46%) minmax(38px,1fr) 84px}#groupCard{grid-column:1 / -1}</style></head>", 1)
 
+    # D-22: a seta "Ver transições e diagnóstico ↗" também no cartão Horizontal, abrindo a janela das progressões horizontais.
+    dialog_h = """function openHorizontalLevelDialog(groupId){
+ const base=window.GEDIV_MODEL.dashboardModel(data,{...S,modality:'',level:'',card:'',groupNames}).original;
+ const prog=base.filter(r=>r.axis==='progressao'&&(!groupId||(groupId==='NAO_INFORMADO'?!r.group:r.group===groupId)));
+ const rows=prog.filter(r=>r.modality==='Horizontal'),vertTotal=prog.filter(r=>r.modality==='Vertical').length;
+ const isPct=metricMode.levelH==='pct',total=rows.length,info=rows.map(r=>({r,h:horizontalLevelOf(r)}));
+ const scopeTitle=groupId?labelGroup(groupId):'Todos os grupos';
+ const vazio=k=>({to:k,total:0,d:0,i:0,tr:new Map(),pub:new Map()});
+ const by=new Map();
+ for(const {r,h} of info){if(h.status!=='NIVEL')continue;const e=by.get(h.to)||vazio(h.to);e.total++;if(r.merit==='deferido')e.d++;else if(r.merit==='indeferido')e.i++;e.tr.set(h.transition,(e.tr.get(h.transition)||0)+1);const pb=(r.detalhe||{}).nivel_publicado;if(pb)e.pub.set(pb,(e.pub.get(pb)||0)+1);by.set(h.to,e);}
+ const lv=[...ROMANOS_H.slice(1).map(k=>by.get(k)||vazio(k)),...[...by.values()].filter(e=>!ROMANOS_H.includes(e.to))];
+ const comNivel=lv.reduce((a,x)=>a+x.total,0),cnt=s=>info.filter(x=>x.h.status===s);
+ const lista=m=>[...m.entries()].sort((a,b)=>b[1]-a[1]).map(([t,n])=>`${esc(t)} (${n})`).join(', ');
+ const pTxt=n=>total?pct(n,total):'0,0%';
+ const linha=e=>`<tr><td class="nowrap" data-label="Nível"><b>${esc(hLevelLabel(e.to))}</b></td><td class="nowrap" data-label="${isPct?'% Horizontal':'Total'}">${isPct?pTxt(e.total):e.total}</td><td class="nowrap" data-label="${isPct?'Total':'% Horizontal'}">${isPct?e.total:pTxt(e.total)}</td><td class="nowrap" data-label="Deferidos">${e.d}</td><td class="nowrap" data-label="Indeferidos">${e.i}</td><td data-label="Transições lidas">${e.total?lista(e.tr):'—'}${e.pub.size?`<span class="level-exp-sub"><b>Como saiu no DOE:</b> ${lista(e.pub)}</span>`:''}</td></tr>`;
+ const motivos=[['INDEFERIDO','Indeferidas (sem nível)',LEVEL_META.INDEFERIDO.dot,'Pedido indeferido: não há nível a efetivar.'],['NAO_LIDO','Deferidas sem nível lido',LEVEL_META.NAO_DETERMINADO.dot,'Deferida, mas o nível não constava na publicação ou não pôde ser extraído.'],['ESTRUTURA','Em classes (não níveis)',LEVEL_META.NAO_APLICA.dot,'Publicada com classes A–F, não com níveis; mantida como publicada, conferir no PDF.']];
+ const mLinha=([s,label,dot,desc])=>{const l=cnt(s),d=l.filter(x=>x.r.merit==='deferido').length,i=l.filter(x=>x.r.merit==='indeferido').length;return `<tr><td class="nowrap" data-label="Situação"><span class="level-row-lbl"><i class="level-dot" style="background:${dot}"></i><b>${esc(label)}</b></span></td><td class="nowrap" data-label="${isPct?'% Horizontal':'Total'}">${isPct?pTxt(l.length):l.length}</td><td class="nowrap" data-label="${isPct?'Total':'% Horizontal'}">${isPct?l.length:pTxt(l.length)}</td><td class="nowrap" data-label="Deferidos">${d}</td><td class="nowrap" data-label="Indeferidos">${i}</td><td data-label="Explicação">${esc(desc)}</td></tr>`;};
+ const body=`<p>Reconciliação completa das Progressões Horizontais nos filtros ativos (data, resultado, busca e situação), com todos os níveis de I a X em algarismos romanos ("NÍVEL 4" = "IV") e os motivos sem nível lido.</p>
+ <div class="reconcile-box">
+  <div class="reconcile-item"><small>${groupId?'Total no grupo (Progressão)':'Total Progressão'}</small><b>${prog.length}</b><span>${rows.length} horizontais + ${vertTotal} verticais</span></div>
+  <div class="reconcile-item"><small>Progressão Horizontal (100%)</small><b>${total}</b><span>${comNivel} com nível lido + ${total-comNivel} sem nível lido</span></div>
+ </div>
+ <div class="table-scroll"><table class="dialog-table is-cards-sm">
+  <thead><tr><th>Nível</th><th class="nowrap">${isPct?'% Horizontal':'Total'}</th><th class="nowrap">${isPct?'Total':'% Horizontal'}</th><th class="nowrap">Deferidos</th><th class="nowrap">Indeferidos</th><th>Transições lidas</th></tr></thead>
+  <tbody>${lv.map(linha).join('')}
+   <tr class="level-sec-row"><td colspan="6">Sem nível lido · separado por motivo (${total-comNivel} decisões)</td></tr>
+   ${motivos.map(mLinha).join('')}</tbody>
+  <tfoot><tr><td data-label="Resumo"><b>Total Horizontal</b></td><td class="nowrap"><b>${isPct?'100,0%':total}</b></td><td class="nowrap"><b>${isPct?total:'100,0%'}</b></td><td class="nowrap"><b>${rows.filter(r=>r.merit==='deferido').length}</b></td><td class="nowrap"><b>${rows.filter(r=>r.merit==='indeferido').length}</b></td><td data-label="Reconciliação"><b>${comNivel} com nível + ${cnt('INDEFERIDO').length} indef. + ${cnt('NAO_LIDO').length} sem nível lido + ${cnt('ESTRUTURA').length} em classes = ${total}</b></td></tr></tfoot>
+ </table></div>
+ <div class="reconcile-note"><b>Leitura:</b> nenhuma decisão some dos totais globais. Cada linha é o nível de <b>destino</b> da progressão; as transições mostram de onde cada uma saiu. Níveis publicados como "NÍVEL n" aparecem no mesmo item do romano equivalente.</div>`;
+ openDialog(`${scopeTitle} · Progressão Horizontal (níveis)`,body,{wide:true});
+}
+"""
+    ancora_sb = "function serviceBars(rows){"
+    assert html.count(ancora_sb) == 1
+    html = html.replace(ancora_sb, dialog_h + ancora_sb, 1)
+    # a seta no fim do cartão Horizontal
+    a_note = "$('#levelReconcileNoteH').textContent=`${comNivel} com nível + ${cnt('INDEFERIDO')} indef. + ${cnt('NAO_LIDO')} sem nível lido + ${cnt('ESTRUTURA')} em classes = ${total} Horizontais`;"
+    assert html.count(a_note) == 1
+    html = html.replace(a_note, "$('#levelReconcileNoteH').innerHTML=`${comNivel} com nível + ${cnt('INDEFERIDO')} indef. + ${cnt('NAO_LIDO')} sem nível lido + ${cnt('ESTRUTURA')} em classes = ${total} Horizontais. <button type=\"button\" class=\"pdf-link\" style=\"border:0;background:none;padding:0;margin-left:4px\" id=\"openHzMatrix\">Ver transições e diagnóstico ↗</button>`;", 1)
+    a_ls = "$('#levelReconcileNote').addEventListener('click',e=>{if(e.target.closest('#openAeMatrix'))openGroupLevelDialog(S.group);});"
+    assert html.count(a_ls) == 1
+    html = html.replace(a_ls, a_ls + "\n $('#levelReconcileNoteH').addEventListener('click',e=>{if(e.target.closest('#openHzMatrix'))openHorizontalLevelDialog(S.group);});", 1)
+    a_pr = "#openAeMatrix{display:none!important}"
+    assert html.count(a_pr) == 1
+    html = html.replace(a_pr, "#openAeMatrix,#openHzMatrix{display:none!important}", 1)
+
     # 5d. Proteger exportXlsx() e exportCsv() no modo público para zero vazamento e explicitar escopo
     old_exports = """function exportXlsx(){let m=model(),summary=[['Visão',views[S.view][1]],['Filtros',filterText()],['Cobertura',data.meta.coverage],['Atualização',data.meta.automation],[],['Indicador','Valor'],...Object.entries(m.metrics)],list=[['Resenha / processo','Assunto','Resultado','Data','Quantidade'],...exportRows()];exp.download(exp.xlsx({'Resumo':summary,'Visão selecionada':list,'Decisões':decisionRows()}),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','GEDIV-visao-selecionada.xlsx');toast('Planilha da visão selecionada gerada.');}
 function exportCsv(){exp.download(exp.csv(decisionRows()),'text/csv;charset=utf-8','GEDIV-decisoes-filtradas.csv');toast('Lista filtrada gerada.');}"""

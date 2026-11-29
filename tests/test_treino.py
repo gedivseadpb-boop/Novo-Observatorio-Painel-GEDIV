@@ -1,0 +1,33 @@
+"""Seleção das edições de treino (D-13). Dados FICTÍCIOS."""
+import tempfile, unittest
+from pathlib import Path
+from observatorio.gerencias.gediv import processo as PROC
+from observatorio.nucleo.banco import Banco
+from observatorio.operacao import treino as T
+from tests.test_csv_diario import BLOCO, CAB
+
+class TesteTreino(unittest.TestCase):
+    def test_seleciona_e_nao_expoe_dados_pessoais(self):
+        with tempfile.TemporaryDirectory() as t:
+            banco = Banco(Path(t) / "observatorio.sqlite3")
+            sha = "a" * 64
+            banco.con.execute("INSERT INTO arquivo VALUES (?, 10, 'x', 'agora')", (sha,))
+            blocos = "\n".join(CAB.format(n=n) + "O Diretor DEFERIU os processos de LICENÇA ESPECIAL:\n" + "\n".join(
+                f"SEC.EST.SAUDE SAD-PSE-2026/9{n}{i:02d} 9{n}{i:03d} PESSOA FICTICIA NUMERO {i}" for i in range(6)) + "\nPUBLIQUE-SE"
+                for n in (301, 302))
+            banco.registrar_leitura(sha, "LIDA", "t", [{"numero": 3, "metodo": "OCR", "colunas": 2, "texto": blocos,
+                                                        "palavras": 90, "qualidade": "OK"}], "18900", "2026-10-09", None)
+            PROC.classificar_pendentes(banco); banco.fechar()
+            r = T.selecionar(t, 20)
+            self.assertEqual(r["situacao"], "GERADO")
+            self.assertEqual(len(r["edicoes"]), 1)
+            texto = T.tabela(r)
+            self.assertIn("2026-10-09", texto)
+            self.assertNotIn("FICTICIA", texto)
+            self.assertTrue((Path(t) / "treino" / "selecao-treino.json").is_file())
+    def test_sem_banco(self):
+        with tempfile.TemporaryDirectory() as t:
+            self.assertEqual(T.selecionar(t)["situacao"], "SEM_BANCO")
+
+if __name__ == "__main__":
+    unittest.main()

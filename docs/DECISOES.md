@@ -2,6 +2,15 @@
 
 Formato curto: contexto → decisão → consequência. Decisões novas entram no topo.
 
+## D-22 · Progressão Horizontal lida e organizada por nível no painel (29/11/2026)
+- **Pedido da responsável:** "adicione a leitura e, organizadamente, no site, a Progressão Horizontal".
+- **Leitura:** o classificador já extrai `nivel_anterior` e `nivel_atual` (algarismos romanos I–X ou "NÍVEL n") do fim de cada linha da tabela; quando o ato publica **classes A–F** numa horizontal, guarda `evolucao_lida` sem converter.
+- **Apresentação (aba Progressão Horizontal e filtro Horizontal):** cartão "Progressões Horizontais (níveis)": uma barra por **nível de destino** (deferidos e indeferidos, com as transições no detalhe) e, separado, **"Sem nível lido (por motivo)"**: indeferidas, deferidas sem nível lido e publicadas em classes. A nota de fechamento soma tudo: "N com nível + … = T Horizontais". Respeita período, grupo e filtros.
+- **Equivalência definida pela responsável:** **"NÍVEL 4" = "IV"** (e assim por diante, 1 a 10): a tela junta os dois no mesmo nível, em algarismo romano. O texto continua guardado como publicado.
+- **Site público preliminar:** a exportação passa a levar só o nível/classe de `detalhe` (lista fechada e valores validados por padrão), nunca outro campo.
+- **Verificação:** pendente de conferência com PDFs reais de resenhas horizontais (a leitura depende do formato real da tabela). Medir com `diagnostico-desconhecidos`.
+- **Arquivos:** `scripts/construir_painel_unificado.py` (fonte), `index.html` (gerado), `observatorio/operacao/preliminar.py`.
+
 ## D-21 · O que são os "desconhecidos" do painel (29/11/2026)
 Princípio do classificador: **o que está ausente ou ambíguo fica "não informado" e nunca é preenchido** (docstring de `classificador.py`). Os quatro grupos que a responsável perguntou:
 1. **Modalidade pendente** (`_tema_progressao`): ato de Progressão Funcional em que o preâmbulo não diz VERTICAL nem HORIZONTAL, ou diz os dois. Pendência: "modalidade da progressão não identificada de forma inequívoca".

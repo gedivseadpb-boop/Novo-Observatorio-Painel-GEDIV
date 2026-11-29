@@ -23,6 +23,17 @@ CAMPOS = ("id", "act", "resenha_id", "date", "resenha", "orgao", "actType", "nat
           "levelLabel", "levelReason", "refeito", "semEfeito", "sourceMention")
 VAZIOS = ("server", "registration", "lotacao", "cargo", "evidence", "revisor", "revisadoEm", "justificativa",
           "preliminaryReview", "levelNote", "dateExpediente", "resultadoOriginal", "origemTempo")
+# "detalhe" só leva a evolução de nível/classe (A–F, I–X, NÍVEL n), que não identifica ninguém.
+DETALHE_PERMITIDO = {"classe_anterior", "classe_posterior", "nivel_anterior", "nivel_atual", "evolucao_lida",
+                     "classe_anterior_nao_lida"}
+_VALOR_DETALHE = re.compile(r"^(?:[A-F]|[IVX]{1,4}|NIVEL \d{1,2}|[A-F] [A-F]|[IVX]{1,4} [IVX]{1,4}|NIVEL \d{1,2} NIVEL \d{1,2})$")
+
+
+def detalhe_seguro(det) -> dict:
+    return {k: v for k, v in (det or {}).items()
+            if k in DETALHE_PERMITIDO and (v is True or (isinstance(v, str) and _VALOR_DETALHE.match(v)))}
+
+
 PROIBIDOS = (
     (re.compile(r"\b\d{3}\.\d{3}\.\d{3}-\d{2}\b"), "CPF"),
     (re.compile(r"\b[A-Z]{2,6}-(?:PSE|PRC|OFI)-\d{4}[/-]\d+"), "número de processo"),
@@ -45,8 +56,10 @@ def validar(pacote: dict) -> dict:
         extras = set(r) - set(CAMPOS) - set(VAZIOS) - {"detalhe", "retificacoesAplicadas", "conflitoAberto", "pdfNoAcervo", "urlOficial"}
         if extras:
             raise Recusado(f"campos não permitidos: {sorted(extras)}")
-        if any(r.get(c) for c in VAZIOS) or r.get("detalhe") or r.get("urlOficial") or r.get("pdfNoAcervo"):
+        if any(r.get(c) for c in VAZIOS) or r.get("urlOficial") or r.get("pdfNoAcervo"):
             raise Recusado("linha com dado individual preenchido")
+        if r.get("detalhe") and r["detalhe"] != detalhe_seguro(r["detalhe"]):
+            raise Recusado("detalhe com campo ou valor fora da lista permitida (nível/classe)")
         if not re.fullmatch(r"P-\d{4,6}|", r.get("process") or ""):
             raise Recusado("processo deve estar pseudonimizado (P-0001)")
         if not ini <= date.fromisoformat(r["date"][:10]) <= fim:
@@ -80,7 +93,7 @@ def exportar(dados, inicio: date, fim: date, saida) -> dict:
         codigo = pseud.setdefault(proc, f"P-{len(pseud) + 1:04d}") if proc else ""
         limpa = {c: r.get(c) for c in CAMPOS}
         limpa.update({c: "" for c in VAZIOS})
-        limpa.update(process=codigo, date=d, detalhe={}, retificacoesAplicadas=[], conflitoAberto=False)
+        limpa.update(process=codigo, date=d, detalhe=detalhe_seguro(r.get("detalhe")), retificacoesAplicadas=[], conflitoAberto=False)
         rows.append(limpa)
     pacote = {"estado": "PRELIMINAR", "versao": VERSAO, "periodo": {"inicio": inicio.isoformat(), "fim": fim.isoformat()},
               "gerado_em": datetime.now(timezone.utc).isoformat(timespec="seconds"),

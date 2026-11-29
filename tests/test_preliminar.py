@@ -58,6 +58,18 @@ class TestePreliminar(unittest.TestCase):
         with self.assertRaises(P.Recusado):
             P.validar(ruim)
 
+    def test_detalhe_leva_so_nivel_e_classe(self):
+        det = {"nivel_anterior": "I", "nivel_atual": "NIVEL 4", "classe_posterior": "E", "classe_anterior_nao_lida": True,
+               "observacoes": ["texto livre"], "lotacao": "SEC", "classe_anterior": "ALGUEM"}
+        self.assertEqual(P.detalhe_seguro(det), {"nivel_anterior": "I", "nivel_atual": "NIVEL 4", "classe_posterior": "E",
+                                                 "classe_anterior_nao_lida": True})
+        pacote = json.loads(self.saida.read_text(encoding="utf-8"))
+        pacote["rows"][0]["detalhe"] = {"nivel_atual": "II"}
+        P.validar(pacote)                                                   # nível é permitido
+        pacote["rows"][0]["detalhe"] = {"nivel_atual": "II", "observacoes": ["x"]}
+        with self.assertRaises(P.Recusado):
+            P.validar(pacote)                                               # qualquer outro campo é recusado
+
     def test_pacote_do_site_em_modo_preliminar(self):
         original = PAC.PRELIMINAR_JSON
         PAC.PRELIMINAR_JSON = self.saida

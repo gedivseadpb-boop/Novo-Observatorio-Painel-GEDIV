@@ -1478,6 +1478,47 @@ function render(){renderMeta();sync();let m=model();kpis(m.metrics);timeline(m.r
     assert old_level_full in html
     html = html.replace(old_level_full, new_level_full, 1)
 
+    # D-22 (29/11/2026): Progressão HORIZONTAL organizada por nível de destino (I–X ou NÍVEL n), lida de `detalhe`
+    # (nivel_anterior/nivel_atual, já extraídos pelo classificador), com as situações sem nível separadas por motivo.
+    horizontal_js = """const ROMANOS_H=['','I','II','III','IV','V','VI','VII','VIII','IX','X'];
+const hLevelKey=code=>{const m=String(code||'').trim().match(/^NIVEL (\\d+)$/);return m&&ROMANOS_H[Number(m[1])]?ROMANOS_H[Number(m[1])]:String(code||'').trim();};
+const HLEVEL_ORDER=code=>{const k=hLevelKey(code),r={I:1,II:2,III:3,IV:4,V:5,VI:6,VII:7,VIII:8,IX:9,X:10}[k];if(r)return r;const m=String(k).match(/^NIVEL (\\d+)$/);return m?100+Number(m[1]):999;};
+const hLevelLabel=code=>{const k=hLevelKey(code);return /^NIVEL /.test(k)?`Nível ${k.replace('NIVEL ','')}`:`Nível ${k}`;};
+function horizontalLevelOf(r){
+ const det=(r&&r.detalhe)||{},to=hLevelKey(det.nivel_atual),from=hLevelKey(det.nivel_anterior);   // "NÍVEL 4" = "IV" (D-22)
+ if(to)return {status:'NIVEL',to,from,transition:`${from?hLevelLabel(from).replace('Nível ',''):'?'} → ${hLevelLabel(to).replace('Nível ','')}`};
+ if(r.merit==='indeferido')return {status:'INDEFERIDO'};
+ if(det.evolucao_lida)return {status:'ESTRUTURA'};
+ return {status:'NAO_LIDO'};
+}
+function levelChartHorizontal(){
+ const rows=window.GEDIV_MODEL.dashboardModel(data,{...S,level:'',groupNames}).rows.filter(r=>r.axis==='progressao'&&r.modality==='Horizontal'&&(!S.group||(S.group==='NAO_INFORMADO'?!r.group:r.group===S.group)));
+ const isPct=metricMode.level==='pct',total=rows.length,info=rows.map(r=>({r,h:horizontalLevelOf(r)}));
+ const by=new Map();
+ for(const {r,h} of info){if(h.status!=='NIVEL')continue;const e=by.get(h.to)||{to:h.to,total:0,d:0,i:0,tr:new Map()};e.total++;if(r.merit==='deferido')e.d++;else if(r.merit==='indeferido')e.i++;e.tr.set(h.transition,(e.tr.get(h.transition)||0)+1);by.set(h.to,e);}
+ const lv=[...by.values()].sort((a,b)=>HLEVEL_ORDER(a.to)-HLEVEL_ORDER(b.to));
+ const cnt=s=>info.filter(x=>x.h.status===s).length,comNivel=lv.reduce((a,x)=>a+x.total,0);
+ const motivos=[['INDEFERIDO','Indeferidas (sem nível)',LEVEL_META.INDEFERIDO.dot,'Progressão horizontal indeferida; não há nível a efetivar.'],['NAO_LIDO','Deferidas sem nível lido',LEVEL_META.NAO_DETERMINADO.dot,'Progressão horizontal deferida cujo nível não constava na publicação ou não pôde ser extraído.'],['ESTRUTURA','Em classes (não níveis)',LEVEL_META.NAO_APLICA.dot,'Progressão horizontal publicada com classes A–F, não com níveis; mantida como publicada, conferir no PDF.']];
+ const den=isPct?Math.max(1,total):Math.max(1,...lv.map(x=>x.total),...motivos.map(([s])=>cnt(s)));
+ const lvRow=e=>{const tip=`${hLevelLabel(e.to)}: ${e.total} de ${total} horizontais · ${[...e.tr.entries()].sort((a,b)=>b[1]-a[1]).slice(0,4).map(([t,n])=>`${t} (${n})`).join(', ')}`;
+  const txt=isPct?`${pct(e.total,total)}`:`${e.d} D · ${e.i} I`;
+  return `<button class="group-row" disabled aria-label="${esc(tip)}" title="${esc(tip)}"><span class="level-row-lbl">${esc(hLevelLabel(e.to))}</span><span class="result-track"><span class="part good" style="width:${e.d*100/den}%"></span><span class="part bad" style="width:${e.i*100/den}%"></span></span><b>${txt}</b></button>`;};
+ const mRow=([s,label,dot,desc])=>{const n=cnt(s);return `<button class="group-row" disabled aria-label="${esc(label)}: ${n}" title="${esc(label)}: ${n} de ${total} horizontais · ${esc(desc)}"><span class="level-row-lbl"><i class="level-dot" style="background:${dot}"></i>${esc(label)}</span><span class="result-track">${n?`<span class="part" style="width:${n*100/den}%;background:${dot}"></span>`:''}</span><b>${n?(isPct?pct(n,total):n):'—'}</b></button>`;};
+ $('#levelCardTitle').textContent=S.group?`Horizontais · ${S.group==='NAO_INFORMADO'?'Sem grupo':S.group}`:'Progressões Horizontais (níveis)';
+ $('#levelCardSub').textContent=`${total} Horizontais · nível de destino e situações sem nível lido`;
+ $('#levelChart').innerHTML=total?(lv.length?lv.map(lvRow).join(''):'<div class="empty-small">Nenhum nível de destino lido neste recorte.</div>')
+  +`<div class="level-sep"><span>Sem nível lido (por motivo)</span><span>${total-comNivel}</span></div>`+motivos.map(mRow).join(''):'<div class="empty-small">Nenhuma progressão horizontal neste recorte.</div>';
+ $('#levelReconcileNote').textContent=`${comNivel} com nível + ${cnt('INDEFERIDO')} indef. + ${cnt('NAO_LIDO')} sem nível lido + ${cnt('ESTRUTURA')} em classes = ${total} Horizontais`;
+}
+"""
+    ancora_fn = "function levelChart(){\n if(isPublicAgg()){"
+    assert html.count(ancora_fn) == 1
+    html = html.replace(ancora_fn, horizontal_js + ancora_fn, 1)
+    ancora_ramo = (" return;\n }\n const baseRows=window.GEDIV_MODEL.dashboardModel(data,{...S,level:'',groupNames}).rows;\n"
+                   " const sum=summarizeGroupLevels(baseRows,S.group),totalV=sum.vertical.total,isPct=metricMode.level==='pct';")
+    assert html.count(ancora_ramo) == 1
+    html = html.replace(ancora_ramo, " return;\n }\n if(S.view==='horizontal'||S.modality==='Horizontal'){levelChartHorizontal();return;}\n" + ancora_ramo[len(" return;\n }\n"):], 1)
+
     # 5d. Proteger exportXlsx() e exportCsv() no modo público para zero vazamento e explicitar escopo
     old_exports = """function exportXlsx(){let m=model(),summary=[['Visão',views[S.view][1]],['Filtros',filterText()],['Cobertura',data.meta.coverage],['Atualização',data.meta.automation],[],['Indicador','Valor'],...Object.entries(m.metrics)],list=[['Resenha / processo','Assunto','Resultado','Data','Quantidade'],...exportRows()];exp.download(exp.xlsx({'Resumo':summary,'Visão selecionada':list,'Decisões':decisionRows()}),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','GEDIV-visao-selecionada.xlsx');toast('Planilha da visão selecionada gerada.');}
 function exportCsv(){exp.download(exp.csv(decisionRows()),'text/csv;charset=utf-8','GEDIV-decisoes-filtradas.csv');toast('Lista filtrada gerada.');}"""

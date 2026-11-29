@@ -83,3 +83,32 @@ def tabela(res: dict) -> str:
                       f"{e['decisoes_com_alerta']:>6}  {e['conflitos']:>6}  {e['com_campo_faltando']:>5}  "
                       + "; ".join(f"{m} ({n})" for m, n in e["principais_motivos"].items()))
     return "\n".join(linhas)
+
+
+def ficha(dados, ordem: int) -> str:
+    """Ficha COMPLETA de uma edição da seleção (com nomes, matrículas e processos), só para o PC da responsável.
+    Mostra primeiro as decisões com alerta. Também grava <dados>/treino/ficha-NN.txt (pasta privada, fora do Git)."""
+    pasta = Path(dados) / "treino"
+    sel = json.loads((pasta / "selecao-treino.json").read_text(encoding="utf-8"))["edicoes"]
+    ed = next((e for e in sel if e["ordem"] == ordem), None)
+    if ed is None:
+        return f"Edição {ordem} não está na seleção (há {len(sel)})."
+    linhas = [r for r in X._linhas(Path(dados) / "observatorio.sqlite3")
+              if r["sha256"] == ed["sha256"] and r["natureza"] == "ORIGINAL"]
+    dup = X._duplicadas(linhas)
+    itens = sorted(((X.alertas(r, dup), r) for r in linhas), key=lambda t: (not t[0], t[1]["pagina"], t[1]["numero"] or 0))
+    out = [f"=== EDIÇÃO {ordem} de {len(sel)} · {ed['data']} · nº {ed['edicao']} · {ed['decisoes']} decisões ===",
+           f"PDF oficial: {ed['url']}", ""]
+    for i, (motivos, r) in enumerate(itens, 1):
+        out += [f"[{i}] pág. {r['pagina']} · Resenha {r['numero']}{r['sufixo'] or ''} · {C_EIXO.get(r['eixo'], r['eixo'])}"
+                f" · {r['modalidade'] or '-'} · grupo {r['grupo'] or '-'} · serviço {r['subcategoria'] or '-'}",
+                f"    Processo: {r['processo'] or '(vazio)'}   Matrícula: {r['matricula'] or '(vazio)'}   Resultado: {r['resultado']}",
+                f"    Servidor: {r['servidor'] or '(vazio)'}",
+                f"    ALERTA: {'; '.join(motivos) if motivos else 'nenhum'}",
+                f"    Trecho lido: {' '.join((r['trecho'] or '').split())[:300]}", ""]
+    texto = "\n".join(out)
+    (pasta / f"ficha-{ordem:02d}.txt").write_text(texto, encoding="utf-8")
+    return texto
+
+
+C_EIXO = {"PROGRESSAO": "Progressão", "TEMPO_SERVICO": "Tempo de Serviço"}

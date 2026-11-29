@@ -103,7 +103,7 @@ def _linhas(banco: Path) -> list[dict]:
     with closing(sqlite3.connect(f"file:{banco.as_posix()}?mode=ro", uri=True)) as con:
         con.row_factory = sqlite3.Row
         return [dict(r) for r in con.execute(
-            "SELECT d.id, d.pagina, d.processo, d.servidor, d.matricula, d.resultado, d.validacao, d.sha256, "
+            "SELECT d.id, d.pagina, d.processo, d.servidor, d.matricula, d.resultado, d.validacao, d.sha256, d.trecho, "
             "a.numero, a.sufixo, a.tipo, a.data_publicacao, a.eixo, a.modalidade, a.grupo, a.subcategoria, "
             "a.natureza, a.pendencias, l.numero_edicao, c.versao_regras, "
             "(SELECT MIN(p.url) FROM publicacao p WHERE p.sha256 = d.sha256) AS url, "

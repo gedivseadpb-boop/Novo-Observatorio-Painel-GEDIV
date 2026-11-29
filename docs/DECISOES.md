@@ -2,6 +2,9 @@
 
 Formato curto: contexto → decisão → consequência. Decisões novas entram no topo.
 
+## D-18 · Conferência de treino com dados completos no PC dela (29/11/2026)
+- **Decisão da responsável:** "Esqueça anonimização. Estou no meu PC, mande os dados completos." Vale **só para a tela e as pastas privadas do PC dela** (`C:\GEDIV\dados\treino`): `ficha-treino` mostra nome, matrícula e processo completos. **Não muda** a regra de que o Git e o site público não recebem dado pessoal; a forma de anonimizar o público continua a definir (D-17).
+
 ## D-17 · Dados completos no painel privado; anonimização só no público (28/11/2026)
 - **Decisão da responsável:** "vamos anonimizar os dados somente no público e eu falarei como. O painel privado pode conter os dados."
 - **Painel privado** (computador dela ou futuro servidor com login, B-08): mantém todos os dados (nome, matrícula, processo, lotação, cargo, trecho e PDF). Continua fora do Git e de qualquer lugar público.

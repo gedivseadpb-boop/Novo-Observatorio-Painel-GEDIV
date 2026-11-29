@@ -35,6 +35,8 @@
         agregados PRELIMINARES (em conferência, sem dado individual) para o site público, só com autorização (D-16)
     python -m observatorio.operacao selecionar-treino --dados PASTA [--limite 20]
         as edições mais difíceis (OCR, alertas, conflitos, campos faltando) para a conferência de treino
+    python -m observatorio.operacao ficha-treino --dados PASTA --limite N
+        ficha COMPLETA (com nomes e matrículas, só no PC da responsável) da edição N da seleção de treino
     python -m observatorio.operacao exportar-csv --dados PASTA
         CSV diário em PASTA/exportacao: completo (interno) e público (só conferidos, iniciais e matrícula mascarada)
     python -m observatorio.operacao agendar-windows --dados PASTA [--aplicar]
@@ -81,7 +83,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="observatorio.operacao", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("comando", choices=["executar", "demonstracao", "publicar-snapshot-publico", "gerar-candidato-snapshot",
                                         "promover-snapshot-publico", "revogar-snapshot-publico", "backup", "restaurar",
-                                        "rotina-diaria", "exportar-csv", "exportar-preliminar", "selecionar-treino", "gerar-revisao", "aplicar-revisao", "configurar-revisao", "agendar-windows", "prova-coleta", "validar-real", "ouro", "corpus",
+                                        "rotina-diaria", "exportar-csv", "exportar-preliminar", "selecionar-treino", "ficha-treino", "gerar-revisao", "aplicar-revisao", "configurar-revisao", "agendar-windows", "prova-coleta", "validar-real", "ouro", "corpus",
                                         "sonda", "coletar-dia", "coletar-intervalo", "cobertura", "reabrir", "liberar-fonte"])
     ap.add_argument("origem", nargs="?")
     ap.add_argument("--dados", default="dados")
@@ -127,6 +129,12 @@ def main(argv=None) -> int:
         from . import treino
         r = treino.selecionar(a.dados, a.limite or 20)
         print(treino.tabela(r) if r["edicoes"] else r["situacao"])
+        return saida.SUCESSO
+    if a.comando == "ficha-treino":
+        from . import treino
+        if not a.limite:
+            ap.error("ficha-treino exige --limite N (a posição da edição na seleção)")
+        print(treino.ficha(a.dados, a.limite))
         return saida.SUCESSO
     if a.comando == "exportar-preliminar":
         from . import preliminar

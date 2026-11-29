@@ -25,6 +25,22 @@ class TesteTreino(unittest.TestCase):
             self.assertIn("2026-10-09", texto)
             self.assertNotIn("FICTICIA", texto)
             self.assertTrue((Path(t) / "treino" / "selecao-treino.json").is_file())
+    def test_ficha_completa_traz_nome_e_trecho(self):
+        with tempfile.TemporaryDirectory() as t:
+            banco = Banco(Path(t) / "observatorio.sqlite3")
+            sha = "b" * 64
+            banco.con.execute("INSERT INTO arquivo VALUES (?, 10, 'x', 'agora')", (sha,))
+            blocos = CAB.format(n=301) + "O Diretor DEFERIU os processos de LICENÇA ESPECIAL:\n" + "\n".join(
+                f"SEC.EST.SAUDE SAD-PSE-2026/9{i:04d} 9{i:05d} PESSOA FICTICIA NUMERO {i}" for i in range(6)) + "\nPUBLIQUE-SE"
+            banco.registrar_leitura(sha, "LIDA", "t", [{"numero": 3, "metodo": "OCR", "colunas": 2, "texto": blocos,
+                                                        "palavras": 90, "qualidade": "OK"}], "18900", "2026-10-09", None)
+            PROC.classificar_pendentes(banco); banco.fechar()
+            T.selecionar(t, 20)
+            f = T.ficha(t, 1)
+            self.assertIn("PESSOA FICTICIA", f)
+            self.assertIn("Trecho lido:", f)
+            self.assertTrue((Path(t) / "treino" / "ficha-01.txt").is_file())
+
     def test_sem_banco(self):
         with tempfile.TemporaryDirectory() as t:
             self.assertEqual(T.selecionar(t)["situacao"], "SEM_BANCO")

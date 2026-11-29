@@ -2,6 +2,14 @@
 
 Formato curto: contexto → decisão → consequência. Decisões novas entram no topo.
 
+## D-21 · O que são os "desconhecidos" do painel (29/11/2026)
+Princípio do classificador: **o que está ausente ou ambíguo fica "não informado" e nunca é preenchido** (docstring de `classificador.py`). Os quatro grupos que a responsável perguntou:
+1. **Modalidade pendente** (`_tema_progressao`): ato de Progressão Funcional em que o preâmbulo não diz VERTICAL nem HORIZONTAL, ou diz os dois. Pendência: "modalidade da progressão não identificada de forma inequívoca".
+2. **Subcategoria pendente de conferência** (`avaliar_subcategoria`/`_tema`): ato de Tempo de Serviço cujo assunto não casa com as 8 subcategorias (TS-01 a TS-07 e Abono) ou cita um assunto específico sem o requisito (ex.: TS-04 sem "interesses particulares"). O ato é de Tempo de Serviço, o assunto fica em branco para a gerência.
+3. **Grupo não informado** (`avaliar_grupo`): grupo ausente no preâmbulo, **mais de um grupo no mesmo ato**, ou expressão ainda sem homologação ("STF"; "TEC. ADM" só vale com cargo compatível, homologado em 29/11/2026).
+4. **Sem nível A–F efetivado** (`indicadores.classificar_nivel_vertical`): Progressão Vertical sem classe de destino: **Indeferidas** (não há classe a efetivar), **Deferidas sem nível** (classe não publicada ou não lida), **Inconsistência A–F** (sem avanço, invertida ou fora da faixa) e **A–F não se aplica** (estrutura com níveis romanos/numéricos).
+- **Medição:** `python -m observatorio.operacao diagnostico-desconhecidos --dados C:\GEDIV\dados` (só contagens, motivos e números de resenha).
+
 ## D-20 · Cartões "Refeitos" e "Sem efeito" ligados aos eventos reais da base (29/11/2026)
 - **Decisão da responsável:** "mude o cartão para ter números reais, e não criados por você; ele deve estar conectado com a base."
 - **Antes:** em "Em conferência" os dois cartões ficavam em "—" ("Vínculo ainda pendente"), porque só contavam eventos validados.

@@ -33,6 +33,8 @@
         revisão pela planilha PASTA/revisao/revisao-pendente.xlsx (Excel ou Drive), aplicada com auditoria
     python -m observatorio.operacao exportar-preliminar --inicio AAAA-MM-DD --fim AAAA-MM-DD --dados PASTA --saida ARQ.json
         agregados PRELIMINARES (em conferência, sem dado individual) para o site público, só com autorização (D-16)
+    python -m observatorio.operacao diagnostico-desconhecidos --dados PASTA
+        o que são modalidade pendente, subcategoria pendente, grupo não informado e "sem nível A–F" (só contagens)
     python -m observatorio.operacao relatorio-republicacao --dados PASTA
         contagens de republicações (antes e depois de contar uma vez), sem dados pessoais
     python -m observatorio.operacao selecionar-treino --dados PASTA [--limite 20]
@@ -87,7 +89,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="observatorio.operacao", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("comando", choices=["executar", "demonstracao", "publicar-snapshot-publico", "gerar-candidato-snapshot",
                                         "promover-snapshot-publico", "revogar-snapshot-publico", "backup", "restaurar",
-                                        "rotina-diaria", "exportar-csv", "exportar-preliminar", "selecionar-treino", "relatorio-republicacao", "ficha-treino", "abrir-treino", "gerar-revisao", "aplicar-revisao", "configurar-revisao", "agendar-windows", "prova-coleta", "validar-real", "ouro", "corpus",
+                                        "rotina-diaria", "exportar-csv", "exportar-preliminar", "selecionar-treino", "diagnostico-desconhecidos", "relatorio-republicacao", "ficha-treino", "abrir-treino", "gerar-revisao", "aplicar-revisao", "configurar-revisao", "agendar-windows", "prova-coleta", "validar-real", "ouro", "corpus",
                                         "sonda", "coletar-dia", "coletar-intervalo", "cobertura", "reabrir", "liberar-fonte"])
     ap.add_argument("origem", nargs="?")
     ap.add_argument("--dados", default="dados")
@@ -129,6 +131,10 @@ def main(argv=None) -> int:
             r = RP.aplicar(a.dados, a.arquivo, a.autor)
         print(json.dumps(r, ensure_ascii=False, indent=2))
         return saida.CONCLUIDO_COM_PENDENCIAS if r.get("recusadas") else saida.SUCESSO
+    if a.comando == "diagnostico-desconhecidos":
+        from . import desconhecidos
+        print(json.dumps(desconhecidos.gerar(a.dados), ensure_ascii=False, indent=2))
+        return saida.SUCESSO
     if a.comando == "relatorio-republicacao":
         from . import republicacao_relatorio
         print(json.dumps(republicacao_relatorio.gerar(a.dados), ensure_ascii=False, indent=2))

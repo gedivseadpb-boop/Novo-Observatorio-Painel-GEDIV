@@ -1672,8 +1672,8 @@ function levelChartHorizontal(){
     # D-23: a seção "Outros" mostra o TIPO da publicação (Republicado por incorreção, Portaria, Abono...), não "Outro ato GEDIV".
     a_lbl = "const labelRow=r=>r.axis==='progressao'?'Progressão '+(r.modality||'não informada'):r.axis==='tempo'?catName(r.category):'Outro ato GEDIV';"
     assert html.count(a_lbl) == 1
-    html = html.replace(a_lbl, "const OUTRO_TIPO={REPUBLICADO_POR_INCORRECAO:'Republicado por incorreção',PORTARIA:'Portaria',ATO_NORMATIVO:'Ato normativo',ALTERACAO_LEI:'Alteração na lei',TEMA_FORA_DOS_EIXOS:'Tema GEDIV fora dos eixos'};\n"
-                        "const labelRow=r=>r.axis==='progressao'?'Progressão '+(r.modality||'não informada'):r.axis==='tempo'?catName(r.category):(r.category==='ABONO_PERMANENCIA'?'Abono de Permanência':(OUTRO_TIPO[r.actType]||'Outro ato GEDIV'));", 1)
+    html = html.replace(a_lbl, "const OUTRO_TIPO={REPUBLICADO_POR_INCORRECAO:'Republicado por incorreção',PORTARIA:'Portaria',ATO_NORMATIVO:'Ato normativo',ALTERACAO_LEI:'Alteração na lei',TEMA_FORA_DOS_EIXOS:'Tema GEDIV fora dos eixos'};\nconst outroTipoPeloTitulo=r=>{const t=String(r.resenha||r.server||'');return /^Portaria/i.test(t)?'Portaria':/republicad/i.test(t)?'Republicado por incorreção':/^(Lei|Decreto|Medida Provisória)\\b/i.test(t)?'Ato normativo':'Outro ato GEDIV';};\n"
+                        "const labelRow=r=>r.axis==='progressao'?'Progressão '+(r.modality||'não informada'):r.axis==='tempo'?catName(r.category):(r.category==='ABONO_PERMANENCIA'?'Abono de Permanência':(OUTRO_TIPO[r.actType]||outroTipoPeloTitulo(r)));", 1)
     a_pr = "#openAeMatrix{display:none!important}"
     assert html.count(a_pr) == 1
     html = html.replace(a_pr, "#openAeMatrix,#openHzMatrix{display:none!important}", 1)

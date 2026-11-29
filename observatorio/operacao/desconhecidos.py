@@ -35,6 +35,7 @@ def _outras(banco: Path) -> dict:
     por_tipo = Counter(t for t, *_ in linhas)
     return {
         "total": len(linhas), "por_tipo": dict(por_tipo.most_common()),
+        "ocultos_na_tela_por_enquanto": sorted(indicadores.OUTRAS_OCULTAS_POR_ENQUANTO),
         "por_vinculo": dict(Counter(v for _, v, *_ in linhas)),
         "por_mes": dict(sorted(Counter((d or "")[:7] for _, _, d, _ in linhas).items())),
         "com_abono_no_titulo": sum(1 for *_, t in linhas if re.search(r"ABONO", t or "", re.I)),

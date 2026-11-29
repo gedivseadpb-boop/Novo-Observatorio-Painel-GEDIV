@@ -2,6 +2,13 @@
 
 Formato curto: contexto → decisão → consequência. Decisões novas entram no topo.
 
+## D-24 · Portarias e Atos normativos ocultos na seção Outros, por enquanto (29/11/2026)
+- **Decisão da responsável:** "vamos remover portarias e atos por enquanto" e "futuramente iremos criar outras seções do site para essas informações".
+- **Como foi feito:** ocultação **só de tela** (`indicadores.OUTRAS_OCULTAS_POR_ENQUANTO = {PORTARIA, ATO_NORMATIVO}`). **Nada é apagado:** as linhas seguem na tabela `outra_publicacao` e o leitor continua classificando esses atos; `outras_publicacoes(..., incluir_ocultas=True)` devolve tudo, para alimentar as seções próprias futuras. Esvaziar a lista devolve tudo à tela atual.
+- **Exceção:** Portaria que trate de **Abono de Permanência** não some (da GEDIV, confirmado por ela).
+- **Continuam em Outros:** Republicado por incorreção, Alterações na lei e Tema GEDIV fora dos eixos.
+- **Para as futuras seções (a definir com a responsável):** uma para Portarias, outra para Atos normativos (e talvez Alterações na lei), cada uma com listagem, filtros por data e link para o PDF.
+
 ## D-23 · Seção "Outros": leitor atento ao que vem logo abaixo das tabelas, só na seção da GEDIV (29/11/2026)
 - **Pedido da responsável:** "organizar dados: alguns estão errados e outros sem conferência. Exemplo: a Resenha 473/2026 se trata de republicar por incorreção. O leitor deve se atentar a partes do Diário (somente da seção GEDIV) se existe alguma informação de republicar logo abaixo das tabelas."
 - **Regra implementada** (`VERSAO_REGRAS` `gediv-2026.11.29-3`): a republicação só vale se o carimbo estiver **no título do ato** ou **logo abaixo da tabela** (últimas linhas do ato e até 6 linhas depois dele, **também depois do "Publique-se"**), sem atravessar o cabeçalho de outra unidade ou outro ato. Reconhece "REPUBLICADO", "REPUBLICAR" (infinitivo, como na 473/2026), "REPUBLICAÇÃO", "por incorreção" e "para correção", com letras trocadas pelo OCR. Uma menção a "republicar" no meio do texto, ou o carimbo de outra seção, **não** republica o ato. A data da publicação original sai de "Publicado no D.O.E. edição do dia ...".

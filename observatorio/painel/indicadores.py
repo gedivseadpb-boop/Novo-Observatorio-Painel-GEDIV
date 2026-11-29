@@ -1732,12 +1732,22 @@ def _painel(banco: Banco, bruto: dict | None, perfil: str, *, proteger_publico: 
     return {k: resposta[k] for k in projecao.CHAVES_PAINEL}
 
 
-def outras_publicacoes(banco: Banco, perfil: str = PUBLICO) -> list[dict]:
+# D-24 (29/11/2026): por pedido da responsável, Portarias e Atos normativos ficam OCULTOS na seção "Outros" por enquanto.
+# Nada é apagado: os dados seguem na tabela `outra_publicacao` e voltam à tela esvaziando esta lista. O Abono de
+# Permanência (da GEDIV, confirmado por ela) nunca é ocultado, mesmo quando publicado como portaria.
+OUTRAS_OCULTAS_POR_ENQUANTO = frozenset({"PORTARIA", "ATO_NORMATIVO"})
+_PAT_ABONO = re.compile(r"ABONO\s+(?:DE\s+)?PERMAN", re.IGNORECASE)
+
+
+def outras_publicacoes(banco: Banco, perfil: str = PUBLICO, *, incluir_ocultas: bool = False) -> list[dict]:
     """Página "Outras publicações": republicado por incorreção, portarias, atos normativos, alterações de lei.
     São resultados de triagem, pendentes de conferência; o trecho só é entregue à gerência."""
     cache: dict = {}
     saida = []
     for o in banco.con.execute("SELECT * FROM outra_publicacao WHERE gerencia = 'GEDIV' ORDER BY data_publicacao DESC, pagina"):
+        if (not incluir_ocultas and o["tipo"] in OUTRAS_OCULTAS_POR_ENQUANTO
+                and not _PAT_ABONO.search(f"{o['titulo'] or ''} {o['trecho'] or ''}")):
+            continue
         item = {"id": o["id"], "tipo": o["tipo"], "nome_tipo": C.OUTRAS.get(o["tipo"], o["tipo"]), "data": o["data_publicacao"],
                 "pagina": o["pagina"], "titulo": o["titulo"], "vinculo": o["vinculo"], "situacao": "triagem, a conferir",
                 "trecho": o["trecho"], **_fonte(banco, cache, o["sha256"], o["pagina"])}

@@ -26,7 +26,7 @@ from pathlib import Path
 
 from ..gerencias.gediv import catalogo as C, processo as gediv_processo
 from ..nucleo.banco import Banco, agora, chave_processo, normalizar_matricula, normalizar_processo
-from . import documental, projecao
+from . import documental, projecao, republicacao
 
 GERENCIA_PERFIL, PUBLICO = projecao.GERENCIA, projecao.PUBLICO
 LIMIAR_PUBLICO = 5
@@ -126,6 +126,16 @@ def classificar_nivel_vertical(linha: dict) -> dict:
     det = linha.get("detalhe") if isinstance(linha.get("detalhe"), dict) else {}
     ca = str(det.get("classe_anterior") or "").strip().upper()
     cp = str(det.get("classe_posterior") or "").strip().upper()
+    if cp in _CLASSES_VALIDAS and not ca and det.get("classe_anterior_nao_lida"):
+        # D-19: classe de destino lida; a anterior não foi lida (OCR). Conta pelo destino, sem presumir a origem.
+        return _ret_nivel(
+            categoria=cp,
+            nivel=cp,
+            motivo="ok",
+            classe_posterior=cp,
+            transicao=f"? → {cp}",
+            observacao=f"Progressão vertical com destino {cp}; classe anterior não lida na extração, conferir no PDF.",
+        )
     if ca in _CLASSES_VALIDAS and cp in _CLASSES_VALIDAS:
         if ca < cp:
             return _ret_nivel(
@@ -326,7 +336,8 @@ def _linhas(banco: Banco) -> list[dict]:
         linha["pendencias"] = json.loads(linha["pendencias"] or "[]")
         linha["nivel_info"] = classificar_nivel_vertical(linha)
         linhas.append(linha)
-    return linhas
+    # D-19: uma decisão republicada conta uma vez, com a data da publicação original e o conteúdo corrigido.
+    return republicacao.consolidar(linhas)
 
 
 def _passa(linha: dict, f: dict) -> bool:

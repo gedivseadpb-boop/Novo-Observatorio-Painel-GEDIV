@@ -25,7 +25,8 @@ from pathlib import Path
 # ser feito sempre sobre uma CÓPIA (ver docs/DECISOES.md).
 # (antes: "gediv-2026.11.14-1" — dois grupos no mesmo ato e TS-04/TS-06 sem o requisito viram pendência;
 #  "gediv-2026.11.12-1" — grupos definitivos (SSA, ESP, INT), TEC. ADM e STF sem grupo, exclusões)
-VERSAO_REGRAS_BASE = "gediv-2026.11.24-1"
+# 2026.11.29-1 (D-19): carimbo de republicação tolerante ao OCR com data original; classe de destino lida mesmo sem a anterior
+VERSAO_REGRAS_BASE = "gediv-2026.11.29-1"
 
 # Equivalências condicionais ('TEC. ADM' -> AST, 'STF' -> SFT) só são aplicadas quando constam do registro
 # versionado de homologações da GEDIV, com o ato que as homologou. Sem homologação, o ato fica sem grupo e com

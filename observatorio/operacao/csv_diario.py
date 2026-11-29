@@ -23,6 +23,7 @@ from contextlib import closing
 from pathlib import Path
 
 from ..gerencias.gediv import catalogo as C
+from ..painel import republicacao
 from ..painel.exportacao import csv as _csv
 
 COLUNAS = ["ID_Decisao", "ID_Resenha", "Data_Publicacao", "Edicao_DOE", "Pagina_PDF", "Link_PDF_Oficial", "Eixo",
@@ -100,6 +101,10 @@ def alertas(r: dict, duplicadas: set[str]) -> list[str]:
 
 
 def _linhas(banco: Path) -> list[dict]:
+    return republicacao.consolidar(_linhas_brutas(banco), republicacao.CAMPOS_PLANILHA)
+
+
+def _linhas_brutas(banco: Path) -> list[dict]:
     with closing(sqlite3.connect(f"file:{banco.as_posix()}?mode=ro", uri=True)) as con:
         con.row_factory = sqlite3.Row
         return [dict(r) for r in con.execute(

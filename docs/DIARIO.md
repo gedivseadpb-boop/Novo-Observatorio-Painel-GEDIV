@@ -28,6 +28,13 @@ retome de onde parou. Complementa o `docs/CHECKPOINT.md` (último estado verific
 
 ## Registros
 
+### 2026-11-29 — republicação conta uma vez, classe como letra, homologação TEC. ADM. = AST
+
+- **Quem fez:** Agente de IA (Claude), a pedido da responsável pelo projeto
+- **O que mudou:** homologação "Técnico Administrativo = AST"; carimbo de republicação tolerante ao OCR com data original; classe de destino lida sem a anterior; consolidação `painel/republicacao.py`; comando `relatorio-republicacao`; ferramentas de treino (`selecionar-treino`, `ficha-treino`, `abrir-treino`)
+- **Evidência:** suíte 755+ aprovados (1 falha conhecida sem Tesseract); 11 testes novos em `tests/test_republicacao.py`, inclusive o erro "EXPEDIENTE" lido como carimbo, achado e corrigido
+- **Próximo passo:** a responsável faz `git pull`, `executar` e `relatorio-republicacao` no PC e compara com os 3.702 anteriores
+
 ### 2026-11-28 — relatório de situação para o Antigravity
 
 - **Quem fez:** Agente de IA (Claude), a pedido da responsável pelo projeto

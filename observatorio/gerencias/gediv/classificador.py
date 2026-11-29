@@ -73,7 +73,8 @@ PAT_REF_RESENHA = re.compile(r"RESENHA\s*(?:N[O°.]*)?\s*:?\s*(\d{1,5})\s*/\s*(2
 
 _ALTERACOES = (
     (C.SEM_EFEITO, re.compile(r"TORN(?:A|AR|OU|O|AD[AO]S?)\s+SEM\s+EFEITO")),
-    (C.REPUBLICACAO, re.compile(r"REPUBLICA(?:D[AO]S?|CAO|R|-SE)\b")),
+    # Tolera as trocas de letra do OCR no carimbo ("Republlcado por lncorreçao"): D-19, 29/11/2026.
+    (C.REPUBLICACAO, re.compile(r"REPUB[LI1]{1,3}CA(?:D[AO]S?|CAO|R|-SE)\b")),
     (C.RETIFICACAO, re.compile(r"RETIFICA|ONDE\s+SE\s+LE\b|\bLEIA-SE\b")),
     (C.CORRECAO, re.compile(r"\bCORRECAO\b|\bCORRIG")),
 )
@@ -341,8 +342,34 @@ def _merito(norm: str) -> str:
 def _natureza(norm: str) -> tuple[str, str | None]:
     for tipo, padrao in _ALTERACOES:
         if padrao.search(norm):
-            return tipo, ("POR_INCORRECAO" if tipo == C.REPUBLICACAO and re.search(r"POR\s+INCORRE", norm) else None)
+            if tipo == C.REPUBLICACAO:
+                if re.search(r"POR\s+[IL1]NCORRE", norm):
+                    return tipo, "POR_INCORRECAO"
+                if re.search(r"PARA\s+CORRE[CC]AO|PARA\s+CORRIGIR", norm):
+                    return tipo, "PARA_CORRECAO"
+            return tipo, None
     return C.ORIGINAL, None
+
+
+_MESES = {"JANEIRO": 1, "FEVEREIRO": 2, "MARCO": 3, "ABRIL": 4, "MAIO": 5, "JUNHO": 6, "JULHO": 7, "AGOSTO": 8,
+          "SETEMBRO": 9, "OUTUBRO": 10, "NOVEMBRO": 11, "DEZEMBRO": 12}
+PAT_ORIGINAL_NUMERICA = re.compile(r"\bEDI\w{2,4}\s+DO\s+DIA\s*:?\s*(\d{1,2})\s*[/.-]\s*(\d{1,2})\s*[/.-]\s*(20\d{2})")
+PAT_ORIGINAL_EXTENSA = re.compile(r"\bD\.?\s?O\.?\s?\w?\.?\s*(?:E\s+)?DE\s+(\d{1,2})\s+DE\s+([A-Z]{4,9})\s+DE\s+(20\d{2})")
+
+
+def _data_original(norm: str) -> str | None:
+    """Data da publicação ORIGINAL, tirada do carimbo da republicação: "Publicado no D.O.E edição do dia: 11/04/2026"
+    ou "Publicado no D.O.E de 09 de janeiro de 2026". ISO (AAAA-MM-DD) ou None. Só vale para atos republicados."""
+    achados = list(PAT_ORIGINAL_NUMERICA.finditer(norm))
+    m = achados[-1] if achados else None          # o carimbo fica no fim do ato
+    if m:
+        dia, mes, ano = int(m.group(1)), int(m.group(2)), int(m.group(3))
+    else:
+        m = PAT_ORIGINAL_EXTENSA.search(norm)
+        if not m or m.group(2) not in _MESES:
+            return None
+        dia, mes, ano = int(m.group(1)), _MESES[m.group(2)], int(m.group(3))
+    return f"{ano:04d}-{mes:02d}-{dia:02d}" if 1 <= dia <= 31 and 1 <= mes <= 12 else None
 
 
 def _processo(achado) -> str:
@@ -370,6 +397,9 @@ _CLASSES = "ABCDEF"
 _ROMANOS = {"I": 1, "II": 2, "III": 3, "IV": 4, "V": 5, "VI": 6, "VII": 7, "VIII": 8, "IX": 9, "X": 10}
 PAT_CLASSES = re.compile(r"(?:^|\s)([A-Z])\s+([A-Z])$")
 PAT_CLASSES_COLADAS = re.compile(r"\s([A-Z])([A-Z])$")
+# D-19: a coluna "Classe" é uma LETRA (A–F). O OCR lê a letra grande como "<", "«", "aa", "ee"...; a classe de destino
+# (última letra isolada) continua legível. A classe anterior só é guardada quando legível: nunca é presumida.
+PAT_CLASSE_DESTINO_ISOLADA = re.compile(r"(?:^|\s)(?:(?P<ruido>[^\sA-Z0-9]\S*|(?P<dupla>[A-Z])(?P=dupla)|[A-Z]{1,2}[^\sA-Z0-9]\S*)\s+)?(?P<dest>[A-F])$")
 PAT_NIVEIS_ROMANOS = re.compile(r"(?:^|\s)([IVX]{1,4})\s+([IVX]{1,4})$")
 PAT_NIVEIS_NUMERADOS = re.compile(r"(?:^|\s)(NIVEL\s*\d{1,2})\s+(NIVEL\s*\d{1,2})$")
 
@@ -419,6 +449,11 @@ def _evolucao(cauda: str, eixo, modalidade, subcategoria) -> tuple[str, dict]:
                 return cauda[:niveis.start()].strip(), {"evolucao_lida": f"{niveis.group(1)} {niveis.group(2)}",
                                                         "observacoes": ["progressão VERTICAL publicada com níveis, não classes; "
                                                                         "não convertido, conferir no PDF"]}
+            iso = PAT_CLASSE_DESTINO_ISOLADA.search(cauda)
+            if iso and cauda[:iso.start()].strip():
+                lido = f" (OCR leu '{iso.group('ruido')}')" if iso.group("ruido") else ""
+                return cauda[:iso.start()].strip(), {"classe_posterior": iso.group("dest"), "classe_anterior_nao_lida": True,
+                                                     "observacoes": [f"classe anterior não lida{lido}; classe de destino {iso.group('dest')}; conferir no PDF"]}
         elif modalidade == C.HORIZONTAL:
             if niveis:
                 # "NÍVEL3" e "NÍVEL 3" (o OCR às vezes perde o espaço) são a mesma grafia: guardada como "NIVEL 3".
@@ -747,6 +782,10 @@ def classificar(paginas, chave_arquivo: str = "") -> Resultado:
             grupo=tema["grupo"], grupo_expressao=tema["grupo_expressao"], subcategoria=tema["subcategoria"],
             resultado=_merito(preambulo), texto=trecho[:6000], pendencias=list(tema["pendencias"]),
         )
+        if natureza == C.REPUBLICACAO:
+            original = _data_original(norm)
+            rotulo = {"POR_INCORRECAO": "republicado por incorreção", "PARA_CORRECAO": "republicado para correção"}.get(subtipo, "republicação")
+            ato.pendencias.append(f"{rotulo}" + (f"; publicação original em {original}" if original else "; data da publicação original não identificada"))
         if ocorrencia_ato > 1:
             ato.pendencias.append("cabeçalho do ato repetido na mesma página; instâncias reconciliadas, conferir no PDF")
         if pendencia:

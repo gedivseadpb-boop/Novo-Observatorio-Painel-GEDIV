@@ -200,9 +200,10 @@ class TesteServidorComLoginESenha(unittest.TestCase):
 class TesteHtmlDoPainel(unittest.TestCase):
     def test_painel_tem_cartao_janela_e_importacao_com_senha(self):
         html = (Path(__file__).resolve().parents[1] / "observatorio" / "web" / "unificado" / "index.html").read_text(encoding="utf-8")
-        for trecho in ("kpiProcPlan", 'id="procDialog"', 'aria-labelledby="procDialogTitle"', 'id="procImportDialog"',
+        for trecho in ("kpiProcPlan", "kpiProcUpload", 'id="procDialog"', 'aria-labelledby="procDialogTitle"', 'id="procImportDialog"',
                        'id="procImpUser"', 'id="procImpPass"', "/api/admin/processos/importar", "/api/processos/modelo.xlsx"):
             self.assertIn(trecho, html)
+        self.assertNotIn('id="procAbrirImport"', html)
 
 
 if __name__ == "__main__":

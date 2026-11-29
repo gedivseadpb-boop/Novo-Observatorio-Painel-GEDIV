@@ -2,6 +2,14 @@
 
 Formato curto: contexto → decisão → consequência. Decisões novas entram no topo.
 
+## D-19 · Regra de vínculo com a GEDIV e conteúdo do painel (29/11/2026)
+- **Hierarquia de busca definida pela responsável:** (1) seção "Secretaria de Estado da Administração" do DOE; (2) dentro dela, a "Gerência Executiva de Concessão de Direitos e Vantagens" (com variações de abreviação).
+- **Regra 1:** ato que cita **só a DEREH**, sem a GEDIV no texto, **não conta como GEDIV**, **exceto Abono de Permanência concedido**.
+- **Regra 2:** forma do nome aceita: "Gerência Exec. de Concessão de Direitos e Vantagens" (o classificador já reconhece "Gerência Executiva", "Ger. Exec.", "Conc." e "GEDIV").
+- **Regra 3 (conteúdo do painel de progressões e tempo de serviço):** deferimentos e indeferimentos, **classe** e **grupo**.
+- **Estado:** regra **registrada, ainda NÃO aplicada**. Testada em 29/11: aplicá-la quebra 70 testes (a base de testes usa atos só da DEREH como GEDIV candidato) e pode retirar do painel uma parte grande das 3.702 decisões (ex.: Resenhas 174 e 216, que citam só a DEREH). Antes de aplicar: medir o impacto (atos EXPRESSO × NAO_EXPRESSO no banco dela) e obter a confirmação dela. Forma prevista de aplicar: chave versionada em `homologacoes.json` (altera `VERSAO_REGRAS`, como as equivalências), sem quebrar a base de testes.
+- **Pendentes:** homologação formal de "TEC. ADM = AST" (exige o ato de homologação no registro); correção da leitura da classe anterior (letra "A" lida como símbolo); tratar republicação ("Republicado por incorreção") como não original.
+
 ## D-18 · Conferência de treino com dados completos no PC dela (29/11/2026)
 - **Decisão da responsável:** "Esqueça anonimização. Estou no meu PC, mande os dados completos." Vale **só para a tela e as pastas privadas do PC dela** (`C:\GEDIV\dados\treino`): `ficha-treino` mostra nome, matrícula e processo completos. **Não muda** a regra de que o Git e o site público não recebem dado pessoal; a forma de anonimizar o público continua a definir (D-17).
 

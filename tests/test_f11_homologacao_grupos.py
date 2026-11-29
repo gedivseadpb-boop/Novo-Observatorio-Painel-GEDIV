@@ -18,12 +18,13 @@ class TesteSemHomologacao(unittest.TestCase):
     """Estas verificações simulam o estado SEM homologação (`homologacoes_temporarias()` vazio): o registro real passou a
     homologar 'TEC. ADM' = AST em 29/11/2026 (D-19), mas a regra de falha fechada precisa continuar testada."""
 
-    def test_registro_versionado_homologa_so_tec_adm_em_29_11_2026(self):
+    def test_registro_versionado_homologa_tec_adm_e_stf_em_29_11_2026(self):
         homologadas = C._ler_homologacoes()
-        self.assertEqual(set(homologadas), {"TEC. ADM"})                  # STF continua pendente
-        self.assertEqual(homologadas["TEC. ADM"]["grupo"], "AST")
-        self.assertIn("29/11/2026", homologadas["TEC. ADM"]["ato_de_homologacao"])
-        self.assertEqual(C.VERSAO_REGRAS, C.VERSAO_REGRAS_BASE + "+AST")
+        self.assertEqual(set(homologadas), {"TEC. ADM", "STF"})
+        self.assertEqual((homologadas["TEC. ADM"]["grupo"], homologadas["STF"]["grupo"]), ("AST", "SFT"))
+        for h in homologadas.values():
+            self.assertIn("29/11/2026", h["ato_de_homologacao"])
+        self.assertEqual(C.VERSAO_REGRAS, C.VERSAO_REGRAS_BASE + "+AST+SFT")
 
     def test_resenha_174_de_15_04_2026_vira_ast_com_o_registro_real(self):
         texto = ("RESENHA Nº : 174/2026 - DEREH/GS/SEAD EXPEDIENTE DO DIA : 13-04-2026 O SECRETARIO DE ESTADO DA ADMINISTRACAO "
@@ -52,11 +53,17 @@ class TesteSemHomologacao(unittest.TestCase):
         with C.homologacoes_temporarias("TEC. ADM"):
             self.assertEqual(C.avaliar_grupo(preambulo, cargos=CARGOS_AST)[:2], ("AST", "TEC. ADM"))
 
-    def test_stf_com_enquadramento_fiscal_fica_pendente(self):
-        codigo, expressao, pendencia = C.avaliar_grupo(
-            C.normalizar("DO GRUPO STF AUDITOR FISCAL TRIBUTARIO ESTADUAL"), cargos=["AUDITOR FISCAL TRIBUTARIO"])
+    def test_stf_com_enquadramento_fiscal_fica_pendente_sem_homologacao(self):
+        with C.homologacoes_temporarias():
+            codigo, expressao, pendencia = C.avaliar_grupo(
+                C.normalizar("DO GRUPO STF AUDITOR FISCAL TRIBUTARIO ESTADUAL"), cargos=["AUDITOR FISCAL TRIBUTARIO"])
         self.assertEqual((codigo, expressao), (None, "STF"))
         self.assertIn("homologação", pendencia)
+
+    def test_stf_homologado_vira_sft_so_com_enquadramento_fiscal_e_cargo_compativel(self):
+        preambulo = C.normalizar("DO GRUPO STF AUDITOR FISCAL TRIBUTARIO ESTADUAL")
+        self.assertEqual(C.avaliar_grupo(preambulo, cargos=["AUDITOR FISCAL TRIBUTARIO"])[:2], ("SFT", "STF"))   # registro real
+        self.assertIsNone(C.avaliar_grupo(C.normalizar("DO GRUPO STF"), cargos=["TECNICO ADMINISTRATIVO"])[0])   # cargo incompatível
 
     def test_ato_real_fica_sem_grupo_e_com_pendencia(self):
         texto = ("RESENHA Nº 524/2026 - DEREH/GS/SEAD O SECRETARIO DE ESTADO DA ADMINISTRACAO DEFERIU os Processos de "
@@ -88,9 +95,11 @@ class TesteComHomologacao(unittest.TestCase):
                 self.assertIsNone(C.avaliar_grupo(C.normalizar("DO GRUPO TEC. ADM."), cargos=cargos)[0])
 
     def test_homologacao_temporaria_e_restaurada(self):
-        with C.homologacoes_temporarias("TEC. ADM", "STF"):
-            self.assertTrue(C.equivalencia_homologada("STF"))
-        self.assertFalse(C.equivalencia_homologada("STF"))
+        with C.homologacoes_temporarias("TEC. ADM"):
+            self.assertFalse(C.equivalencia_homologada("STF"))
+        with C.homologacoes_temporarias():
+            self.assertFalse(C.equivalencia_homologada("TEC. ADM"))
+        self.assertTrue(C.equivalencia_homologada("STF"))              # registro real restaurado
 
 
 class TesteRegistroDeHomologacoes(unittest.TestCase):

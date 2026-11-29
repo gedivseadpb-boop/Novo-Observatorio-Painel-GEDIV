@@ -28,7 +28,7 @@ from pathlib import Path
 # 2026.11.29-1 (D-19): carimbo de republicação tolerante ao OCR com data original; classe de destino lida mesmo sem a anterior
 # 2026.11.29-2 (D-22): nível da Progressão Horizontal em algarismo romano ("NIVEL 4" = "IV")
 # 2026.11.29-3 (D-23): carimbo de republicação lido LOGO ABAIXO da tabela (também depois do "Publique-se"), só na seção da GEDIV
-VERSAO_REGRAS_BASE = "gediv-2026.11.29-4"
+VERSAO_REGRAS_BASE = "gediv-2026.11.29-5"
 
 # Equivalências condicionais ('TEC. ADM' -> AST, 'STF' -> SFT) só são aplicadas quando constam do registro
 # versionado de homologações da GEDIV, com o ato que as homologou. Sem homologação, o ato fica sem grupo e com
@@ -203,7 +203,8 @@ _PAT_TEC_ADM = re.compile(r"\bTEC\.?\s*-?\s*ADM\b")
 _PAT_STF = re.compile(r"\bSTF\b")
 # Comprovação positiva estrita para AST: não presume que ASSISTENTE ADMINISTRATIVO,
 # AUXILIAR ADMINISTRATIVO ou cargos desconhecidos (ex.: ENGENHEIRO CIVIL, ADVOGADO) pertençam ao AST.
-_PAT_CARGO_COMPATIVEL_AST = re.compile(r"\bTECNIC[OA]?\s+ADMIN\w*|\bTEC\.?\s*-?\s*ADM\w*")
+# Também aceita o cargo truncado pela leitura do PDF: "TECNICO" sozinho e "TECNICO DMINISTRATIVO" (decisão da responsável, 29/11/2026).
+_PAT_CARGO_COMPATIVEL_AST = re.compile(r"\bTECNIC[OA]?\s+\w{0,3}DMIN\w*|\bTEC\.?\s*-?\s*ADM\w*|^\s*TECNIC[OA]?\s*$")
 _PAT_CARGO_INCOMPATIVEL_AST = re.compile(
     r"PROFESSOR|MAGISTERIO|POLICIAL|AUDITOR\s+FISCAL|FISCAL\s+TRIBUTAR|MEDIC[OA]|ENFERMEIR|"
     r"DELEGAD|AUDITOR\s+DE\s+CONTAS|FISCAL\s+ESTADUAL\s+AGROPECUAR|FARMACEUT|FISIOTERAP|PSICOLOG|ODONTOLOG"

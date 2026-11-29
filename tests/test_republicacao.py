@@ -210,3 +210,12 @@ class TesteProgressaoComPontuacaoPerdida(unittest.TestCase):
         r = C.classificar([(3, txt)], "x")
         self.assertEqual((r.atos[0].eixo, r.atos[0].modalidade), ("PROGRESSAO", "VERTICAL"))
         self.assertEqual(r.outras, [])
+
+
+class TesteTecAdmComCargoTruncado(unittest.TestCase):
+    def test_cargo_truncado_pela_leitura_nao_barra_o_ato(self):
+        from observatorio.gerencias.gediv import catalogo as C
+        pre = "DEFERIU OS PROCESSOS DE PROGRESSAO FUNCIONAL VERTICAL DOS TEC. ADM"
+        self.assertEqual(C.avaliar_grupo(pre, cargos=["TECNICO ADMINISTRATIVO", "TECNICO", "TECNICO DMINISTRATIVO"])[0], "AST")
+        self.assertIsNone(C.avaliar_grupo(pre, cargos=["TECNICO ADMINISTRATIVO", "ENGENHEIRO CIVIL"])[0])
+        self.assertIsNone(C.avaliar_grupo(pre, cargos=["TECNICO EM ENFERMAGEM"])[0])

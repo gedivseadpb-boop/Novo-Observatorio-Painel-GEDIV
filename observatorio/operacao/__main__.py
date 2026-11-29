@@ -35,6 +35,10 @@
         agregados PRELIMINARES (em conferência, sem dado individual) para o site público, só com autorização (D-16)
     python -m observatorio.operacao diagnostico-desconhecidos --dados PASTA
         o que são modalidade pendente, subcategoria pendente, grupo não informado e "sem nível A–F" (só contagens)
+    python -m observatorio.operacao variacoes-tec --dados PASTA
+        variações de "TEC. ADM" (cargo e expressão) e planilha só com os cargos lidos apenas como "TEC" (privada)
+    python -m observatorio.operacao gerar-duvidas --dados PASTA
+        planilha CSV só com as decisões em dúvida (resenha, data, link do PDF) para responder SIM/NAO (privada)
     python -m observatorio.operacao mostrar-ato NUMERO/ANO --dados PASTA
         texto guardado de uma resenha (só leitura; contém nomes; uso privado)
     python -m observatorio.operacao relatorio-republicacao --dados PASTA
@@ -91,7 +95,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="observatorio.operacao", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("comando", choices=["executar", "demonstracao", "publicar-snapshot-publico", "gerar-candidato-snapshot",
                                         "promover-snapshot-publico", "revogar-snapshot-publico", "backup", "restaurar",
-                                        "rotina-diaria", "exportar-csv", "exportar-preliminar", "selecionar-treino", "diagnostico-desconhecidos", "mostrar-ato", "relatorio-republicacao", "ficha-treino", "abrir-treino", "gerar-revisao", "aplicar-revisao", "configurar-revisao", "agendar-windows", "prova-coleta", "validar-real", "ouro", "corpus",
+                                        "rotina-diaria", "exportar-csv", "exportar-preliminar", "selecionar-treino", "diagnostico-desconhecidos", "mostrar-ato", "gerar-duvidas", "variacoes-tec", "relatorio-republicacao", "ficha-treino", "abrir-treino", "gerar-revisao", "aplicar-revisao", "configurar-revisao", "agendar-windows", "prova-coleta", "validar-real", "ouro", "corpus",
                                         "sonda", "coletar-dia", "coletar-intervalo", "cobertura", "reabrir", "liberar-fonte"])
     ap.add_argument("origem", nargs="?")
     ap.add_argument("--dados", default="dados")
@@ -133,6 +137,14 @@ def main(argv=None) -> int:
             r = RP.aplicar(a.dados, a.arquivo, a.autor)
         print(json.dumps(r, ensure_ascii=False, indent=2))
         return saida.CONCLUIDO_COM_PENDENCIAS if r.get("recusadas") else saida.SUCESSO
+    if a.comando == "variacoes-tec":
+        from . import duvidas_csv
+        print(json.dumps(duvidas_csv.variacoes_tec(a.dados), ensure_ascii=False, indent=2))
+        return saida.SUCESSO
+    if a.comando == "gerar-duvidas":
+        from . import duvidas_csv
+        print(json.dumps(duvidas_csv.gerar(a.dados), ensure_ascii=False, indent=2))
+        return saida.SUCESSO
     if a.comando == "mostrar-ato":
         from . import mostrar_ato
         print(json.dumps(mostrar_ato.gerar(a.dados, a.origem or ""), ensure_ascii=False, indent=2))

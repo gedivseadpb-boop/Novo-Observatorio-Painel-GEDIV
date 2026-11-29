@@ -1,0 +1,48 @@
+"""Planilha de dúvidas (SIM/NÃO). Dados FICTÍCIOS."""
+from __future__ import annotations
+
+import tempfile
+import unittest
+from pathlib import Path
+
+from observatorio.gerencias.gediv import processo as PROC
+from observatorio.nucleo.banco import Banco
+from observatorio.operacao import duvidas_csv as D
+from tests.test_csv_diario import BLOCO, ler
+
+
+class TesteDuvidas(unittest.TestCase):
+    def test_gera_linhas_com_resenha_data_link_e_colunas_de_resposta(self):
+        tmp = tempfile.TemporaryDirectory(); self.addCleanup(tmp.cleanup)
+        pasta = Path(tmp.name)
+        banco = Banco(pasta / "observatorio.sqlite3")
+        try:
+            sha = "a" * 64
+            banco.con.execute("INSERT INTO arquivo VALUES (?, 10, 'x', 'agora')", (sha,))
+            banco.registrar_leitura(sha, "LIDA", "t", [{"numero": 3, "metodo": "OCR", "colunas": 2, "texto": BLOCO,
+                                                        "palavras": 60, "qualidade": "OK"}], "1890", "2026-11-10", None)
+            PROC.classificar_pendentes(banco)
+            banco.con.execute("UPDATE decisao SET matricula = NULL WHERE rowid = (SELECT MIN(rowid) FROM decisao)")
+            banco.con.commit()
+        finally:
+            banco.fechar()
+        r = D.gerar(pasta)
+        self.assertEqual(r["situacao"], "GERADO")
+        linhas = ler(pasta / "exportacao" / "duvidas-para-conferir.csv")
+        self.assertEqual(len(linhas), 1)
+        self.assertIn("matrícula ausente", linhas[0]["Motivos_da_Duvida"])
+        self.assertTrue(linhas[0]["Resenha"].startswith("Resenha 301"))
+        self.assertTrue(set(["Resenha", "Data_Publicacao", "Link_PDF_Oficial", "Concorda (SIM/NAO)", "Correcao_se_NAO"]) <= set(linhas[0]))
+        for l in linhas:
+            self.assertEqual((l["Concorda (SIM/NAO)"], l["Correcao_se_NAO"]), ("", ""))
+            self.assertTrue(l["Resenha"] and l["Motivos_da_Duvida"])
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class TesteVariacoesTec(unittest.TestCase):
+    def test_sem_banco(self):
+        with tempfile.TemporaryDirectory() as t:
+            self.assertEqual(D.variacoes_tec(t)["situacao"], "SEM_BANCO")

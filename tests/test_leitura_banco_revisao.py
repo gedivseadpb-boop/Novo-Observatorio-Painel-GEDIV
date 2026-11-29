@@ -275,7 +275,7 @@ class TesteCorrecoesGerenciais(Base):
         horizontal = self.decisoes(ato_id=self.ato("902/2026")["id"])[0]
         servico.revisar_decisoes(self.banco, [horizontal["id"]], servico.REABRIR, REV, "nível conferido no PDF", True, True,
                                  {"nivel_atual": "nível 4"})
-        self.assertEqual(json.loads(self.decisoes(id=horizontal["id"])[0]["detalhe"])["nivel_atual"], "NIVEL 4")
+        self.assertEqual(json.loads(self.decisoes(id=horizontal["id"])[0]["detalhe"])["nivel_atual"], "IV")      # "NIVEL 4" = "IV" (D-22)
         c = self.banco.correcoes("decisao", vertical["id"])
         self.assertEqual([(x["campo"], json.loads(x["valor_extraido"]), json.loads(x["valor_corrigido"]), x["autor"]) for x in c],
                          [("classe_posterior", "F", "B", REV)])

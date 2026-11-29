@@ -73,6 +73,20 @@ class TesteDeteccao(unittest.TestCase):
         self.assertEqual(K._evolucao("POLICIAL PENAL", C.PROGRESSAO, C.VERTICAL, None)[1], {})
 
 
+class TesteHorizontalEmRomanos(unittest.TestCase):
+    def test_nivel_numerado_vira_romano_e_guarda_o_publicado(self):
+        _, det = K._evolucao(C.normalizar("TECNICO ADMINISTRATIVO NIVEL 3 NIVEL 4"), C.PROGRESSAO, C.HORIZONTAL, None)
+        self.assertEqual((det["nivel_anterior"], det["nivel_atual"]), ("III", "IV"))
+        self.assertEqual(det["nivel_publicado"], "NIVEL 3 → NIVEL 4")
+        self.assertNotIn("observacoes", det)                              # avanço de uma posição, sem alerta
+
+    def test_nivel_ja_romano_nao_muda_e_sem_equivalente_fica_como_lido(self):
+        _, det = K._evolucao(C.normalizar("AGENTE II III"), C.PROGRESSAO, C.HORIZONTAL, None)
+        self.assertEqual((det["nivel_anterior"], det["nivel_atual"]), ("II", "III"))
+        self.assertNotIn("nivel_publicado", det)
+        self.assertEqual(K._nivel_em_romano("NIVEL 11"), "NIVEL 11")
+
+
 class TesteContaUmaVez(unittest.TestCase):
     def test_original_e_republicacao_contam_uma_vez_com_data_do_original(self):
         tmp, banco = banco_com([(ORIGINAL, "2026-04-11"), (REPUBLICADO, "2026-04-15")])

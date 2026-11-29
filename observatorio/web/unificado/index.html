@@ -1181,17 +1181,18 @@ function levelChartHorizontal(){
  const isPct=metricMode.level==='pct',total=rows.length,info=rows.map(r=>({r,h:horizontalLevelOf(r)}));
  const by=new Map();
  for(const {r,h} of info){if(h.status!=='NIVEL')continue;const e=by.get(h.to)||{to:h.to,total:0,d:0,i:0,tr:new Map()};e.total++;if(r.merit==='deferido')e.d++;else if(r.merit==='indeferido')e.i++;e.tr.set(h.transition,(e.tr.get(h.transition)||0)+1);by.set(h.to,e);}
- const lv=[...by.values()].sort((a,b)=>HLEVEL_ORDER(a.to)-HLEVEL_ORDER(b.to));
+ // Todos os níveis da escala (I a X) aparecem, mesmo sem decisões; níveis fora da escala lida entram no fim.
+ const lv=[...ROMANOS_H.slice(1).map(k=>by.get(k)||{to:k,total:0,d:0,i:0,tr:new Map()}),...[...by.values()].filter(e=>!ROMANOS_H.includes(e.to)).sort((a,b)=>HLEVEL_ORDER(a.to)-HLEVEL_ORDER(b.to))];
  const cnt=s=>info.filter(x=>x.h.status===s).length,comNivel=lv.reduce((a,x)=>a+x.total,0);
  const motivos=[['INDEFERIDO','Indeferidas (sem nível)',LEVEL_META.INDEFERIDO.dot,'Progressão horizontal indeferida; não há nível a efetivar.'],['NAO_LIDO','Deferidas sem nível lido',LEVEL_META.NAO_DETERMINADO.dot,'Progressão horizontal deferida cujo nível não constava na publicação ou não pôde ser extraído.'],['ESTRUTURA','Em classes (não níveis)',LEVEL_META.NAO_APLICA.dot,'Progressão horizontal publicada com classes A–F, não com níveis; mantida como publicada, conferir no PDF.']];
  const den=isPct?Math.max(1,total):Math.max(1,...lv.map(x=>x.total),...motivos.map(([s])=>cnt(s)));
  const lvRow=e=>{const tip=`${hLevelLabel(e.to)}: ${e.total} de ${total} horizontais · ${[...e.tr.entries()].sort((a,b)=>b[1]-a[1]).slice(0,4).map(([t,n])=>`${t} (${n})`).join(', ')}`;
-  const txt=isPct?`${pct(e.total,total)}`:`${e.d} D · ${e.i} I`;
+  const txt=!e.total?'—':isPct?`${pct(e.total,total)}`:`${e.d} D · ${e.i} I`;
   return `<button class="group-row" disabled aria-label="${esc(tip)}" title="${esc(tip)}"><span class="level-row-lbl">${esc(hLevelLabel(e.to))}</span><span class="result-track"><span class="part good" style="width:${e.d*100/den}%"></span><span class="part bad" style="width:${e.i*100/den}%"></span></span><b>${txt}</b></button>`;};
  const mRow=([s,label,dot,desc])=>{const n=cnt(s);return `<button class="group-row" disabled aria-label="${esc(label)}: ${n}" title="${esc(label)}: ${n} de ${total} horizontais · ${esc(desc)}"><span class="level-row-lbl"><i class="level-dot" style="background:${dot}"></i>${esc(label)}</span><span class="result-track">${n?`<span class="part" style="width:${n*100/den}%;background:${dot}"></span>`:''}</span><b>${n?(isPct?pct(n,total):n):'—'}</b></button>`;};
  $('#levelCardTitle').textContent=S.group?`Horizontais · ${S.group==='NAO_INFORMADO'?'Sem grupo':S.group}`:'Progressões Horizontais (níveis)';
- $('#levelCardSub').textContent=`${total} Horizontais · nível de destino e situações sem nível lido`;
- $('#levelChart').innerHTML=total?(lv.length?lv.map(lvRow).join(''):'<div class="empty-small">Nenhum nível de destino lido neste recorte.</div>')
+ $('#levelCardSub').textContent=`${total} Horizontais · todos os níveis (I a X) e situações sem nível lido`;
+ $('#levelChart').innerHTML=total?lv.map(lvRow).join('')
   +`<div class="level-sep"><span>Sem nível lido (por motivo)</span><span>${total-comNivel}</span></div>`+motivos.map(mRow).join(''):'<div class="empty-small">Nenhuma progressão horizontal neste recorte.</div>';
  $('#levelReconcileNote').textContent=`${comNivel} com nível + ${cnt('INDEFERIDO')} indef. + ${cnt('NAO_LIDO')} sem nível lido + ${cnt('ESTRUTURA')} em classes = ${total} Horizontais`;
 }

@@ -412,6 +412,16 @@ def _posicao(valor: str, ordem) -> int | None:
     return int(numero.group(0)) if numero else ordem.get(valor)
 
 
+_ROMANO_POR_NUMERO = {n: r for r, n in _ROMANOS.items()}
+
+
+def _nivel_em_romano(valor: str) -> str:
+    """D-22 (29/11/2026): a Progressão Horizontal aparece em algarismos romanos. "NIVEL 4" = "IV" (1 a 10); o que já é
+    romano, ou não tem equivalente, fica como foi lido."""
+    m = re.fullmatch(r"NIVEL\s*(\d{1,2})", valor.strip())
+    return _ROMANO_POR_NUMERO.get(int(m.group(1)), valor) if m else valor
+
+
 def _observar_evolucao(anterior: str, posterior: str, ordem) -> list[str]:
     """Observações sobre a evolução PUBLICADA. Nunca altera o valor: salto (A→E), regressão ou valor fora da
     faixa ficam registrados como foram lidos, para conferência."""
@@ -457,8 +467,11 @@ def _evolucao(cauda: str, eixo, modalidade, subcategoria) -> tuple[str, dict]:
         elif modalidade == C.HORIZONTAL:
             if niveis:
                 # "NÍVEL3" e "NÍVEL 3" (o OCR às vezes perde o espaço) são a mesma grafia: guardada como "NIVEL 3".
-                a, p = (re.sub(r"^NIVEL\s*", "NIVEL ", v) for v in (niveis.group(1), niveis.group(2)))
+                bruto = tuple(re.sub(r"^NIVEL\s*", "NIVEL ", v) for v in (niveis.group(1), niveis.group(2)))
+                a, p = (_nivel_em_romano(v) for v in bruto)
                 detalhe = {"nivel_anterior": a, "nivel_atual": p}
+                if (a, p) != bruto:
+                    detalhe["nivel_publicado"] = f"{bruto[0]} → {bruto[1]}"        # o texto como saiu no DOE
                 observacoes = _observar_evolucao(a, p, _ROMANOS)
                 return cauda[:niveis.start()].strip(), {**detalhe, **({"observacoes": observacoes} if observacoes else {})}
             if classes and classes.group(1) in _CLASSES and classes.group(2) in _CLASSES:

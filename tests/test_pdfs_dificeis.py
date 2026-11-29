@@ -42,7 +42,9 @@ class TesteDocumentoComHifenENivelNumerado(unittest.TestCase):
                          [("PESSOA FICTICIA UM", "INVESTIGADOR DE POLICIA CIVIL"), ("PESSOA FICTICIA DOIS", "NECROTOMISTA POLICIAL"),
                           ("PESSOA FICTICIA TRES", "DELEGADO DE POLICIA")])
         self.assertEqual([(d.detalhe["nivel_anterior"], d.detalhe["nivel_atual"]) for d in r.decisoes],
-                         [("NIVEL 2", "NIVEL 3"), ("NIVEL 1", "NIVEL 2"), ("NIVEL 3", "NIVEL 4")])
+                         [("II", "III"), ("I", "II"), ("III", "IV")])      # D-22: "NIVEL n" = romano
+        self.assertEqual([d.detalhe["nivel_publicado"] for d in r.decisoes],
+                         ["NIVEL 2 → NIVEL 3", "NIVEL 1 → NIVEL 2", "NIVEL 3 → NIVEL 4"])                  # o texto como publicado
 
     def test_barra_continua_aceita_e_preservada(self):
         self.assertEqual(K._processo(K.PAT_PROCESSO.search("SAD-PSE-2026/90001")), "SAD-PSE-2026/90001")

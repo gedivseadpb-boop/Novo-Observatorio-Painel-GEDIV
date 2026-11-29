@@ -13,7 +13,7 @@ import hashlib
 import json
 import re
 
-from ..gerencias.gediv import catalogo as C, processo as gediv_processo
+from ..gerencias.gediv import catalogo as C, classificador as gediv_classificador, processo as gediv_processo
 from ..nucleo.banco import Banco, agora, chave_decisao, normalizar_processo, normalizar_texto
 
 CONFERIR, REJEITAR, REABRIR, VINCULAR, EXTERNO = "CONFERIR", "REJEITAR", "REABRIR", "VINCULAR", "EXTERNO"
@@ -49,6 +49,7 @@ def _validar_detalhe(correcoes: dict) -> None:
             correcoes[campo] = re.sub(r"^N[IÍ]VEL\s*", "NIVEL ", correcoes[campo].upper())
             if not _NIVEL.match(correcoes[campo]):
                 raise Recusada(f"{campo}: use o nível como publicado (algarismos romanos, ex.: III, ou 'NIVEL 3')")
+            correcoes[campo] = gediv_classificador._nivel_em_romano(correcoes[campo])     # D-22: "NIVEL 4" = "IV"
 
 
 def _limpar(correcoes: dict | None) -> dict:

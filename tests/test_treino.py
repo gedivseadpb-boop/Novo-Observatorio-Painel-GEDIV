@@ -41,6 +41,25 @@ class TesteTreino(unittest.TestCase):
             self.assertIn("Trecho lido:", f)
             self.assertTrue((Path(t) / "treino" / "ficha-01.txt").is_file())
 
+    def test_abrir_copia_o_pdf_do_acervo(self):
+        from unittest import mock
+        from observatorio.nucleo.acervo import Acervo
+        with tempfile.TemporaryDirectory() as t:
+            banco = Banco(Path(t) / "observatorio.sqlite3")
+            sha, _ = Acervo(Path(t) / "acervo").guardar(b"%PDF-1.4 falso")
+            banco.con.execute("INSERT INTO arquivo VALUES (?, 10, 'x', 'agora')", (sha,))
+            blocos = CAB.format(n=301) + "O Diretor DEFERIU os processos de LICENÇA ESPECIAL:\n" + "\n".join(
+                f"SEC.EST.SAUDE SAD-PSE-2026/9{i:04d} 9{i:05d} PESSOA FICTICIA NUMERO {i}" for i in range(6)) + "\nPUBLIQUE-SE"
+            banco.registrar_leitura(sha, "LIDA", "t", [{"numero": 3, "metodo": "OCR", "colunas": 2, "texto": blocos,
+                                                        "palavras": 90, "qualidade": "OK"}], "18900", "2026-10-09", None)
+            PROC.classificar_pendentes(banco); banco.fechar()
+            T.selecionar(t, 20)
+            with mock.patch("webbrowser.open") as web:
+                r = T.abrir(t, 1)
+            self.assertEqual(r["situacao"], "ABERTO")
+            self.assertTrue(Path(r["pdf"]).is_file())
+            self.assertIn("#page=", web.call_args[0][0])
+
     def test_sem_banco(self):
         with tempfile.TemporaryDirectory() as t:
             self.assertEqual(T.selecionar(t)["situacao"], "SEM_BANCO")

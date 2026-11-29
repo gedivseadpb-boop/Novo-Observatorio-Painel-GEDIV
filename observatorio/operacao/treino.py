@@ -112,3 +112,29 @@ def ficha(dados, ordem: int) -> str:
 
 
 C_EIXO = {"PROGRESSAO": "Progressão", "TEMPO_SERVICO": "Tempo de Serviço"}
+
+
+def abrir(dados, ordem: int) -> dict:
+    """Abre, no PC da responsável, a ficha completa (Bloco de Notas) e o PDF da edição na página da 1ª decisão com alerta.
+    Copia o PDF do acervo para <dados>/treino/edicao-NN-AAAA-MM-DD.pdf (pasta privada, fora do Git)."""
+    import os
+    import shutil
+    import webbrowser
+    from ..nucleo.acervo import Acervo
+    texto = ficha(dados, ordem)
+    pasta = Path(dados) / "treino"
+    if texto.startswith("Edição"):
+        return {"situacao": "FORA_DA_SELECAO", "mensagem": texto}
+    sel = json.loads((pasta / "selecao-treino.json").read_text(encoding="utf-8"))["edicoes"]
+    ed = next(e for e in sel if e["ordem"] == ordem)
+    origem = Acervo(Path(dados) / "acervo").caminho(ed["sha256"])
+    destino = pasta / f"edicao-{ordem:02d}-{ed['data']}.pdf"
+    shutil.copyfile(origem, destino)
+    import re
+    m = re.search(r"\] pág\. (\d+)", texto)
+    pagina = int(m.group(1)) if m else 1
+    ficha_txt = pasta / f"ficha-{ordem:02d}.txt"
+    if hasattr(os, "startfile"):
+        os.startfile(str(ficha_txt))                                  # Bloco de Notas
+    webbrowser.open(destino.resolve().as_uri() + f"#page={pagina}")  # PDF na página da 1ª decisão com alerta
+    return {"situacao": "ABERTO", "pdf": str(destino), "pagina": pagina, "ficha": str(ficha_txt)}

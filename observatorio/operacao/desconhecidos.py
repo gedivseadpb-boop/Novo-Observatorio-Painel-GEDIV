@@ -23,6 +23,26 @@ def _motivos(linhas, limite=4):
     return [{"motivo": m[:140], "decisoes": n} for m, n in c.most_common(limite)]
 
 
+def _outras(banco: Path) -> dict:
+    """Seção "Outros": o que há em `outra_publicacao` (portarias, republicado por incorreção, atos normativos, tema fora dos
+    eixos...). Só contagens e títulos GENÉRICOS de ato (tipo e número); nenhum nome, matrícula ou processo."""
+    import re
+    import sqlite3
+    from contextlib import closing
+    with closing(sqlite3.connect(f"file:{banco.as_posix()}?mode=ro", uri=True)) as con:
+        linhas = con.execute("SELECT tipo, vinculo, data_publicacao, titulo FROM outra_publicacao WHERE gerencia = 'GEDIV'").fetchall()
+        abono = con.execute("SELECT COUNT(*) FROM ato WHERE gerencia='GEDIV' AND subcategoria = 'ABONO_PERMANENCIA' AND natureza = 'ORIGINAL'").fetchone()[0]
+    por_tipo = Counter(t for t, *_ in linhas)
+    return {
+        "total": len(linhas), "por_tipo": dict(por_tipo.most_common()),
+        "por_vinculo": dict(Counter(v for _, v, *_ in linhas)),
+        "por_mes": dict(sorted(Counter((d or "")[:7] for _, _, d, _ in linhas).items())),
+        "com_abono_no_titulo": sum(1 for *_, t in linhas if re.search(r"ABONO", t or "", re.I)),
+        "atos_de_abono_de_permanencia_em_tempo_de_servico": abono,
+        "titulos_por_tipo": {tipo: [re.sub(r"\s+", " ", t)[:90] for tt, _, _, t in linhas if tt == tipo][:6] for tipo in por_tipo},
+    }
+
+
 def gerar(dados) -> dict:
     caminho = Path(dados) / "observatorio.sqlite3"
     if not caminho.is_file():
@@ -45,7 +65,7 @@ def gerar(dados) -> dict:
     tec = [l for l in prog if l["grupo_expressao"] == "TEC. ADM"]
     ast = [l for l in prog if l["grupo"] == "AST"]
     return {
-        "situacao": "GERADO", "total_decisoes_originais": len(todas),
+        "situacao": "GERADO", "total_decisoes_originais": len(todas), "6_outros_publicacoes": _outras(caminho),
         "1_modalidade_pendente": {"decisoes": len(sem_mod), "motivos": _motivos(sem_mod), "resenhas": _resenhas(sem_mod)},
         "2_subcategoria_pendente": {"decisoes": len(sem_sub), "motivos": _motivos(sem_sub), "resenhas": _resenhas(sem_sub)},
         "3_grupo_nao_informado": {

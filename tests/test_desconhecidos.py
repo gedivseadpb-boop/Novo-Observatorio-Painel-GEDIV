@@ -28,6 +28,15 @@ class TesteDesconhecidos(unittest.TestCase):
         self.assertEqual(r["tec_adm_ja_unida_ao_ast"], 3)               # com a homologação de 29/11/2026
         self.assertEqual(r["tec_adm_ainda_separada"], 0)
 
+    def test_secao_outros_so_com_contagens_e_titulos_genericos(self):
+        tmp, banco = banco_com([(REPUBLICADO, "2026-04-15")])
+        self.addCleanup(tmp.cleanup)
+        banco.fechar()
+        o = D.gerar(tmp.name)["6_outros_publicacoes"]
+        self.assertIn("total", o)
+        self.assertIsInstance(o["por_tipo"], dict)
+        self.assertNotIn("FICTICIA", json.dumps(o, ensure_ascii=False))
+
     def test_sem_banco(self):
         self.assertEqual(D.gerar("/caminho/que/nao/existe")["situacao"], "SEM_BANCO")
 

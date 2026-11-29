@@ -61,7 +61,8 @@ PAT_MERITO_ESPACADO = re.compile(
     r"(?![A-Z])"
 )
 PAT_MATRICULA = re.compile(r"(?<![\w/.-])(\d{3}\.\d{3}-\d|\d{5,7}-\d|\d{6,8})(?![\w/-])")
-PAT_PROGRESSAO = re.compile(r"PROGRESSAO\s+FUNCIONAL|PROGRESSAO\s+(?:HORIZONTAL|VERTICAL)")
+# Tolera pontuação perdida no meio pela extração do PDF ("PROGRESSÃO , FUNCIONAL VERTICAL", resenha 415/2026).
+PAT_PROGRESSAO = re.compile(r"PROGRESSAO[\s,.;:|-]+FUNCIONAL|PROGRESSAO[\s,.;:|-]+(?:HORIZONTAL|VERTICAL)")
 # Referência à publicação do ato ORIGINAL dentro de uma retificação, republicação ou "sem efeito":
 # "publicado no D.O.E. edição do dia 28/07/1999" (DOE 10/11/2026, Portaria 008/2026-DEREH).
 PAT_PUBLICACAO_CITADA = re.compile(r"PUBLICAD[OA]S?\s+NO\s+D\.?\s*O\.?\s*E?\.?\s*(?:,\s*)?(?:EDICAO\s+)?(?:DO\s+DIA\s+|DE\s+)?"

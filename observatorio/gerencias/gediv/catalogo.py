@@ -28,7 +28,7 @@ from pathlib import Path
 # 2026.11.29-1 (D-19): carimbo de republicação tolerante ao OCR com data original; classe de destino lida mesmo sem a anterior
 # 2026.11.29-2 (D-22): nível da Progressão Horizontal em algarismo romano ("NIVEL 4" = "IV")
 # 2026.11.29-3 (D-23): carimbo de republicação lido LOGO ABAIXO da tabela (também depois do "Publique-se"), só na seção da GEDIV
-VERSAO_REGRAS_BASE = "gediv-2026.11.29-3"
+VERSAO_REGRAS_BASE = "gediv-2026.11.29-4"
 
 # Equivalências condicionais ('TEC. ADM' -> AST, 'STF' -> SFT) só são aplicadas quando constam do registro
 # versionado de homologações da GEDIV, com o ato que as homologou. Sem homologação, o ato fica sem grupo e com

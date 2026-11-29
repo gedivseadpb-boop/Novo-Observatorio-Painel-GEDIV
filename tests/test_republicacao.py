@@ -197,3 +197,16 @@ class TesteCaruimboLogoAbaixoDaTabela(unittest.TestCase):
         linhas = [x for x in dados.get("otherPublications", []) if x.get("actType") == "REPUBLICADO_POR_INCORRECAO"]
         self.assertTrue(all(x["merit"] == "outro" for x in linhas))                 # o aviso não é uma decisão
         banco.fechar()
+
+
+class TesteProgressaoComPontuacaoPerdida(unittest.TestCase):
+    def test_virgula_no_meio_do_assunto(self):
+        from observatorio.gerencias.gediv import classificador as C
+        txt = ("SECRETARIA DE ESTADO DA ADMINISTRAÇÃO RESENHA Nº : 415/2026 - DEREH/GS/SEAD\n"
+               "DIRETORIA EXECUTIVA DE RECURSOS HUMANOS EXPEDIENTE DO DIA : 02-09-2026\n"
+               ".GERÊNCIA EXECUTIVA DE CONC. DE DIREITOS E VANTAGENS\n"
+               "O SECRETÁRIO DE ESTADO DA ADMINISTRAÇÃO, DEFERIU, os Processos de PROGRESSÃO , FUNCIONAL VERTICAL dos profissinais da Saúde\n"
+               "SAD-PSE-2026/16469 181675-6 | ERIKAROBERTA BARRETO DA SILVA\n")
+        r = C.classificar([(3, txt)], "x")
+        self.assertEqual((r.atos[0].eixo, r.atos[0].modalidade), ("PROGRESSAO", "VERTICAL"))
+        self.assertEqual(r.outras, [])

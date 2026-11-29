@@ -15,12 +15,26 @@ CARGOS_AST = ["TECNICO ADMINISTRATIVO"]
 
 
 class TesteSemHomologacao(unittest.TestCase):
-    def test_registro_versionado_nao_homologa_nada(self):
-        self.assertEqual(C._ler_homologacoes(), {})
-        self.assertEqual(C.VERSAO_REGRAS, C.VERSAO_REGRAS_BASE)
+    """Estas verificações simulam o estado SEM homologação (`homologacoes_temporarias()` vazio): o registro real passou a
+    homologar 'TEC. ADM' = AST em 29/11/2026 (D-19), mas a regra de falha fechada precisa continuar testada."""
+
+    def test_registro_versionado_homologa_so_tec_adm_em_29_11_2026(self):
+        homologadas = C._ler_homologacoes()
+        self.assertEqual(set(homologadas), {"TEC. ADM"})                  # STF continua pendente
+        self.assertEqual(homologadas["TEC. ADM"]["grupo"], "AST")
+        self.assertIn("29/11/2026", homologadas["TEC. ADM"]["ato_de_homologacao"])
+        self.assertEqual(C.VERSAO_REGRAS, C.VERSAO_REGRAS_BASE + "+AST")
+
+    def test_resenha_174_de_15_04_2026_vira_ast_com_o_registro_real(self):
+        texto = ("RESENHA Nº : 174/2026 - DEREH/GS/SEAD EXPEDIENTE DO DIA : 13-04-2026 O SECRETARIO DE ESTADO DA ADMINISTRACAO "
+                 "DEFERIU os Processos de PROGRESSAO FUNCIONAL VERTICAL do Grupo TEC. ADM. Processo Matricula Nome Cargo Classe\n"
+                 "SAD-PSE-2026/90001 900001-1 PESSOA FICTICIA TECNICO ADMINISTRATIVO A E\nPUBLIQUE-SE")
+        ato = classificar([(1, texto)], "arquivo-de-teste").atos[0]
+        self.assertEqual((ato.grupo, ato.grupo_expressao), ("AST", "TEC. ADM"))
 
     def test_tec_adm_com_cargo_compativel_fica_pendente(self):
-        codigo, expressao, pendencia = C.avaliar_grupo(C.normalizar("DO GRUPO TEC. ADM."), cargos=CARGOS_AST)
+        with C.homologacoes_temporarias():
+            codigo, expressao, pendencia = C.avaliar_grupo(C.normalizar("DO GRUPO TEC. ADM."), cargos=CARGOS_AST)
         self.assertIsNone(codigo)
         self.assertEqual(expressao, "TEC. ADM")
         self.assertIn("homologação", pendencia)
@@ -33,7 +47,8 @@ class TesteSemHomologacao(unittest.TestCase):
         # Preâmbulo das resenhas 524 e 527 de 03/10/2026 (conjunto-ouro): lei citada, grupo 'TEC. ADM.', sem sigla AST.
         preambulo = C.normalizar("COMBINADO COM A LEI Nº 14.386/2026 QUE DEFERIU OS PROCESSOS DE PROGRESSAO FUNCIONAL "
                                  "VERTICAL DO GRUPO TEC. ADM.")
-        self.assertEqual(C.avaliar_grupo(preambulo, cargos=CARGOS_AST)[:2], (None, "TEC. ADM"))
+        with C.homologacoes_temporarias():
+            self.assertEqual(C.avaliar_grupo(preambulo, cargos=CARGOS_AST)[:2], (None, "TEC. ADM"))
         with C.homologacoes_temporarias("TEC. ADM"):
             self.assertEqual(C.avaliar_grupo(preambulo, cargos=CARGOS_AST)[:2], ("AST", "TEC. ADM"))
 
@@ -47,7 +62,8 @@ class TesteSemHomologacao(unittest.TestCase):
         texto = ("RESENHA Nº 524/2026 - DEREH/GS/SEAD O SECRETARIO DE ESTADO DA ADMINISTRACAO DEFERIU os Processos de "
                  "PROGRESSAO FUNCIONAL VERTICAL do Grupo TEC. ADM. Processo Matricula Nome Cargo Classe\n"
                  "SAD-PSE-2026/90001 900001-1 PESSOA FICTICIA TECNICO ADMINISTRATIVO A B\nPUBLIQUE-SE")
-        resultado = classificar([(1, texto)], "arquivo-de-teste")
+        with C.homologacoes_temporarias():
+            resultado = classificar([(1, texto)], "arquivo-de-teste")
         self.assertEqual(len(resultado.atos), 1)
         ato = resultado.atos[0]
         self.assertIsNone(ato.grupo)

@@ -85,7 +85,7 @@ def tabela(res: dict) -> str:
     return "\n".join(linhas)
 
 
-def ficha(dados, ordem: int) -> str:
+def ficha(dados, ordem: int, gravar: bool = True) -> str:
     """Ficha COMPLETA de uma edição da seleção (com nomes, matrículas e processos), só para o PC da responsável.
     Mostra primeiro as decisões com alerta. Também grava <dados>/treino/ficha-NN.txt (pasta privada, fora do Git)."""
     pasta = Path(dados) / "treino"
@@ -107,8 +107,20 @@ def ficha(dados, ordem: int) -> str:
                 f"    ALERTA: {'; '.join(motivos) if motivos else 'nenhum'}",
                 f"    Trecho lido: {' '.join((r['trecho'] or '').split())[:300]}", ""]
     texto = "\n".join(out)
-    (pasta / f"ficha-{ordem:02d}.txt").write_text(texto, encoding="utf-8")
+    if gravar:
+        _gravar_seguro(pasta / f"ficha-{ordem:02d}.txt", texto.encode("utf-8"))
     return texto
+
+
+def _gravar_seguro(destino: Path, conteudo: bytes) -> Path:
+    """Grava o arquivo; se ele estiver aberto em outro programa (Windows bloqueia), usa um nome com a hora."""
+    try:
+        destino.write_bytes(conteudo)
+        return destino
+    except PermissionError:
+        alt = destino.with_name(f"{destino.stem}-{datetime.now():%H%M%S}{destino.suffix}")
+        alt.write_bytes(conteudo)
+        return alt
 
 
 C_EIXO = {"PROGRESSAO": "Progressão", "TEMPO_SERVICO": "Tempo de Serviço"}
@@ -118,22 +130,20 @@ def abrir(dados, ordem: int) -> dict:
     """Abre, no PC da responsável, a ficha completa (Bloco de Notas) e o PDF da edição na página da 1ª decisão com alerta.
     Copia o PDF do acervo para <dados>/treino/edicao-NN-AAAA-MM-DD.pdf (pasta privada, fora do Git)."""
     import os
-    import shutil
     import webbrowser
     from ..nucleo.acervo import Acervo
-    texto = ficha(dados, ordem)
+    texto = ficha(dados, ordem, gravar=False)
     pasta = Path(dados) / "treino"
     if texto.startswith("Edição"):
         return {"situacao": "FORA_DA_SELECAO", "mensagem": texto}
     sel = json.loads((pasta / "selecao-treino.json").read_text(encoding="utf-8"))["edicoes"]
     ed = next(e for e in sel if e["ordem"] == ordem)
     origem = Acervo(Path(dados) / "acervo").caminho(ed["sha256"])
-    destino = pasta / f"edicao-{ordem:02d}-{ed['data']}.pdf"
-    shutil.copyfile(origem, destino)
+    destino = _gravar_seguro(pasta / f"edicao-{ordem:02d}-{ed['data']}.pdf", Path(origem).read_bytes())
     import re
     m = re.search(r"\] pág\. (\d+)", texto)
     pagina = int(m.group(1)) if m else 1
-    ficha_txt = pasta / f"ficha-{ordem:02d}.txt"
+    ficha_txt = _gravar_seguro(pasta / f"ficha-{ordem:02d}.txt", texto.encode("utf-8"))
     if hasattr(os, "startfile"):
         os.startfile(str(ficha_txt))                                  # Bloco de Notas
     webbrowser.open(destino.resolve().as_uri() + f"#page={pagina}")  # PDF na página da 1ª decisão com alerta

@@ -60,6 +60,20 @@ class TesteTreino(unittest.TestCase):
             self.assertTrue(Path(r["pdf"]).is_file())
             self.assertIn("#page=", web.call_args[0][0])
 
+    def test_arquivo_aberto_em_outro_programa_usa_nome_alternativo(self):
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as t:
+            alvo = Path(t) / "ficha-01.txt"
+            original = Path.write_bytes
+            def bloqueia(self, dados):
+                if self == alvo:
+                    raise PermissionError(13, "Permission denied")
+                return original(self, dados)
+            with mock.patch.object(Path, "write_bytes", bloqueia):
+                r = T._gravar_seguro(alvo, b"x")
+            self.assertNotEqual(r, alvo)
+            self.assertTrue(r.is_file())
+
     def test_sem_banco(self):
         with tempfile.TemporaryDirectory() as t:
             self.assertEqual(T.selecionar(t)["situacao"], "SEM_BANCO")

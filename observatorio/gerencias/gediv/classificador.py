@@ -80,8 +80,8 @@ PAT_REF_RESENHA = re.compile(r"RESENHA\s*(?:N[O°.]*)?\s*:?\s*(\d{1,5})\s*/\s*(2
 
 _ALTERACOES = (
     (C.SEM_EFEITO, re.compile(r"TORN(?:A|AR|OU|O|AD[AO]S?)\s+SEM\s+EFEITO")),
-    # Tolera as trocas de letra do OCR no carimbo ("Republlcado por lncorreçao"): D-19, 29/11/2026.
-    (C.REPUBLICACAO, re.compile(r"REPUB[LI1]{1,3}CA(?:D[AO]S?|CAO|R|-SE)\b")),
+    # Tolera as trocas de letra do OCR e todas as flexões de "republicação" (D-19 / D-28, 29/11/2026).
+    (C.REPUBLICACAO, re.compile(r"REPUB[LI1]{1,3}CA(?:D[AO]S?|C(?:AO|OES)|NDO|R|-SE)\b")),
     (C.RETIFICACAO, re.compile(r"RETIFICA|ONDE\s+SE\s+LE\b|\bLEIA-SE\b")),
     (C.CORRECAO, re.compile(r"\bCORRECAO\b|\bCORRIG")),
 )
@@ -299,7 +299,7 @@ def _fim(linhas: list[Linha], inicio: int, marco: int, proximo: int, tipo: str) 
             return j, None
         if tipo == "RESENHA" and ja_teve_processo and re.search(r"\bNO\s+USO\s+DAS?\s+ATRIBUICOES\b", n):
             return j, None
-        if tipo == "RESENHA" and ja_teve_processo and re.match(r"^\W*REPUB[LI1]{1,3}CA(?:D[AO]S?|CAO|R|-SE)\b", n):
+        if tipo == "RESENHA" and ja_teve_processo and re.match(r"^\W*REPUB[LI1]{1,3}CA(?:D[AO]S?|C(?:AO|OES)|NDO|R|-SE)\b", n):
             return j + 1, None
         # Cabeçalho de outra unidade no meio do texto (por exemplo, com o número da resenha ilegível):
         # o ato termina ali, para que linhas alheias nunca sejam atribuídas à GEDIV.
@@ -994,7 +994,7 @@ def classificar(paginas, chave_arquivo: str = "") -> Resultado:
         if natureza == C.REPUBLICACAO:
             original = _data_original(regiao)
             rotulo = {"POR_INCORRECAO": "republicado por incorreção", "PARA_CORRECAO": "republicado para correção"}.get(subtipo, "republicação")
-            ato.pendencias.append(f"{rotulo}" + (f"; publicação original em {original}" if original else "; data da publicação original não identificada"))
+            ato.pendencias.append(f"{rotulo}" + (f"; publicação original em {original}" if original else "; publicação original: N/A (data não identificada)"))
         if ocorrencia_ato > 1:
             ato.pendencias.append("cabeçalho do ato repetido na mesma página; instâncias reconciliadas, conferir no PDF")
         if pendencia:
@@ -1022,7 +1022,7 @@ def classificar(paginas, chave_arquivo: str = "") -> Resultado:
                 resultado.outras.append(Outra(_id(chave_arquivo, "REPUB", numero, pagina), "REPUBLICADO_POR_INCORRECAO", pagina,
                                               titulo + " — republicada por incorreção"
                                               + (f" (publicação original em {orig_marcador[8:]}/{orig_marcador[5:7]}/{orig_marcador[:4]})"
-                                                 if orig_marcador else ""),
+                                                 if orig_marcador else " (publicação original: N/A)"),
                                               vinculo, trecho[:600]))
         if tipo == "RESENHA" and ato.eixo:
             decisoes = _decisoes(ato, corpo, chave_arquivo)

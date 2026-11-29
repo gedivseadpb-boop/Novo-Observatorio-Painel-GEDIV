@@ -28,6 +28,13 @@ retome de onde parou. Complementa o `docs/CHECKPOINT.md` (último estado verific
 
 ## Registros
 
+### 2026-11-29 — D-27, D-28 (`gediv-2026.11.29-7`), planilha diária com listas em colapso e `aplicar-duvidas` (D-29)
+
+- **Quem fez:** Agente de IA (Antigravity), a pedido da Responsável pelo projeto
+- **O que mudou:** (1) registrada D-27 (DEREH superior à GEDIV na SEAD; itens dos 2 eixos homologados podem ser contados com foco na GEDIV, preservando `NAO_EXPRESSO` para auditoria); (2) implementada D-28 (`VERSAO_REGRAS_BASE` = `gediv-2026.11.29-7`): leitura completa da palavra `"republicação"` e suas flexões sem capturar `REPÚBLICA`, data original no filtro quando presente e marcação `N/A` quando ausente; (3) adicionadas listas suspensas OOXML (`<dataValidations>`) em `observatorio/painel/exportacao.py`, geração da planilha diária `duvidas-do-dia-AAAA-MM-DD.xlsx` com opções em colapso (`Concorda`, `Acao`, `Consultei_PDF`, `Campo_Corrigido`) e coluna livre `Motivo`, e criado o comando auditado `aplicar-duvidas` com trava de `Impressao_Digital` (D-29); (4) reclassificação da base local executada com autorização expressa da responsável (231 edições, 576 atos, 4.109 decisões, 0 erros) e planilha diária gerada localmente.
+- **Evidência:** novos testes fictícios em `tests/test_duvidas_planilha_e_republicacao.py` aprovados; suíte completa `python -m pytest -q` com 794 aprovados, 14 pulados e 0 falhas; `npm test` 5/5 aprovados.
+- **Próximo passo:** aguardar revisão da planilha diária pela responsável e autorização expressa antes de executar `aplicar-duvidas` na base real ou publicar no site.
+
 ### 2026-11-29 — correção dos 7 erros do leitor (`gediv-2026.11.29-6`) e ocultação de atos/normas fora dos 2 eixos (D-26)
 
 - **Quem fez:** Agente de IA (Antigravity), a pedido da Responsável pelo projeto

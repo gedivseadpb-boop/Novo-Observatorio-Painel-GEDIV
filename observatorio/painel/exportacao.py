@@ -34,7 +34,24 @@ def _coluna(indice: int) -> str:
         indice -= 1
 
 
-def _folha(linhas) -> str:
+def _validacoes_xml(validacoes: list[tuple[str, list[str]]] | None) -> str:
+    if not validacoes:
+        return ""
+    itens = []
+    for sqref, opcoes in validacoes:
+        if not sqref or not opcoes:
+            continue
+        lista = ",".join(str(o).replace('"', "'") for o in opcoes)
+        itens.append(
+            f'<dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="1" sqref="{escape(sqref)}">'
+            f'<formula1>&quot;{escape(lista)}&quot;</formula1></dataValidation>'
+        )
+    if not itens:
+        return ""
+    return f'<dataValidations count="{len(itens)}">' + "".join(itens) + "</dataValidations>"
+
+
+def _folha(linhas, validacoes: list[tuple[str, list[str]]] | None = None) -> str:
     partes = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
               '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>']
     for r, linha in enumerate(linhas, 1):
@@ -47,12 +64,15 @@ def _folha(linhas) -> str:
                 texto = escape(_INVALIDO_XML.sub(" ", seguro(valor)))
                 partes.append(f'<c r="{ref}" t="inlineStr"><is><t xml:space="preserve">{texto}</t></is></c>')
         partes.append("</row>")
-    partes.append("</sheetData></worksheet>")
+    partes.append("</sheetData>")
+    partes.append(_validacoes_xml(validacoes))
+    partes.append("</worksheet>")
     return "".join(partes)
 
 
-def xlsx(abas: dict[str, list[list]]) -> bytes:
+def xlsx(abas: dict[str, list[list]], validacoes: dict[str, list[tuple[str, list[str]]]] | None = None) -> bytes:
     nomes = list(abas)
+    validacoes = validacoes or {}
     saida = io.BytesIO()
     with zipfile.ZipFile(saida, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("[Content_Types].xml",
@@ -79,7 +99,7 @@ def xlsx(abas: dict[str, list[list]]) -> bytes:
                    + "".join(f'<Relationship Id="rId{i}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet{i}.xml"/>'
                              for i in range(1, len(nomes) + 1)) + "</Relationships>")
         for i, nome in enumerate(nomes, 1):
-            z.writestr(f"xl/worksheets/sheet{i}.xml", _folha(abas[nome]))
+            z.writestr(f"xl/worksheets/sheet{i}.xml", _folha(abas[nome], validacoes.get(nome)))
     return saida.getvalue()
 
 

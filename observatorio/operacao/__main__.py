@@ -38,7 +38,9 @@
     python -m observatorio.operacao variacoes-tec --dados PASTA
         variações de "TEC. ADM" (cargo e expressão) e planilha só com os cargos lidos apenas como "TEC" (privada)
     python -m observatorio.operacao gerar-duvidas --dados PASTA
-        planilha CSV só com as decisões em dúvida (resenha, data, link do PDF) para responder SIM/NAO (privada)
+        planilha diária (.xlsx com listas em colapso e coluna Motivo) e CSVs de dúvidas (privada)
+    python -m observatorio.operacao aplicar-duvidas --arquivo ARQ.xlsx --autor USUARIO --dados PASTA
+        aplica respostas da planilha diária ou CSV de dúvidas com trava de versão e auditoria
     python -m observatorio.operacao mostrar-ato NUMERO/ANO --dados PASTA
         texto guardado de uma resenha (só leitura; contém nomes; uso privado)
     python -m observatorio.operacao relatorio-republicacao --dados PASTA
@@ -95,7 +97,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="observatorio.operacao", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("comando", choices=["executar", "demonstracao", "publicar-snapshot-publico", "gerar-candidato-snapshot",
                                         "promover-snapshot-publico", "revogar-snapshot-publico", "backup", "restaurar",
-                                        "rotina-diaria", "exportar-csv", "exportar-preliminar", "selecionar-treino", "diagnostico-desconhecidos", "mostrar-ato", "gerar-duvidas", "variacoes-tec", "relatorio-republicacao", "ficha-treino", "abrir-treino", "gerar-revisao", "aplicar-revisao", "configurar-revisao", "agendar-windows", "prova-coleta", "validar-real", "ouro", "corpus",
+                                        "rotina-diaria", "exportar-csv", "exportar-preliminar", "selecionar-treino", "diagnostico-desconhecidos", "mostrar-ato", "gerar-duvidas", "aplicar-duvidas", "variacoes-tec", "relatorio-republicacao", "ficha-treino", "abrir-treino", "gerar-revisao", "aplicar-revisao", "configurar-revisao", "agendar-windows", "prova-coleta", "validar-real", "ouro", "corpus",
                                         "sonda", "coletar-dia", "coletar-intervalo", "cobertura", "reabrir", "liberar-fonte"])
     ap.add_argument("origem", nargs="?")
     ap.add_argument("--dados", default="dados")
@@ -120,8 +122,9 @@ def main(argv=None) -> int:
     ap.add_argument("--contingencia", help="aquisição: manifesto JSON de arquivos obtidos por outro meio")
     ap.add_argument("--permitir-longo", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--aplicar", action="store_true", help="agendar-windows: cria as tarefas (somente no Windows)")
-    ap.add_argument("--arquivo", help="restaurar: arquivo .gedivbak; aplicar-revisao: planilha preenchida")
-    ap.add_argument("--autor", help="configurar-revisao / aplicar-revisao: usuário da revisora (fica na auditoria)")
+    ap.add_argument("--arquivo", help="restaurar: arquivo .gedivbak; aplicar-revisao/aplicar-duvidas: planilha preenchida")
+    ap.add_argument("--autor", help="configurar-revisao / aplicar-revisao / aplicar-duvidas: usuário da revisora (fica na auditoria)")
+    ap.add_argument("--confirma-pdf", action="store_true", help="aplicar-duvidas: declara conferência no PDF ao importar CSV sem coluna Consultei_PDF")
     ap.add_argument("--destino", help="restaurar: pasta NOVA de destino")
     ap.add_argument("--gerar", action="store_true", help="promover-snapshot-publico: gera o candidato antes de promover")
     ap.add_argument("--hashes", help="sonda: JSON {url_oficial: sha256} com hashes históricos para comparação")
@@ -145,6 +148,13 @@ def main(argv=None) -> int:
         from . import duvidas_csv
         print(json.dumps(duvidas_csv.gerar(a.dados), ensure_ascii=False, indent=2))
         return saida.SUCESSO
+    if a.comando == "aplicar-duvidas":
+        from . import duvidas_csv
+        if not a.arquivo:
+            ap.error("aplicar-duvidas exige --arquivo CAMINHO_DA_PLANILHA")
+        r = duvidas_csv.aplicar(a.dados, a.arquivo, a.autor, confirma_pdf=a.confirma_pdf)
+        print(json.dumps(r, ensure_ascii=False, indent=2))
+        return saida.CONCLUIDO_COM_PENDENCIAS if r.get("recusadas") else saida.SUCESSO
     if a.comando == "mostrar-ato":
         from . import mostrar_ato
         print(json.dumps(mostrar_ato.gerar(a.dados, a.origem or ""), ensure_ascii=False, indent=2))

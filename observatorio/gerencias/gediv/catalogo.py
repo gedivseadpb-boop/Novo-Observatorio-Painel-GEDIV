@@ -30,7 +30,8 @@ from pathlib import Path
 # 2026.11.29-3 (D-23): carimbo de republicação lido LOGO ABAIXO da tabela (também depois do "Publique-se"), só na seção da GEDIV
 # 2026.11.29-6 (D-10): correção dos 7 erros do leitor achados na conferência (lotação antes/colada à matrícula, bordas de grade,
 #                      cargos e ruído OCR, classe anterior com traço de grade, nomes colados, zero como "O" e fim da tabela)
-VERSAO_REGRAS_BASE = "gediv-2026.11.29-6"
+# 2026.11.29-7 (D-28): leitura completa da palavra "republicação" e marcação "N/A" quando não há data da publicação original
+VERSAO_REGRAS_BASE = "gediv-2026.11.29-7"
 
 # Equivalências condicionais ('TEC. ADM' -> AST, 'STF' -> SFT) só são aplicadas quando constam do registro
 # versionado de homologações da GEDIV, com o ato que as homologou. Sem homologação, o ato fica sem grupo e com

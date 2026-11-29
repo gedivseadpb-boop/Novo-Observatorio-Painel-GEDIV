@@ -82,6 +82,9 @@ def consolidar(linhas: list[dict], campos: dict | None = None) -> list[dict]:
             escolhida["original_no_acervo"] = o is not None
             if data_orig:
                 escolhida[c_data] = data_orig
+                escolhida["data_original"] = data_orig
+            else:
+                escolhida["data_original"] = "N/A"
             saida.append(escolhida)
         for k, o in por_chave.items():                       # só no original: segue vigente
             if k not in usados:

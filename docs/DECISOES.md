@@ -2,6 +2,17 @@
 
 Formato curto: contexto → decisão → consequência. Decisões novas entram no topo.
 
+## D-29 · Planilha diária de dúvidas em Excel (`.xlsx`) com listas em colapso, coluna Motivo e comando `aplicar-duvidas` (29/11/2026)
+- **Pedido da responsável:** apresentar as dúvidas em uma planilha do dia com opções em colapso (listas suspensas) e campo livre para escrever o motivo, e aplicar respostas por comando separado com trava de versão e auditoria.
+- **Como foi feito:** `observatorio/painel/exportacao.py` passou a suportar `<dataValidations>` OOXML (listas suspensas nativas no Excel/LibreOffice/Sheets, sem dependências externas); `gerar-duvidas` gera `duvidas-do-dia-AAAA-MM-DD.xlsx` (com `Impressao_Digital`, `Data_Original_Republicacao`, listas em colapso em `Concorda`, `Acao`, `Consultei_PDF` e `Campo_Corrigido`, e coluna livre `Motivo`), mantendo os CSVs anteriores; novo comando `aplicar-duvidas` valida `Impressao_Digital`, exige confirmação de consulta ao PDF, aplica `CONFERIR`/`REJEITAR`/correções via `observatorio.revisao.servico` com trilha de auditoria e grava relatório `duvidas-relatorio-*.csv`.
+
+## D-28 · Leitura completa da palavra "republicação": data original no filtro ou `N/A` (29/11/2026)
+- **Decisão da responsável:** fazer a leitura completa da palavra `"republicação"` (e suas flexões/OCR); nas republicações com data original, colocar a data original no filtro de data; nas que não tiverem data original identificada (ex.: Res. 292/2026 e 009/2026), marcar `N/A`.
+- **Como foi feito:** `VERSAO_REGRAS_BASE` elevada para `gediv-2026.11.29-7` (`VERSAO_REGRAS` = `gediv-2026.11.29-7+AST+SFT`, D-10); reconhecedor em `classificador.py` cobre todas as flexões de `republicação` sem capturar `REPÚBLICA`; `republicacao.consolidar()` mantém a data original no filtro quando existe e grava `data_original = "N/A"` quando ausente; títulos em `Outras publicações` e coluna `Data_Original_Republicacao` da planilha diária exibem `N/A` quando não há data.
+
+## D-27 · Hierarquia DEREH/GEDIV na SEAD: foco nos 2 eixos da GEDIV (29/11/2026)
+- **Decisão da responsável:** a DEREH é hierarquicamente superior à GEDIV na SEAD; atos cujo cabeçalho cita apenas a DEREH nos dois eixos homologados podem ser contados, mantendo o foco estrito nos itens dos dois eixos da GEDIV e preservando a sinalização de vínculo `NAO_EXPRESSO` para transparência e auditoria.
+
 ## D-26 · Atos avulsos, normas (inclusive alteração na lei) e temas fora dos 2 eixos ocultos por enquanto (29/11/2026)
 - **Decisão da responsável:** "tema que vai ficar de fora agora: atos, normas" / "remover alteração lei no momento; deixa apenas as publicações já homologadas dos 2 eixos".
 - **Como foi feito:** ampliação de `indicadores.OUTRAS_OCULTAS_POR_ENQUANTO` para `{PORTARIA, ATO_NORMATIVO, ALTERACAO_LEI, TEMA_FORA_DOS_EIXOS}`, refletida em `outras_publicacoes()`, em `_resumo_outras_publicacoes()` e na geração de `duvidas-para-conferir.csv`. **Nada é apagado do banco:** todas as linhas continuam na tabela `outra_publicacao` (`incluir_ocultas=True` devolve tudo para futuras seções próprias).

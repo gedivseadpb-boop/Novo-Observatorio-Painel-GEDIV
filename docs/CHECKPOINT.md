@@ -2,6 +2,13 @@
 
 **Data:** 29/11/2026 (BRT) · **Branch:** `claude/loving-goldberg-j5zhoj` (branch padrão do repositório) · **Release:** [`v1.0.0`](https://github.com/gedivseadpb-boop/Novo-Observatorio-Painel-GEDIV/releases/tag/v1.0.0) no commit `ea07564`
 
+## D-27, D-28, D-29 (`gediv-2026.11.29-7`) e planilha diária com listas em colapso (29/11/2026)
+- **DEREH/GEDIV (D-27):** registrado que a DEREH é superior à GEDIV na SEAD; itens dos dois eixos homologados podem ser contados com foco na GEDIV, preservando a sinalização `NAO_EXPRESSO` para auditoria.
+- **Leitura completa de `"republicação"` e marcação `N/A` (D-28, `VERSAO_REGRAS_BASE` = `gediv-2026.11.29-7`, `VERSAO_REGRAS` = `gediv-2026.11.29-7+AST+SFT`):** reconhecedor cobre todas as flexões de `republicação` (sem confundir com `REPÚBLICA`); republicações com data original vão para o filtro com a data original; republicações sem data original exibem `N/A` em `data_original`, em `Outras publicações` e na coluna `Data_Original_Republicacao` da planilha diária.
+- **Planilha diária em Excel (`.xlsx`) com listas em colapso e `aplicar-duvidas` (D-29):** `observatorio/painel/exportacao.py` suporta `<dataValidations>` OOXML nativo (zero dependências externas); `gerar-duvidas` gera `duvidas-do-dia-AAAA-MM-DD.xlsx` com listas suspensas em `Concorda`, `Acao`, `Consultei_PDF` e `Campo_Corrigido`, coluna livre `Motivo` e trava `Impressao_Digital`; novo comando `aplicar-duvidas` aplica respostas de `.xlsx` ou `.csv` via `observatorio.revisao.servico` com auditoria e relatório CSV (só roda na base real mediante autorização expressa).
+- **Reclassificação local executada (`gediv-2026.11.29-7+AST+SFT`):** 231 edições (06/01/2026 a 28/11/2026), 576 atos, 4.109 decisões, 19 eventos, 35 outras publicações (11 visíveis após D-26), 0 erros de leitura; `gerar-duvidas` gerou a planilha diária com listas em colapso e os CSVs privados.
+- **Testes verificados:** `python -m pytest -q` (**794 aprovados**, 14 pulados, **0 falhas**) e `npm test` (**5/5 aprovados**).
+
 ## Correções do leitor (`gediv-2026.11.29-6`) e escopo focado nos 2 eixos homologados (29/11/2026)
 - **Escopo temporário da seção Outros (D-26, decisão da responsável):** `PORTARIA`, `ATO_NORMATIVO`, `ALTERACAO_LEI` e `TEMA_FORA_DOS_EIXOS` ficam ocultos na visualização e em `gerar-duvidas`, mantendo apenas as publicações já homologadas dos 2 eixos (Progressão Funcional e Tempo de Serviço/Contribuição, inclusive Abono de Permanência e avisos de `REPUBLICADO_POR_INCORRECAO`). Nenhum dado foi apagado do banco (`incluir_ocultas=True` preserva os 6 tipos para seções futuras).
 - **Correção dos 7 erros do leitor + nova versão de regras (`VERSAO_REGRAS_BASE` = `gediv-2026.11.29-6`, `VERSAO_REGRAS` = `gediv-2026.11.29-6+AST+SFT`, D-10):**

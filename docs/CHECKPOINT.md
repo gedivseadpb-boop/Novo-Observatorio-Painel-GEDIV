@@ -2,6 +2,11 @@
 
 **Data:** 27/11/2026 (UTC) / 26/11/2026 (BRT) · **Branch:** `claude/loving-goldberg-j5zhoj` (branch padrão do repositório) · **Release:** [`v1.0.0`](https://github.com/gedivseadpb-boop/Novo-Observatorio-Painel-GEDIV/releases/tag/v1.0.0) no commit `ea07564`
 
+## Conferência da planilha de dúvidas (29/11/2026)
+- **Regras novas (nuvem, testadas):** `PROGRESSÃO , FUNCIONAL` com pontuação perdida reconhecida (resenha 415, `a268275`); TEC. ADM com cargo truncado ("TECNICO", "TECNICO DMINISTRATIVO") vale AST por decisão da responsável (`7a2126b`); `VERSAO_REGRAS_BASE` = `gediv-2026.11.29-5`. Comandos novos: `mostrar-ato`, `gerar-duvidas` (agora com resumo por resenha, `dcac4cd`) e `variacoes-tec`.
+- **Efeito medido no PC da responsável (após `executar`):** inconsistência A–F de 189 para 26; "Outros" com 13 itens; TEC. ADM separada ainda 156 antes da regra nova.
+- **Em andamento:** conferência manual de cerca de 1000 linhas da planilha de dúvidas pela extensão do Chrome (≈460 feitas; ver `docs/DIARIO.md`). **Falta:** terminar as linhas restantes, resolver as dúvidas de regra da responsável, aplicar as respostas (comando separado, com autorização) e publicar a correção do Abono que ficou só no ambiente temporário da extensão.
+
 ## Planilha diária e revisão (26/11/2026, commits `8761a95` e `6448158`)
 - **CSV diário (D-12):** comando `exportar-csv` e etapa `exportacao_csv` da rotina (09h04/14h04). No PC da responsável, em 26/11: `observatorio-completo.csv` com 3.821 decisões vigentes (inclui 119 de republicações, coluna Natureza) e `observatorio-publico.csv` com 0 linhas (nada conferido ainda). Pasta privada, fora do Git.
 - **Camada 1 de revisão (D-13, etapa A):** coluna `Motivo_Alerta` no CSV completo, com regras objetivas de consistência. Testes: 9/9 em `tests/test_csv_diario.py`; suíte 730 aprovados (1 falha conhecida só na nuvem, por falta do Tesseract).

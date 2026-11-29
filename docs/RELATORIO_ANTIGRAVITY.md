@@ -109,3 +109,16 @@ Ao terminar **cada** etapa:
 4. Se o passo a passo dela mudar, acrescente uma linha na seção **"Mudanças no passo a passo"**, no fim de `docs/RETOMADA.md`.
 
 É por esses arquivos que o chat de Resoluções e o chat de dúvidas acompanham o que você faz. O que ficar só no PC, sem push, ninguém vê.
+
+## 10. Atualização de 29/11/2026 (conferência da planilha de dúvidas)
+
+**Faça `git pull` e releia `docs/DIARIO.md` (entrada de 29/11 sobre a extensão do Chrome) e `docs/CHECKPOINT.md`.**
+
+Estado: o classificador está em `gediv-2026.11.29-5` (`a268275`, `7a2126b`, `dcac4cd`). A extensão do Chrome conferiu ≈460 de 1000 linhas da planilha de dúvidas no Drive (colunas Concorda, Correção, Conferido_no_PDF), sem tocar no Git. **Não use a planilha do Drive nem seus dados no repositório** (nomes e matrículas; repositório público).
+
+O que fazer, em ordem, **sem decidir regra da GEDIV e sem publicar nada**:
+1. Rodar `python -m pytest -q` e conferir 770+ aprovados (1 falha só sem Tesseract).
+2. Na nuvem (sem dados reais), reproduzir com texto fictício os erros do leitor relatados: lotação no lugar do nome, cargo cortado, só a classe nova lida, nomes colados, zero lido como "O", fim da tabela lido como linha, falso "matrícula ausente" em tabela de Abono (órgão antes da matrícula). Para cada um: teste que falha, correção mínima, teste que passa. Qualquer mudança de classificação exige subir `VERSAO_REGRAS_BASE` (D-10, próximo: `-6`).
+3. Não decidir: se resenhas só com DEREH contam como GEDIV; Res. 259; carimbos 275/276/277; 292; 009. Elas dependem da responsável (listadas no DIARIO).
+4. Registrar cada etapa em CHECKPOINT, DIARIO e RETOMADA; commit e push na branch; sem dados pessoais.
+5. Quando a responsável enviar a planilha preenchida (CSV), propor um comando `aplicar-duvidas` separado, com trava e auditoria, e só rodar com a autorização dela.

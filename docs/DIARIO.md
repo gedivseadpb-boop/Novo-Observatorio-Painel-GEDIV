@@ -28,6 +28,16 @@ retome de onde parou. Complementa o `docs/CHECKPOINT.md` (último estado verific
 
 ## Registros
 
+### 2026-11-29 — conferência da planilha de dúvidas pela extensão do Chrome (relatório recebido)
+
+- **Quem fez:** Agente de IA (Claude na extensão do Chrome), a pedido da Responsável pelo projeto; registro feito pelo chat de Resoluções.
+- **O que mudou:** a extensão conferiu, linha a linha no PDF oficial, a aba "corrigida" da planilha "duvidas-para-conferir" (Drive da responsável) e gravou só as colunas Concorda, Correção e Conferido_no_PDF. Linhas conferidas até a 1000: cerca de 460 de 1000; faltam cerca de 540 (principalmente 108–560 em trechos, 584–716, 739–779, 835–952, 980–1000). Nada foi apagado, movido, publicado nem enviado ao Git por ela.
+- **Erros reais do leitor achados (tipos, sem dados pessoais):** lotação no lugar do nome e matrícula colada; cargo cortado e classe não lida; só a classe nova lida (classe anterior perdida); nomes colados; zero lido como "O"; fim da tabela lido como linha; alerta falso de "matrícula ausente" nas tabelas de Abono (órgão antes da matrícula).
+- **Dúvidas que dependem da responsável (regra da GEDIV; não decidir sozinho):** (a) resenhas cujo cabeçalho cita só a DEREH (96, 141, 145, 159, 160, 212, 239) contam como GEDIV? (b) Res. 259: republicação difere do original; (c) Res. 275/276/277: carimbo com data posterior (14/06/2026), provável erro de digitação; (d) Res. 292/2026 e 009/2026 (data original em branco); (e) linha com nível III → VI como impresso; (f) 47 linhas de Técnico Administrativo com grupo vazio e 20 progressões deslocadas; (g) duas pessoas no PDF que não estão na planilha.
+- **Pendência técnica:** a extensão fez, só no ambiente temporário dela, uma correção do classificador (Abono, "órgão antes da matrícula") com teste; **não foi enviada ao GitHub** e pode ser perdida. VERSAO_REGRAS_BASE já está em `gediv-2026.11.29-5` (commit `7a2126b`); a correção nova exigiria `-6` (D-10).
+- **Evidência:** relatório da extensão, não verificado de forma independente. A planilha tem nomes e matrículas e **não** entra no repositório; o identificador da planilha também não é registrado aqui (repositório público).
+- **Próximo passo:** ver `docs/RELATORIO_ANTIGRAVITY.md`, seção 10.
+
 ### 2026-11-29 — republicação conta uma vez, classe como letra, homologação TEC. ADM. = AST
 
 - **Quem fez:** Agente de IA (Claude), a pedido da responsável pelo projeto

@@ -2627,7 +2627,7 @@ function openReviewModal(targetType,items){
     # 11. Seção "Processos (planilha)": cartão na faixa de indicadores + janela da lista + importação do Excel diário
     # (só para a gerência autenticada; a importação exige conta admin e usuário e senha digitados de novo).
     bloco_processos = r"""
-<style id="processos-planilha-css">.kpis.kpis-8{grid-template-columns:repeat(8,minmax(0,1fr))}@media(max-width:1024px){.kpis.kpis-8{grid-template-columns:repeat(4,minmax(0,1fr))}}@media(max-width:700px){.kpis.kpis-8{grid-template-columns:repeat(2,minmax(0,1fr))}}#kpiProcPlan{cursor:pointer}#kpiProcUpload{position:absolute;top:8px;right:8px;width:24px;height:24px;padding:0;border:1px solid #dce8f3;border-radius:5px;background:#fff;color:#1265ef;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;z-index:2}#kpiProcUpload:hover,#kpiProcUpload:focus-visible{background:#ecf4ff;border-color:#62a3ff;outline:2px solid #175ca8}#kpiProcUpload[hidden]{display:none}#procDialog .proc-nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}#procDialog .proc-nav .proc-esp{flex:1}#procDialog td small{display:block;opacity:.8}@media print{#kpiProcPlan,#procDialog,#procImportDialog{display:none!important}}</style>
+<style id="processos-planilha-css">.kpis.kpis-8{grid-template-columns:repeat(8,minmax(0,1fr))}@media(max-width:1024px){.kpis.kpis-8{grid-template-columns:repeat(4,minmax(0,1fr))}}@media(max-width:700px){.kpis.kpis-8{grid-template-columns:repeat(2,minmax(0,1fr))}}#kpiProcPlan{cursor:default}#kpiProcUpload{position:absolute;top:8px;right:8px;width:24px;height:24px;padding:0;border:1px solid #dce8f3;border-radius:5px;background:#fff;color:#1265ef;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;z-index:2}#kpiProcUpload:hover,#kpiProcUpload:focus-visible{background:#ecf4ff;border-color:#62a3ff;outline:2px solid #175ca8}#kpiProcUpload[hidden]{display:none}#procDialog .proc-nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}#procDialog .proc-nav .proc-esp{flex:1}#procDialog td small{display:block;opacity:.8}@media print{#kpiProcPlan,#procDialog,#procImportDialog{display:none!important}}</style>
 <dialog id="procDialog" class="dialog-wide" aria-labelledby="procDialogTitle"><div class="dialog-head"><div><span class="eyebrow">PROCESSOS · PLANILHA EXCEL DA GERÊNCIA</span><h2 id="procDialogTitle">Processos</h2></div><button type="button" id="closeProcTop" class="icon-btn" aria-label="Fechar janela">×</button></div><div class="dialog-body review-form"><div id="procResumo" class="reconcile-note" style="margin:0">Carregando…</div><div class="review-grid"><label>Buscar (processo, servidor, matrícula, assunto, lotação)<input type="search" id="procBusca" autocomplete="off" placeholder="Digite parte do texto"></label><label>Situação<select id="procSituacao"><option value="">Todas</option></select></label></div><p id="procStatus" class="review-status" role="status"></p><div id="procTabela" class="table-scroll"></div><div class="proc-nav"><button type="button" id="procPrev" class="btn-secondary">‹ Anterior</button><span id="procPagina"></span><button type="button" id="procNext" class="btn-secondary">Próxima ›</button><span class="proc-esp"></span><button type="button" id="procModelo" class="btn-secondary">Baixar modelo (Excel)</button><button type="button" id="procFechar" class="btn-secondary">Fechar</button></div><p id="procSomenteAdmin" class="review-status" hidden>A importação da planilha é feita só por conta administradora, pelo ícone de upload no cartão.</p></div></dialog>
 <dialog id="procImportDialog" aria-labelledby="procImportTitle"><div class="dialog-head"><div><span class="eyebrow">ADMINISTRAÇÃO · IMPORTAÇÃO AUDITADA</span><h2 id="procImportTitle">Importar planilha de processos</h2></div><button type="button" id="closeProcImportTop" class="icon-btn" aria-label="Fechar janela">×</button></div><form id="procImportForm" class="dialog-body review-form" method="dialog"><p style="margin:0;font-size:11px">Esta planilha atualiza os processos do painel e pode mudar os números exibidos. Por segurança, <strong>confirme seu usuário e senha</strong>. A importação é acumulativa (não duplica processos) e fica registrada na auditoria.</p><label>Planilha (.xlsx ou .csv, até 15 MB)<input type="file" id="procArquivo" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"></label><div class="review-grid"><label>Usuário da conta<input type="text" id="procImpUser" autocomplete="username"></label><label>Senha<input type="password" id="procImpPass" autocomplete="current-password"></label></div><p id="procImpStatus" class="review-status" role="status"></p><div class="dialog-footer" style="padding:12px 0 0"><button type="button" id="procImpCancelar" class="btn-secondary">Cancelar</button><button type="submit" id="procImpEnviar">Importar e atualizar o painel</button></div></form></dialog>
 <script id="processos-planilha-js">
@@ -2666,8 +2666,7 @@ function openReviewModal(targetType,items){
   let b=$('#kpiProcPlan');
   if(!logado()){if(b){b.remove();k.classList.remove('kpis-8');}const d=$('#procDialog');if(d&&d.open)d.close();const di=$('#procImportDialog');if(di&&di.open)di.close();return;}
   if(!b){
-   b=document.createElement('div');b.className='kpi';b.id='kpiProcPlan';b.setAttribute('role','button');b.setAttribute('tabindex','0');
-   b.title='Abrir a lista de processos da planilha diária';
+   b=document.createElement('div');b.className='kpi';b.id='kpiProcPlan';
    b.innerHTML='<span class="label">'+esc(ROTULO_CARTAO)+'</span><button type="button" id="kpiProcUpload" hidden aria-label="Importar planilha Excel de processos" title="Importar planilha Excel (exige login e senha)"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></button><b class="val">—</b><span class="sub">planilha diária · acumulado</span>';
    k.appendChild(b);k.classList.add('kpis-8');pintarCartao();
   }
@@ -2729,7 +2728,7 @@ function openReviewModal(targetType,items){
    for(let i=0;i<buf.length;i+=32768)bin+=String.fromCharCode.apply(null,buf.subarray(i,i+32768));
    const j=await api('/api/admin/processos/importar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({usuario,senha,nome_arquivo:f.name,conteudo_base64:btoa(bin)})});
    $('#procImportDialog').close();
-   pagina=0;await carregar();
+   abrir();
    const av=j.avisos||[];
    const msg=j.situacao==='JA_IMPORTADO'?j.mensagem:`Importação concluída: ${j.novos} novo(s), ${j.atualizados} atualizado(s), ${j.sem_mudanca} sem mudança, ${j.recusadas} recusada(s). Total acumulado: ${j.total_acumulado}.`+(av.length?' Avisos: '+av.join(' · '):'');
    $('#procStatus').textContent=msg;
@@ -2740,14 +2739,12 @@ function openReviewModal(targetType,items){
  function abrirImportacao(){$('#procImpStatus').textContent='';$('#procImpStatus').classList.remove('is-error');$('#procArquivo').value='';$('#procImpPass').value='';$('#procImpUser').value='';$('#procImportDialog').showModal();}
  document.addEventListener('click',e=>{
   if(e.target.closest('#kpiProcUpload')){e.stopPropagation();abrirImportacao();}
-  else if(e.target.closest('#kpiProcPlan'))abrir();
   else if(e.target.closest('#closeProcTop,#procFechar'))$('#procDialog').close();
   else if(e.target.closest('#procPrev')){pagina=Math.max(0,pagina-1);carregar();}
   else if(e.target.closest('#procNext')){pagina++;carregar();}
   else if(e.target.closest('#procModelo'))baixarModelo();
   else if(e.target.closest('#closeProcImportTop,#procImpCancelar'))$('#procImportDialog').close();
  });
- document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target&&e.target.id==='kpiProcPlan'){e.preventDefault();abrir();}});
  $('#procBusca').addEventListener('input',()=>{clearTimeout(timerBusca);timerBusca=setTimeout(()=>{pagina=0;carregar();},300);});
  $('#procSituacao').addEventListener('change',()=>{pagina=0;carregar();});
  $('#procImportForm').addEventListener('submit',importar);

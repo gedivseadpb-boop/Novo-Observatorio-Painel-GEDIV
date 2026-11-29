@@ -28,6 +28,13 @@ retome de onde parou. Complementa o `docs/CHECKPOINT.md` (último estado verific
 
 ## Registros
 
+### 2026-11-29 — seção "Processos (planilha)": importação diária de Excel com login e senha (D-30)
+
+- **Quem fez:** Agente de IA (Antigravity), a pedido da Responsável pelo projeto
+- **O que mudou:** novo módulo `observatorio/processos/planilha.py` (importação acumulativa, histórico, vínculo com o Diário Oficial, modelo vazio), rotas da API, cartão na faixa de indicadores e janelas de lista e de importação na interface (gerada pelo `scripts/construir_painel_unificado.py`), `Contas.confirmar` (reconfirma usuário e senha sem abrir sessão) e auditoria das importações e das recusas.
+- **Evidência:** `tests/test_processos_planilha.py` (13 testes fictícios); `python -m pytest -q` 807 aprovados, 14 pulados, 0 falhas; `npm test` 5/5; teste no navegador numa base de demonstração com dados fictícios: cartão, lista, senha errada recusada, importação, busca.
+- **Próximo passo:** a responsável envia o Excel-modelo real (30/11) para ajustar nomes de colunas; depois, importar na base real pelo painel.
+
 ### 2026-11-29 — D-27, D-28 (`gediv-2026.11.29-7`), planilha diária com listas em colapso e `aplicar-duvidas` (D-29)
 
 - **Quem fez:** Agente de IA (Antigravity), a pedido da Responsável pelo projeto

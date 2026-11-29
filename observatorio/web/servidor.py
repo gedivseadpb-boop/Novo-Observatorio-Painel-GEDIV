@@ -18,6 +18,7 @@ dados: tudo vem desta API, depois do login.
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
 import json
@@ -37,11 +38,13 @@ from ..gerencias.gediv import catalogo
 from ..nucleo.acervo import Acervo
 from ..nucleo.banco import Banco
 from ..painel import adaptador, documental, exportacao, indicadores
+from ..processos import planilha as processos_planilha
 from ..revisao import servico
 
 ESTATICO = Path(__file__).parent / "estatico"
 UNIFICADO = Path(__file__).parent / "unificado"
 MAX_CORPO = 64 * 1024
+MAX_CORPO_PROCESSOS = 22 * 1024 * 1024        # planilha de até 15 MB, em base64, dentro de JSON
 SEGURANCA = {
     "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer",
     "Content-Security-Policy": "default-src 'self'; img-src 'self' data: blob:; object-src 'none'; frame-src blob:; "
@@ -67,6 +70,8 @@ _ACOES_RESTRITAS_AUDITORIA = frozenset({
     "ALTERAR_PAPEL",
     "DESATIVAR_USUARIO",
     "ATIVAR_USUARIO",
+    "IMPORTAR_PROCESSOS",
+    "IMPORTACAO_PROCESSOS_NEGADA",
 })
 
 
@@ -113,6 +118,7 @@ def criar_manipulador(pasta_dados: Path, token_gerencia: str | None = None, orig
     caminho_snapshot_publico = pasta_dados / indicadores.ARQUIVO_SNAPSHOT_PUBLICO
     _cache_snapshot_publico: dict[str, object] = {"mtime_ns": None, "snap": None}
     contas = Contas(pasta_dados / "contas.sqlite3")
+    processos = processos_planilha.Processos(pasta_dados / processos_planilha.ARQUIVO_BANCO)
     origens = _validar_origens_cors(origens_admin)
     token_legado = (token_gerencia or "").strip()
     # A-10: em produção a interface legada /estatico/ não é servida (404); o painel oficial é só /painel/.
@@ -510,19 +516,38 @@ def criar_manipulador(pasta_dados: Path, token_gerencia: str | None = None, orig
                         if t["autor"] == ator and t["acao"] not in _ACOES_RESTRITAS_AUDITORIA
                     ],
                 })
+            if rota == "/api/processos":
+                self._exigir_gerencia()
+                doe = processos_planilha.publicacoes_do_doe(banco)
+                try:
+                    limite, desloc = int(consulta.get("limite") or 50), int(consulta.get("deslocamento") or 0)
+                except (TypeError, ValueError):
+                    raise Erro(400, "paginação inválida")
+                resumo = processos.resumo(set(doe))
+                lista = processos.listar(str(consulta.get("busca") or ""), str(consulta.get("situacao") or ""), limite, desloc, doe)
+                return self._json({"resumo": resumo, **lista, "colunas": processos_planilha.ROTULOS,
+                                   "pode_importar": self._papel() == "admin" and bool(self._conta())})
+            if rota == "/api/processos/historico":
+                self._exigir_gerencia()
+                return self._json({"importacoes": processos.historico_importacoes()})
+            if rota == "/api/processos/modelo.xlsx":
+                self._exigir_gerencia()
+                return self._enviar(200, processos_planilha.modelo_xlsx(),
+                                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                    {"Content-Disposition": 'attachment; filename="modelo-processos.xlsx"', "Cache-Control": "no-store"})
             if rota == "/api/admin/usuarios":
                 self._exigir_admin()
                 return self._json({"usuarios": contas.listar()})
             raise Erro(404, "rota inexistente")
 
-        def _corpo_json(self) -> dict:
+        def _corpo_json(self, limite_corpo: int = MAX_CORPO) -> dict:
             if self.headers.get("Content-Type", "").split(";")[0].strip() != "application/json":
                 raise Erro(415, "envie JSON")
             try:
                 tamanho = int(self.headers.get("Content-Length") or 0)
             except ValueError:
                 raise Erro(400, "tamanho inválido")
-            if not 0 < tamanho <= MAX_CORPO:
+            if not 0 < tamanho <= limite_corpo:
                 raise Erro(413, "corpo ausente ou grande demais")
             try:
                 p = json.loads(self.rfile.read(tamanho))
@@ -639,6 +664,40 @@ def criar_manipulador(pasta_dados: Path, token_gerencia: str | None = None, orig
                                   indicadores.ARQUIVO_SNAPSHOT_PUBLICO, {"sha256": sha},
                                   {"guardado_como": guardado.name}, justificativa)
                 return self._json({"ok": True, "resultado": "REVOGADO", "sha256": sha})
+            if rota == "/api/admin/processos/importar":
+                # Importação da planilha diária: muda os números do painel. Exige conta nominal ADMIN e, além da sessão,
+                # usuário e senha digitados de novo no momento do envio (a mesma conta da sessão aberta).
+                self._exigir_admin()
+                conta = self._conta()
+                if not conta:
+                    raise Erro(403, "a importação exige conta nominal (a credencial técnica não importa planilhas)")
+                p = self._corpo_json(MAX_CORPO_PROCESSOS)
+                usuario = str(p.get("usuario", "")).strip().lower()[:80]
+                try:
+                    if usuario != conta["usuario"]:
+                        raise AcessoNegado()
+                    contas.confirmar(usuario, str(p.get("senha", ""))[:200])
+                except AcessoNegado:
+                    with banco.con:
+                        banco.auditar(self._ator(), "IMPORTACAO_PROCESSOS_NEGADA", "processos", usuario or "-", None, None,
+                                      "confirmação de usuário e senha recusada")
+                    raise Erro(401, "usuário ou senha inválidos, ou acesso bloqueado temporariamente")
+                nome_arquivo = str(p.get("nome_arquivo") or "planilha.xlsx")[:200]
+                try:
+                    conteudo = base64.b64decode(str(p.get("conteudo_base64") or ""), validate=True)
+                except Exception:
+                    raise Erro(400, "arquivo inválido (conteúdo não é base64)")
+                try:
+                    r = processos.importar(conteudo, nome_arquivo, self._ator())
+                except processos_planilha.PlanilhaInvalida as e:
+                    raise Erro(422, str(e))
+                if r["situacao"] == "IMPORTADO":
+                    with banco.con:
+                        banco.auditar(self._ator(), "IMPORTAR_PROCESSOS", "processos", nome_arquivo, None,
+                                      {k: r[k] for k in ("importacao", "linhas_lidas", "novos", "atualizados", "sem_mudanca",
+                                                         "recusadas", "total_acumulado")},
+                                      "Importação da planilha diária de processos")
+                return self._json({"ok": True, **r})
             if rota != "/api/revisao":
                 raise Erro(404, "rota inexistente")
             self._exigir_gerencia()

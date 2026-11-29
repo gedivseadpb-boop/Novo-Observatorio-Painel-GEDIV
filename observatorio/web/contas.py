@@ -173,6 +173,13 @@ class Contas:
             raise AcessoNegado()
         return resultado
 
+    def confirmar(self, usuario: str, senha: str) -> str:
+        """Confirma usuário e senha SEM manter sessão (ações sensíveis pedem a senha de novo). Mesmo bloqueio por tentativas
+        do login; levanta AcessoNegado se não conferir."""
+        sessao = self.entrar(usuario, senha)
+        self.sair(sessao["token"])
+        return sessao["usuario"]
+
     def sessao(self, token: str) -> dict | None:
         if not token or len(token) > 200:
             return None

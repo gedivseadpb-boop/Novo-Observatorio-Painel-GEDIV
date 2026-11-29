@@ -2624,6 +2624,135 @@ function openReviewModal(targetType,items){
         1,
     )
 
+    # 11. Seção "Processos (planilha)": cartão na faixa de indicadores + janela da lista + importação do Excel diário
+    # (só para a gerência autenticada; a importação exige conta admin e usuário e senha digitados de novo).
+    bloco_processos = r"""
+<style id="processos-planilha-css">.kpis.kpis-8{grid-template-columns:repeat(8,minmax(0,1fr))}@media(max-width:1024px){.kpis.kpis-8{grid-template-columns:repeat(4,minmax(0,1fr))}}@media(max-width:700px){.kpis.kpis-8{grid-template-columns:repeat(2,minmax(0,1fr))}}#procDialog .proc-nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}#procDialog .proc-nav .proc-esp{flex:1}#procDialog td small{display:block;opacity:.8}@media print{#kpiProcPlan,#procDialog,#procImportDialog{display:none!important}}</style>
+<dialog id="procDialog" class="dialog-wide" aria-labelledby="procDialogTitle"><div class="dialog-head"><div><span class="eyebrow">PROCESSOS · PLANILHA EXCEL DA GERÊNCIA</span><h2 id="procDialogTitle">Processos</h2></div><button type="button" id="closeProcTop" class="icon-btn" aria-label="Fechar janela">×</button></div><div class="dialog-body review-form"><div id="procResumo" class="reconcile-note" style="margin:0">Carregando…</div><div class="review-grid"><label>Buscar (processo, servidor, matrícula, assunto, lotação)<input type="search" id="procBusca" autocomplete="off" placeholder="Digite parte do texto"></label><label>Situação<select id="procSituacao"><option value="">Todas</option></select></label></div><p id="procStatus" class="review-status" role="status"></p><div id="procTabela" class="table-scroll"></div><div class="proc-nav"><button type="button" id="procPrev" class="btn-secondary">‹ Anterior</button><span id="procPagina"></span><button type="button" id="procNext" class="btn-secondary">Próxima ›</button><span class="proc-esp"></span><button type="button" id="procModelo" class="btn-secondary">Baixar modelo (Excel)</button><button type="button" id="procAbrirImport" hidden>Importar planilha Excel…</button><button type="button" id="procFechar" class="btn-secondary">Fechar</button></div><p id="procSomenteAdmin" class="review-status" hidden>A importação da planilha é feita só por conta administradora.</p></div></dialog>
+<dialog id="procImportDialog" aria-labelledby="procImportTitle"><div class="dialog-head"><div><span class="eyebrow">ADMINISTRAÇÃO · IMPORTAÇÃO AUDITADA</span><h2 id="procImportTitle">Importar planilha de processos</h2></div><button type="button" id="closeProcImportTop" class="icon-btn" aria-label="Fechar janela">×</button></div><form id="procImportForm" class="dialog-body review-form" method="dialog"><p style="margin:0;font-size:11px">Esta planilha atualiza os processos do painel e pode mudar os números exibidos. Por segurança, <strong>confirme seu usuário e senha</strong>. A importação é acumulativa (não duplica processos) e fica registrada na auditoria.</p><label>Planilha (.xlsx ou .csv, até 15 MB)<input type="file" id="procArquivo" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"></label><div class="review-grid"><label>Usuário da conta<input type="text" id="procImpUser" autocomplete="username"></label><label>Senha<input type="password" id="procImpPass" autocomplete="current-password"></label></div><p id="procImpStatus" class="review-status" role="status"></p><div class="dialog-footer" style="padding:12px 0 0"><button type="button" id="procImpCancelar" class="btn-secondary">Cancelar</button><button type="submit" id="procImpEnviar">Importar e atualizar o painel</button></div></form></dialog>
+<script id="processos-planilha-js">
+(()=>{
+ const ROTULO_CARTAO='Processos (planilha)';
+ const $=s=>document.querySelector(s);
+ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const A=()=>window.GEDIV_AUTH||{user:()=>null,token:()=>'',headers:x=>x};
+ const logado=()=>!!(A().user()||A().token());
+ const dataBR=s=>/^\d{4}-\d{2}-\d{2}/.test(s||'')?s.slice(8,10)+'/'+s.slice(5,7)+'/'+s.slice(0,4):(s||'—');
+ const momentoBR=s=>{if(!s)return '—';const d=new Date(s);return isNaN(d)?s:d.toLocaleString('pt-BR');};
+ const RES={DEFERIDO:'Deferido',INDEFERIDO:'Indeferido',NAO_INFORMADO:'Não informado'};
+ const LIM=50;let pagina=0,cache=null,cacheEm=0,carregando=false,timerBusca=null;
+ async function api(url,opt={}){
+  const r=await fetch(url,{cache:'no-store',credentials:'same-origin',...opt,headers:A().headers({Accept:'application/json',...(opt.headers||{})})});
+  let j=null;try{j=await r.json();}catch(e){}
+  if(!r.ok)throw new Error((j&&j.erro)||('Erro '+r.status));
+  return j;
+ }
+ function pintarCartao(){
+  const b=$('#kpiProcPlan');if(!b)return;
+  const r=cache&&cache.resumo;
+  b.querySelector('.val').textContent=r?String(r.total):'—';
+  b.querySelector('.sub').textContent=!r?'planilha diária · acumulado':(r.ultima_importacao?`${r.ultima_importacao.novos} novo(s) na última planilha · ${r.publicados_no_doe} no DOE`:'nenhuma planilha importada');
+ }
+ async function atualizarResumo(){
+  if(!logado()||carregando)return;
+  carregando=true;
+  try{cache=await api('/api/processos?limite=1');cacheEm=Date.now();pintarCartao();}catch(e){}
+  carregando=false;
+ }
+ function garantirCartao(){
+  const k=$('#kpis');if(!k)return;
+  let b=$('#kpiProcPlan');
+  if(!logado()){if(b){b.remove();k.classList.remove('kpis-8');}const d=$('#procDialog');if(d&&d.open)d.close();return;}
+  if(!b){
+   b=document.createElement('button');b.type='button';b.className='kpi';b.id='kpiProcPlan';
+   b.title='Abrir a lista de processos da planilha diária';
+   b.innerHTML='<span class="label">'+esc(ROTULO_CARTAO)+'</span><span class="marker" aria-hidden="true">■</span><b class="val">—</b><span class="sub">planilha diária · acumulado</span>';
+   k.appendChild(b);k.classList.add('kpis-8');pintarCartao();
+  }
+  if(Date.now()-cacheEm>60000)atualizarResumo();
+ }
+ function resumoHtml(r){
+  const u=r.ultima_importacao;
+  if(!u)return '<b>Nenhuma planilha importada ainda.</b> Quando a gerência importar o Excel do dia, os processos aparecem aqui e ficam acumulados.';
+  return `<b>${r.total}</b> processo(s) acumulados · <b>${r.publicados_no_doe}</b> já aparecem em resenhas do Diário Oficial · ${r.importacoes} importação(ões)<br>Última importação: ${esc(momentoBR(u.momento))} por ${esc(u.autor)} — ${u.novos} novo(s), ${u.atualizados} atualizado(s), ${u.sem_mudanca} sem mudança${u.recusadas?`, ${u.recusadas} recusada(s)`:''} · arquivo ${esc(u.arquivo)}`+(u.avisos&&u.avisos.length?'<br>Avisos: '+u.avisos.map(esc).join(' · '):'');
+ }
+ function popularSituacoes(r){
+  const sel=$('#procSituacao'),atual=sel.value;
+  sel.innerHTML='<option value="">Todas</option>'+r.por_situacao.map(x=>`<option value="${x.situacao==='Sem situação informada'?'__sem__':esc(x.situacao)}">${esc(x.situacao)} (${x.total})</option>`).join('');
+  sel.value=[...sel.options].some(o=>o.value===atual)?atual:'';
+ }
+ function tabela(itens){
+  if(!itens.length)return '<p>Nenhum processo encontrado.</p>';
+  const doe=i=>i.doe&&i.doe.length?i.doe.map(d=>`${esc(d.resenha)} · ${esc(dataBR(d.data))} · ${esc(RES[d.resultado]||d.resultado||'—')}`).join('<br>'):'ainda não publicado';
+  return `<table class="dialog-table"><thead><tr><th>Processo</th><th>Entrada</th><th>Servidor</th><th>Matrícula</th><th>Lotação</th><th>Assunto</th><th>Situação</th><th>Na planilha desde</th><th>Diário Oficial</th></tr></thead><tbody>`+itens.map(i=>`<tr><td class="nowrap">${esc(i.numero)}${i.novo?' <span class="badge t">novo</span>':''}</td><td class="nowrap">${esc(dataBR(i.data_entrada))}</td><td>${esc(i.servidor||'—')}</td><td class="nowrap">${esc(i.matricula||'—')}</td><td>${esc(i.lotacao||'—')}</td><td>${esc(i.assunto||'—')}</td><td>${esc(i.situacao||'—')}</td><td class="nowrap">${esc(dataBR(i.na_planilha_desde))}</td><td><small>${doe(i)}</small></td></tr>`).join('')+'</tbody></table>';
+ }
+ async function carregar(){
+  const q=new URLSearchParams({limite:LIM,deslocamento:pagina*LIM});
+  const b=$('#procBusca').value.trim(),s=$('#procSituacao').value;
+  if(b)q.set('busca',b);if(s)q.set('situacao',s);
+  $('#procStatus').textContent='Carregando…';
+  try{
+   const j=await api('/api/processos?'+q);
+   cache=j;cacheEm=Date.now();pintarCartao();
+   $('#procResumo').innerHTML=resumoHtml(j.resumo);
+   popularSituacoes(j.resumo);
+   $('#procTabela').innerHTML=tabela(j.itens);
+   const paginas=Math.max(1,Math.ceil(j.total_filtrado/LIM));
+   $('#procPagina').textContent=`Página ${pagina+1} de ${paginas} · ${j.total_filtrado} processo(s)`;
+   $('#procPrev').disabled=pagina<=0;$('#procNext').disabled=pagina+1>=paginas;
+   $('#procAbrirImport').hidden=!j.pode_importar;$('#procSomenteAdmin').hidden=!!j.pode_importar;
+   $('#procStatus').textContent='';
+  }catch(e){$('#procStatus').textContent='Não foi possível carregar: '+e.message;}
+ }
+ function abrir(){pagina=0;$('#procBusca').value='';$('#procSituacao').value='';$('#procDialog').showModal();carregar();}
+ async function baixarModelo(){
+  try{
+   const r=await fetch('/api/processos/modelo.xlsx',{credentials:'same-origin',headers:A().headers({})});
+   if(!r.ok)throw new Error('Erro '+r.status);
+   const url=URL.createObjectURL(await r.blob()),a=document.createElement('a');
+   a.href=url;a.download='modelo-processos.xlsx';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
+  }catch(e){$('#procStatus').textContent='Não foi possível baixar o modelo: '+e.message;}
+ }
+ async function importar(ev){
+  ev.preventDefault();
+  const f=$('#procArquivo').files[0],st=$('#procImpStatus'),btn=$('#procImpEnviar');
+  const usuario=$('#procImpUser').value.trim(),senha=$('#procImpPass').value;
+  st.classList.add('is-error');
+  if(!f){st.textContent='Escolha o arquivo Excel (.xlsx) ou CSV.';return;}
+  if(f.size>15*1024*1024){st.textContent='Arquivo maior que 15 MB.';return;}
+  if(!usuario||!senha){st.textContent='Confirme seu usuário e senha para importar.';return;}
+  st.classList.remove('is-error');btn.disabled=true;st.textContent='Enviando e importando…';
+  try{
+   const buf=new Uint8Array(await f.arrayBuffer());let bin='';
+   for(let i=0;i<buf.length;i+=32768)bin+=String.fromCharCode.apply(null,buf.subarray(i,i+32768));
+   const j=await api('/api/admin/processos/importar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({usuario,senha,nome_arquivo:f.name,conteudo_base64:btoa(bin)})});
+   $('#procImportDialog').close();
+   pagina=0;await carregar();
+   const av=j.avisos||[];
+   $('#procStatus').textContent=j.situacao==='JA_IMPORTADO'?j.mensagem:`Importação concluída: ${j.novos} novo(s), ${j.atualizados} atualizado(s), ${j.sem_mudanca} sem mudança, ${j.recusadas} recusada(s). Total acumulado: ${j.total_acumulado}.`+(av.length?' Avisos: '+av.join(' · '):'');
+  }catch(e){st.classList.add('is-error');st.textContent='Não importado: '+e.message;}
+  finally{btn.disabled=false;$('#procImpPass').value='';}
+ }
+ document.addEventListener('click',e=>{
+  if(e.target.closest('#kpiProcPlan'))abrir();
+  else if(e.target.closest('#closeProcTop,#procFechar'))$('#procDialog').close();
+  else if(e.target.closest('#procPrev')){pagina=Math.max(0,pagina-1);carregar();}
+  else if(e.target.closest('#procNext')){pagina++;carregar();}
+  else if(e.target.closest('#procModelo'))baixarModelo();
+  else if(e.target.closest('#procAbrirImport')){$('#procImpStatus').textContent='';$('#procArquivo').value='';$('#procImpPass').value='';$('#procImpUser').value='';$('#procImportDialog').showModal();}
+  else if(e.target.closest('#closeProcImportTop,#procImpCancelar'))$('#procImportDialog').close();
+ });
+ $('#procBusca').addEventListener('input',()=>{clearTimeout(timerBusca);timerBusca=setTimeout(()=>{pagina=0;carregar();},300);});
+ $('#procSituacao').addEventListener('change',()=>{pagina=0;carregar();});
+ $('#procImportForm').addEventListener('submit',importar);
+ const k=$('#kpis');if(k)new MutationObserver(garantirCartao).observe(k,{childList:true});
+ setInterval(garantirCartao,2000);garantirCartao();
+})();
+</script>
+"""
+    assert html.count("</body>") == 1
+    html = html.replace("</body>", bloco_processos + "</body>", 1)
+
     # Verificar que nenhuma cor nova foi introduzida e que nenhum dado pessoal permaneceu no HTML
     new_colors = {c.lower() for c in hex_pattern.findall(html)}
     added_colors = new_colors - orig_colors

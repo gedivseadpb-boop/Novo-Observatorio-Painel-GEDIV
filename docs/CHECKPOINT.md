@@ -2,6 +2,9 @@
 
 **Data:** 29/11/2026 (BRT) · **Branch:** `claude/loving-goldberg-j5zhoj` (branch padrão do repositório) · **Release:** [`v1.0.0`](https://github.com/gedivseadpb-boop/Novo-Observatorio-Painel-GEDIV/releases/tag/v1.0.0) no commit `ea07564`
 
+## Seção "Processos (planilha)" com importação diária de Excel (D-30, 29/11/2026)
+- Cartão na faixa de indicadores (só gerência autenticada), janela com lista, busca, filtro de situação, vínculo com resenhas do Diário Oficial e modelo de planilha para baixar. Importação acumulativa e auditada em `processos.sqlite3`; exige conta admin e usuário e senha digitados de novo. Testes: 807 aprovados (pytest), 5/5 (npm); verificado no navegador com base de demonstração. **Falta:** Excel-modelo real da responsável (30/11) para ajustar colunas.
+
 ## D-27, D-28, D-29 (`gediv-2026.11.29-7`) e planilha diária com listas em colapso (29/11/2026)
 - **DEREH/GEDIV (D-27):** registrado que a DEREH é superior à GEDIV na SEAD; itens dos dois eixos homologados podem ser contados com foco na GEDIV, preservando a sinalização `NAO_EXPRESSO` para auditoria.
 - **Leitura completa de `"republicação"` e marcação `N/A` (D-28, `VERSAO_REGRAS_BASE` = `gediv-2026.11.29-7`, `VERSAO_REGRAS` = `gediv-2026.11.29-7+AST+SFT`):** reconhecedor cobre todas as flexões de `republicação` (sem confundir com `REPÚBLICA`); republicações com data original vão para o filtro com a data original; republicações sem data original exibem `N/A` em `data_original`, em `Outras publicações` e na coluna `Data_Original_Republicacao` da planilha diária.

@@ -28,6 +28,13 @@ retome de onde parou. Complementa o `docs/CHECKPOINT.md` (último estado verific
 
 ## Registros
 
+### 2026-11-29 — correção dos 7 erros do leitor (`gediv-2026.11.29-6`) e ocultação de atos/normas fora dos 2 eixos (D-26)
+
+- **Quem fez:** Agente de IA (Antigravity), a pedido da Responsável pelo projeto
+- **O que mudou:** (1) ampliada a ocultação temporária de tela e planilhas derivadas (`OUTRAS_OCULTAS_POR_ENQUANTO`) para `PORTARIA`, `ATO_NORMATIVO`, `ALTERACAO_LEI` e `TEMA_FORA_DOS_EIXOS` (D-26), mantendo apenas publicações dos dois eixos homologados (inclusive Abono de Permanência e avisos de republicação por incorreção), sem apagar nenhum registro do banco; (2) reproduzidos com texto 100% fictício e corrigidos no leitor/classificador os 7 tipos de erro apontados na conferência documental (lotação antes/colada à matrícula sem falso "matrícula ausente" em Abono; bordas verticais da grade coladas ao nome/cargo/classe; cargos `ASSESSOR` e `PRESTACAO DE SERVICO`, continuação truncada `ADMINISTRAT` e limpeza de ruído de OCR no fim do cargo/nome; leitura da classe anterior quando havia traço de grade e rejeição de pares fora de escala sem nenhuma letra A–F; separação conservadora de prenomes colados sem quebrar prenomes únicos; normalização de zero lido como letra "O" em matrícula, colunas numéricas de dias/períodos e OCR de número de processo; encerramento de resenha antes de portarias/órgãos vizinhos e carimbos finais sem ler rodapé como linha); (3) `VERSAO_REGRAS_BASE` elevada para `gediv-2026.11.29-6` (`VERSAO_REGRAS` = `gediv-2026.11.29-6+AST+SFT`, conforme D-10). Nenhuma questão normativa pendente da GEDIV foi decidida pela IA.
+- **Evidência:** novos testes fictícios em `tests/test_erros_leitor_extensao.py` confirmados falhando antes da correção e aprovados depois; suíte completa `python -m pytest -q` com 789 aprovados, 14 pulados e 0 falhas; `npm test` 5/5 aprovados.
+- **Próximo passo:** no computador da responsável, fazer `git pull` e rodar `executar` (reclassifica a base com `gediv-2026.11.29-6+AST+SFT` sem refazer OCR) e `gerar-duvidas`; aguardar deliberação da responsável sobre as questões normativas listadas no registro anterior e autorização antes de aplicar planilha revisada.
+
 ### 2026-11-29 — conferência da planilha de dúvidas pela extensão do Chrome (relatório recebido)
 
 - **Quem fez:** Agente de IA (Claude na extensão do Chrome), a pedido da Responsável pelo projeto; registro feito pelo chat de Resoluções.

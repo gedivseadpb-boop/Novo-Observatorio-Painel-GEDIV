@@ -2,6 +2,15 @@
 
 Formato curto: contexto → decisão → consequência. Decisões novas entram no topo.
 
+## D-26 · Atos avulsos, normas (inclusive alteração na lei) e temas fora dos 2 eixos ocultos por enquanto (29/11/2026)
+- **Decisão da responsável:** "tema que vai ficar de fora agora: atos, normas" / "remover alteração lei no momento; deixa apenas as publicações já homologadas dos 2 eixos".
+- **Como foi feito:** ampliação de `indicadores.OUTRAS_OCULTAS_POR_ENQUANTO` para `{PORTARIA, ATO_NORMATIVO, ALTERACAO_LEI, TEMA_FORA_DOS_EIXOS}`, refletida em `outras_publicacoes()`, em `_resumo_outras_publicacoes()` e na geração de `duvidas-para-conferir.csv`. **Nada é apagado do banco:** todas as linhas continuam na tabela `outra_publicacao` (`incluir_ocultas=True` devolve tudo para futuras seções próprias).
+- **Permanecem visíveis:** todas as decisões dos dois eixos homologados (Progressão Funcional e Tempo de Serviço/Contribuição), o Abono de Permanência (mesmo quando publicado como portaria) e os avisos de `REPUBLICADO_POR_INCORRECAO` referentes às resenhas dos dois eixos.
+
+## D-25 · Pontuação perdida em "PROGRESSÃO , FUNCIONAL" tolerada pelo reconhecedor (29/11/2026)
+- **Contexto:** na Resenha 415/2026 a extração do PDF produziu vírgula solta entre as palavras ("PROGRESSÃO , FUNCIONAL VERTICAL"), fazendo o ato cair em Outros.
+- **Decisão técnica:** `PAT_PROGRESSAO` passa a tolerar pontuação intercalada (`[\s,.;:|-]+`) sem flexibilizar os requisitos de grupo ou modalidade (`VERSAO_REGRAS_BASE` `gediv-2026.11.29-4`, seguida por `-5` com cargo truncado em `TEC. ADM` homologado pela responsável).
+
 ## D-24 · Portarias e Atos normativos ocultos na seção Outros, por enquanto (29/11/2026)
 - **Decisão da responsável:** "vamos remover portarias e atos por enquanto" e "futuramente iremos criar outras seções do site para essas informações".
 - **Como foi feito:** ocultação **só de tela** (`indicadores.OUTRAS_OCULTAS_POR_ENQUANTO = {PORTARIA, ATO_NORMATIVO}`). **Nada é apagado:** as linhas seguem na tabela `outra_publicacao` e o leitor continua classificando esses atos; `outras_publicacoes(..., incluir_ocultas=True)` devolve tudo, para alimentar as seções próprias futuras. Esvaziar a lista devolve tudo à tela atual.

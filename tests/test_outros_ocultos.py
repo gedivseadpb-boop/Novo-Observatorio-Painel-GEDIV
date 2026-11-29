@@ -29,11 +29,18 @@ class TesteOutrosOcultos(unittest.TestCase):
     def tipos(self, **kw):
         return sorted(o["tipo"] for o in indicadores.outras_publicacoes(self.banco, indicadores.GERENCIA_PERFIL, **kw))
 
-    def test_portaria_e_ato_normativo_ocultos_mas_abono_e_outros_tipos_ficam(self):
-        self.assertEqual(self.tipos(), ["ALTERACAO_LEI", "PORTARIA", "REPUBLICADO_POR_INCORRECAO", "TEMA_FORA_DOS_EIXOS"])
+    def test_atos_normas_alteracao_lei_e_fora_dos_eixos_ocultos_mas_abono_e_republicacao_ficam(self):
+        self.assertEqual(self.tipos(), ["PORTARIA", "REPUBLICADO_POR_INCORRECAO"])
         titulos = [o["titulo"] for o in indicadores.outras_publicacoes(self.banco, indicadores.GERENCIA_PERFIL)]
         self.assertIn("Portaria nº 9/2026", titulos)                       # portaria de Abono de Permanência não some
         self.assertNotIn("Portaria nº 237/2026 /SEAD", titulos)
+        self.assertNotIn("Lei nº 14.386/2026", titulos)
+        self.assertNotIn("Alteração de lei", titulos)
+        self.assertNotIn("Resenha nº 5/2026", titulos)
+        resumo = indicadores._resumo_outras_publicacoes(self.banco)
+        self.assertEqual(resumo["total"], 2)
+        self.assertEqual(resumo["abono_permanencia"], 1)
+        self.assertEqual(indicadores._resumo_outras_publicacoes(self.banco, incluir_ocultas=True)["total"], 6)
 
     def test_nada_e_apagado_e_tudo_volta_para_as_futuras_secoes(self):
         self.assertEqual(len(self.tipos(incluir_ocultas=True)), 6)

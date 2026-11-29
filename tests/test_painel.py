@@ -215,7 +215,9 @@ class TesteIndicadores(Base):
         carregar(self.banco, "d", "2026-10-09", certidao + "\n" + T.REPUBLICACAO)
         processo.classificar_pendentes(self.banco)
         tipos = sorted(o["tipo"] for o in indicadores.outras_publicacoes(self.banco, GER))
-        self.assertEqual(tipos, ["REPUBLICADO_POR_INCORRECAO", "TEMA_FORA_DOS_EIXOS"])
+        self.assertEqual(tipos, ["REPUBLICADO_POR_INCORRECAO"])
+        tipos_todas = sorted(o["tipo"] for o in indicadores.outras_publicacoes(self.banco, GER, incluir_ocultas=True))
+        self.assertEqual(tipos_todas, ["REPUBLICADO_POR_INCORRECAO", "TEMA_FORA_DOS_EIXOS"])
         self.assertTrue(all("trecho" not in o for o in indicadores.outras_publicacoes(self.banco, indicadores.PUBLICO)))
 
 

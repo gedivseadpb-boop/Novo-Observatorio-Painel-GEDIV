@@ -75,14 +75,18 @@ def linhas_de_duvida(dados) -> list[list]:
                       {s.codigo: s.nome for s in C.SUBCATEGORIAS}.get(r["subcategoria"], ""),
                       C.RESULTADOS.get(r["resultado"], r["resultado"]), r["processo"] or "", r["servidor"] or "",
                       r["matricula"] or "", cargo or "", _nivel(det), _entendeu(r), "", ""])
+    from ..painel import indicadores as IND
     with closing(sqlite3.connect(f"file:{banco.as_posix()}?mode=ro", uri=True)) as con:
-        for tipo, pagina, data, titulo, vinculo, sha in con.execute(
-                "SELECT o.tipo, o.pagina, o.data_publicacao, o.titulo, o.vinculo, o.sha256 FROM outra_publicacao o "
-                "WHERE o.gerencia='GEDIV' AND o.tipo IN ('TEMA_FORA_DOS_EIXOS','REPUBLICADO_POR_INCORRECAO')"):
+        for tipo, pagina, data, titulo, vinculo, trecho, sha in con.execute(
+                "SELECT o.tipo, o.pagina, o.data_publicacao, o.titulo, o.vinculo, o.trecho, o.sha256 FROM outra_publicacao o "
+                "WHERE o.gerencia='GEDIV'"):
+            if (tipo in IND.OUTRAS_OCULTAS_POR_ENQUANTO
+                    and not IND._PAT_ABONO.search(f"{titulo or ''} {trecho or ''}")):
+                continue
             url = con.execute("SELECT MIN(url) FROM publicacao WHERE sha256 = ?", (sha,)).fetchone()[0]
-            saida.append(["", titulo.split(" — ")[0], data, pagina, f"{url}#page={pagina}" if url else "",
-                          "Seção Outros", C.TIPOS_OUTRAS.get(tipo, tipo) if hasattr(C, "TIPOS_OUTRAS") else tipo, "", "", "", "",
-                          "", "", "", "", "", titulo, "", ""])
+            saida.append(["", (titulo or "").split(" — ")[0], data, pagina, f"{url}#page={pagina}" if url else "",
+                          "Seção Outros", C.OUTRAS.get(tipo, tipo), "", "", "", "",
+                          "", "", "", "", "", "", titulo, "", ""])
     saida.sort(key=lambda l: (str(l[5]), str(l[2]), str(l[1])))
     return saida
 

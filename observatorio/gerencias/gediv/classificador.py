@@ -45,7 +45,13 @@ PAT_GEDIV = re.compile(r"GER(?:ENCIA|\.)\s+EXEC(?:UTIVA|\.)\s+(?:D[EA]\s+)?CONC(
 PAT_OUTRA_GERENCIA = re.compile(r"GER(?:ENCIA|\.)\s+(?:EXECUTIVA|EXEC\.|OPERACIONAL|OPER\.)\s+(?!.{0,40}DIREITOS\s+(?:E\s+)?VANTAGENS)")
 PAT_DEREH = re.compile(r"\bDEREH\b|DIRETORI?A?\s+EXECUTIV[OA]\s+DE\s+RECURSOS\s+HUMANOS")
 PAT_CABECALHO_UNIDADE = re.compile(r"^(?:SECRETARIA\s+DE\s+ESTADO|DIRETORIA\s+EXECUTIVA|GER(?:ENCIA|\.)\s+(?:EXEC|OPER)|GOVERNO\s+DO\s+ESTADO)")
-PAT_OUTRA_SECRETARIA = re.compile(r"^SECRETARIA\s+DE\s+ESTADO\s+D[AEO]S?\s+(?!ADMINISTRACAO\b)")
+PAT_OUTRA_SECRETARIA = re.compile(
+    r"^(?:O\s+)?SECRETARI[AO]\s+DE\s+ESTADO\s+D[AEO]S?\s+(?!ADMINISTRACAO\b)"
+    r"|^(?:CASA\s+CIVIL|PROCURADORIA\s+GERAL|CONTROLADORIA\s+GERAL|DEFENSORIA\s+PUBLICA"
+    r"|TRIBUNAL\s+DE\s+(?:JUSTICA|CONTAS)|MINISTERIO\s+PUBLICO|ASSEMBLEIA\s+LEGISLATIVA)\b"
+)
+PAT_PORTARIA_VIZINHA = re.compile(r"^\W*PORTARIA\s+N[O°.]*\s*:?\s*\d{1,5}\b|\bESTA\s+PORTARIA\s+ENTRA\s+EM\s+VIGOR\b")
+PAT_BORDA_GRADE = re.compile(r"[|¦│┃\[\]!]+")
 PAT_PUBLIQUE = re.compile(r"^\W*PUBLIQUE-?\s?SE")
 PAT_MOBILIARIO = re.compile(r"^(?:\d{1,3}\s+)?JOAO\s+PESSOA\s*-\s*[\w-]+\s*,\s*\d{1,2}\s+DE\s+\w+\s+DE\s+20\d{2}"
                             r"(?:\s+DIARIO\s+OFICIAL)?(?:\s+\d{1,3})?$|^DIARIO\s+OFICIAL\s+JOAO\s+PESSOA\b.{0,60}$")
@@ -83,14 +89,14 @@ _CARGOS = (r"TECNIC|PROFESSOR|POLICIAL|FISCAL|AUDITOR|AGENTE|ANALISTA|AUXILIAR|A
            r"PSICOLOG|MOTORISTA|DELEGAD|ESCRIVA|PERITO|MUSICO|FARMACEUT|FISIOTERAP|FONOAUDIOLOG|NUTRICIONISTA|"
            r"ODONTOLOG|BIOQUIMIC|ATENDENTE|ENGENHEIR|ADVOGAD|CONTADOR|ADMINISTRADOR|ARQUIVISTA|BIBLIOTECARI|"
            r"PEDAGOG|REGENTE|SUPERVISOR|ORIENTADOR|INSPETOR|VIGILANTE|DIGITADOR|PROGRAMADOR|GESTOR|ESPECIALISTA|"
-           r"INVESTIGADOR|PAPILOSCOPIST|COMISSARI|NECROTOMIST")
+           r"INVESTIGADOR|PAPILOSCOPIST|COMISSARI|NECROTOMIST|ASSESSOR")
 # Etapa 05.3.5 — cargo com a PRIMEIRA LETRA faltando ("ROFESSOR"): o OCR de tabela corta a letra encostada na borda da
 # célula (resenha 570/2026, 07/11/2026). Só é procurado quando nenhum cargo foi reconhecido, nunca nas duas primeiras
 # palavras (que são do nome), e a decisão fica sinalizada. O texto é guardado como lido: a letra não é reposta.
 PAT_CARGO_SEM_INICIAL = re.compile(r"(?<=\s)(?:" + "|".join(sorted({t[1:] for t in _CARGOS.replace("MEDIC[OA]", "MEDICO|MEDICA").split("|")
                                                                        if len(t) >= 6}, key=len, reverse=True)) + r")[A-Z]*\b")
 MAX_PALAVRAS_NOME = 8          # acima disto, sem cargo separado, o "nome" provavelmente traz o cargo junto
-PAT_NOME = re.compile(r"^([A-Z][A-Z .'-]{4,80}?)\s*(?=\*|\d|$|\s(?:" + _CARGOS + r"|SEC\.|SECRETARIA\b))")
+PAT_NOME = re.compile(r"^([A-Z][A-Z .'-]{4,80}?)\s*(?=\*|\d|$|\s(?:" + _CARGOS + r"|PRESTACAO\s+DE\s+SERVICO|SEC\.|SECRETARIA\b))")
 
 MAX_LINHAS_RESENHA = 600
 MAX_LINHAS_PORTARIA = 30
@@ -280,18 +286,28 @@ def _continuacao_repetida(linhas: list[Linha], anterior: tuple[int, str, int], i
 def _fim(linhas: list[Linha], inicio: int, marco: int, proximo: int, tipo: str) -> tuple[int, str | None]:
     """Fim (exclusivo) do ato e eventual pendência de delimitação."""
     teto = MAX_LINHAS_RESENHA if tipo == "RESENHA" else MAX_LINHAS_PORTARIA
+    ja_teve_processo = False
     for j in range(marco + 1, min(proximo, marco + 1 + teto)):
-        if PAT_PUBLIQUE.match(linhas[j].norm):
+        n = linhas[j].norm
+        if PAT_PUBLIQUE.match(n):
             return j + 1, None
-        if PAT_OUTRA_SECRETARIA.match(linhas[j].norm):
+        if PAT_OUTRA_SECRETARIA.match(n):
             return j, None
-        if tipo == "RESENHA" and _chave_do_cabecalho(linhas[j].norm) == _chave_do_cabecalho(linhas[marco].norm):
+        if tipo == "RESENHA" and _chave_do_cabecalho(n) == _chave_do_cabecalho(linhas[marco].norm):
             continue                     # cabeçalho do próprio ato repetido na continuação (ver _continuacao_repetida)
+        if tipo == "RESENHA" and j > marco + 1 and PAT_PORTARIA_VIZINHA.search(n):
+            return j, None
+        if tipo == "RESENHA" and ja_teve_processo and re.search(r"\bNO\s+USO\s+DAS?\s+ATRIBUICOES\b", n):
+            return j, None
+        if tipo == "RESENHA" and ja_teve_processo and re.match(r"^\W*REPUB[LI1]{1,3}CA(?:D[AO]S?|CAO|R|-SE)\b", n):
+            return j + 1, None
         # Cabeçalho de outra unidade no meio do texto (por exemplo, com o número da resenha ilegível):
         # o ato termina ali, para que linhas alheias nunca sejam atribuídas à GEDIV.
-        if j > marco + 2 and (linhas[j].norm.startswith("SECRETARIA DE ESTADO DA ADMINISTRACAO")
-                              or (PAT_OUTRA_GERENCIA.match(linhas[j].norm) and not PAT_GEDIV.search(linhas[j].norm))):
+        if j > marco + 2 and (n.startswith("SECRETARIA DE ESTADO DA ADMINISTRACAO")
+                              or (PAT_OUTRA_GERENCIA.match(n) and not PAT_GEDIV.search(n))):
             return j, "o ato foi encerrado em um cabeçalho de outra unidade; conferir se não há linhas faltando"
+        if PAT_PROCESSO.search(n) or PAT_LINHA_SEM_PROCESSO.match(n):
+            ja_teve_processo = True
     if proximo - marco - 1 > teto:
         return marco + 1 + teto, f"ato sem término reconhecido em {teto} linhas; alcance a conferir"
     return proximo, None
@@ -305,6 +321,7 @@ def _cauda_do_ato(linhas: list[Linha], fim: int, proximo: int, limite: int = 6) 
     for j in range(fim, min(proximo, fim + limite, len(linhas))):
         n = linhas[j].norm
         if (PAT_OUTRA_SECRETARIA.match(n) or _resenha_no_cabecalho(n) or _portaria_no_cabecalho(n)
+                or PAT_PORTARIA_VIZINHA.search(n)
                 or n.startswith(("GOVERNO DO", "SECRETARIA DE ESTADO"))
                 or (PAT_OUTRA_GERENCIA.match(n) and not PAT_GEDIV.search(n))):
             break
@@ -429,9 +446,116 @@ PAT_CLASSES = re.compile(r"(?:^|\s)([A-Z])\s+([A-Z])$")
 PAT_CLASSES_COLADAS = re.compile(r"\s([A-Z])([A-Z])$")
 # D-19: a coluna "Classe" é uma LETRA (A–F). O OCR lê a letra grande como "<", "«", "aa", "ee"...; a classe de destino
 # (última letra isolada) continua legível. A classe anterior só é guardada quando legível: nunca é presumida.
-PAT_CLASSE_DESTINO_ISOLADA = re.compile(r"(?:^|\s)(?:(?P<ruido>[^\sA-Z0-9]\S*|(?P<dupla>[A-Z])(?P=dupla)|[A-Z]{1,2}[^\sA-Z0-9]\S*)\s+)?(?P<dest>[A-F])$")
+_RUIDO_UM = r"(?:[^\sA-Z0-9]\S*|(?P<dupla>[A-Z])(?P=dupla)|[A-Z]{1,2}[^\sA-Z0-9]\S*)"
+_RUIDO_DOIS = r"(?:[^\sA-Z0-9]\S*|[A-Z]{1,2}[^\sA-Z0-9]\S*)"
+PAT_CLASSE_DESTINO_ISOLADA = re.compile(
+    r"(?:^|\s)(?:(?P<ruido>" + _RUIDO_UM + r"(?:\s+" + _RUIDO_DOIS + r")?)\s+)?(?P<dest>[A-F])$"
+)
 PAT_NIVEIS_ROMANOS = re.compile(r"(?:^|\s)([IVX]{1,4})\s+([IVX]{1,4})$")
 PAT_NIVEIS_NUMERADOS = re.compile(r"(?:^|\s)(NIVEL\s*\d{1,2})\s+(NIVEL\s*\d{1,2})$")
+
+
+def _limpar_bordas(texto: str) -> str:
+    return re.sub(r"\s+", " ", PAT_BORDA_GRADE.sub(" ", texto)).strip()
+
+
+def _eh_continuacao_de_cargo(palavra: str) -> bool:
+    return palavra in _CONTINUACAO_DE_CARGO or palavra.startswith(
+        ("ADMINISTRAT", "TRIBUTARI", "AGROPECUARI", "ENFERMAG", "ESPECIALIZAD", "CONTABILID", "LABORATORI")
+    )
+
+
+_PRENOMES_COLAVEIS = {
+    "MARIA", "JOAO", "JOSE", "ANA", "ANNA", "JOANA", "JOANNA", "ANDREA", "ANDREIA", "JULIANA", "HELOISA", "IGOR",
+    "PAULO", "PAULA", "PEDRO", "CARLOS", "LUIZ", "LUIS", "MARCOS", "ANTONIO", "FRANCISCO", "FRANCISCA", "ERIKA",
+    "ERICA", "CAMILA", "FERNANDA", "FERNANDO", "PATRICIA", "ADRIANA", "ADRIANO", "DANIELA", "DANIELLA", "DANIEL",
+    "GABRIELA", "GABRIEL", "RAFAELA", "RAFAEL", "BRUNA", "BRUNO", "LUCIANA", "LUCIANO", "RENATA", "RENATO",
+    "ROBERTO", "ROBERTA", "CLAUDIA", "CLAUDIO", "MARCIA", "MARCIO", "SANDRA", "SERGIO", "RICARDO", "RODRIGO",
+    "EDUARDO", "THIAGO", "TIAGO", "VITOR", "VICTOR", "JORGE", "CESAR", "VERA", "RITA", "ROSA",
+}
+_SEGUNDOS_NOMES_COLAVEIS = {
+    "CAROLINA", "CLARA", "PAULA", "PAULO", "KARLA", "CARLA", "LUISA", "LUIZA", "EDUARDA", "EDUARDO", "FERNANDA",
+    "FERNANDO", "BEATRIZ", "CECILIA", "HELENA", "VITORIA", "GABRIELA", "GABRIEL", "RAFAELA", "RAFAEL", "JULIA",
+    "LETICIA", "CRISTINA", "APARECIDA", "SOCORRO", "FATIMA", "AUXILIADORA", "CONCEICAO", "TEREZA", "TERESA",
+    "LUCIA", "REGINA", "RITA", "ROSA", "JOSE", "JOAO", "CARLOS", "PEDRO", "HENRIQUE", "MIGUEL", "LUCAS", "MATEUS",
+    "MATHEUS", "FELIPE", "FILIPE", "GUILHERME", "GUSTAVO", "ROBERTO", "ROBERTA", "RICARDO", "RODRIGO", "ANTONIO",
+    "FRANCISCO", "CESAR", "AUGUSTO", "AFONSO", "ALBERTO", "ALEXANDRE", "ANDRE", "WESLEY", "WESLLEY", "WILSON",
+    "WILLIAMS", "WILLIAM", "WALLACE", "JUNIOR", "FILHO", "NETO", "SOBRINHO", "SILVA", "SANTOS", "SOUZA", "SOUSA",
+    "OLIVEIRA", "PEREIRA", "LIMA", "COSTA", "FERREIRA", "RODRIGUES", "ALMEIDA", "NASCIMENTO", "CARVALHO", "GOMES",
+    "MARTINS", "ARAUJO", "MELO", "MELLO", "BARBOSA", "RIBEIRO", "ALVES", "MONTEIRO", "MENDES", "BARROS", "FREITAS",
+    "PINTO", "MOURA", "CAVALCANTE", "CAVALCANTI", "DIAS", "CASTRO", "CAMPOS", "CARDOSO", "TEIXEIRA", "ROCHA",
+    "MOREIRA", "CORREIA", "CORREA", "VIEIRA", "MEDEIROS", "DANTAS", "NOBREGA", "LUCENA", "FARIAS", "BATISTA",
+    "LOPES", "SOARES", "MIRANDA", "MACEDO", "GUEDES", "BRITO", "RAMOS", "NUNES", "BEZERRA", "ANDRADE", "TAVARES",
+    "LEITE", "MACHADO", "BORGES", "MORAIS", "MORAES", "DUARTE", "SANTANA", "AGUIAR", "PONTES", "LINS", "XAVIER",
+    "FONSECA", "PESSOA", "VILAR", "FEITOSA", "MARINHO",
+}
+_NOMES_UNICOS_PRESERVADOS = {
+    "ANABELA", "ANALICE", "ANALIA", "ANAMARIA", "MARIALVA", "MARIANGELA", "JOSEFA", "JOSEFINA", "JOSEMAR", "JOSEMIR",
+    "JOSEILDO", "JOSEILDA", "JOSEVALDO", "JOSELIA", "JOSELIO", "ROSANGELA", "ROSELANGE", "ELISANGELA", "ELIZANGELA",
+    "MARISETE", "FRANCIMARIA", "ALBEMARIA", "LINDOMARIA", "DULCEMARIA", "ROSEMARIA", "MARILENE", "MARIVALDO", "MARIZELIA",
+}
+PAT_RUIDO_APOS_NOME = re.compile(r"\s+X[I1LTX]{2,4}$")
+PAT_RUIDO_FIM_CARGO = re.compile(r"(?:\s+(?:(?:NE|EN)[EIMNRTDL]{2,}|[^\sA-Z0-9]\S*|[A-Z]{1,2}[^\sA-Z0-9]\S*|N(?:\s+P)?))+$")
+PAT_MATRICULA_LINHA = re.compile(
+    r"(?<![\d/.-])(?!(?<=[A-Z]-))"
+    r"(?=[0-9O.]*\d[0-9O.]*\d[0-9O.]*\d[0-9O.]*\d)"
+    r"((?<![A-Z])[0-9O]{3}\.[0-9O]{3}-[0-9OX]|(?:\d[0-9O]{2})\.[0-9O]{3}-[0-9OX]"
+    r"|(?<![A-Z])[0-9O]{5,7}-[0-9OX]|\d[0-9O]{4,6}-[0-9OX]"
+    r"|(?<![A-Z])[0-9O]{6,8}(?![A-Z])|\d[0-9O]{5,7}(?![A-Z])|\d{6,8})"
+    r"(?![\d/.-])"
+)
+PAT_ORGAO_LOTACAO = re.compile(
+    r"^(?:SEC\.|SECRETARIA\b|FUND(?:ACAO|\.)|INST(?:ITUTO|\.)|AUTARQUIA\b|CASA\s+CIVIL\b|"
+    r"PROCURADORIA\b|CONTROLADORIA\b|DEFENSORIA\b|SUPERINTENDENCIA\b|DIRETORIA\b|DEPARTAMENTO\b|"
+    r"UNIVERSIDADE\b|HOSPITAL\b|POLICIA\b|CORPO\s+DE\s+BOMBEIROS\b|GABINETE\b|COMPANHIA\b|AGENCIA\b|"
+    r"DETRAN\b|PBPREV\b|EMPAER\b|SUPLAN\b|AESA\b|AGEVISA\b|FUNAD\b|LOTEP\b|CODATA\b|JUCEP\b|"
+    r"FAPESQ\b|IDEME\b|PBTUR\b|CAGEPA\b|DOCAS\b|UFPB\b|UEPB\b)"
+)
+PAT_PROSA_APOS_PROCESSO = re.compile(
+    r"^\s*,?\s*(?:QUE\s+TRAMITA\b|E\s+OS\s+CONEXOS\b|ESTA\s+PORTARIA\s+ENTRA\s+EM\s+VIGOR\b|EM\s+TRAMITACAO\b)"
+)
+PAT_PROSA_ANTES_PROCESSO = re.compile(
+    r"\b(?:ATRAVES|AUTOS|TERMOS|CONTIDO|REFERENTE)\s+(?:AO|DO|NO)\s+PROCESSO\s*(?:N[O°.]*)?\s*$"
+)
+PAT_RODAPE_TABELA = re.compile(
+    r"^\W*(?:TOTAL\s+DE\s+(?:PROCESSOS|SERVIDORES|REGISTROS)|TOTAL\s*:|ASSINADO\s+ELETRONICAMENTE|"
+    r"DIRETOR\s+EXECUTIVO\s+DE\s+RECURSOS\s+HUMANOS|GERENTE\s+EXECUTIV[OA])\b"
+)
+
+
+def _normalizar_matricula_lida(valor: str) -> str:
+    if valor.endswith("-X"):
+        return valor[:-2].replace("O", "0") + "-X"
+    return valor.replace("O", "0")
+
+
+def _separar_nomes_colados(servidor: str | None) -> str | None:
+    if not servidor:
+        return servidor
+    partes = []
+    for p in servidor.split():
+        separado = None
+        if len(p) >= 8 and p not in _NOMES_UNICOS_PRESERVADOS:
+            for k in range(min(9, len(p) - 4), 2, -1):
+                if p[:k] in _PRENOMES_COLAVEIS and p[k:] in _SEGUNDOS_NOMES_COLAVEIS:
+                    separado = f"{p[:k]} {p[k:]}"
+                    break
+        partes.append(separado or p)
+    return " ".join(partes)
+
+
+def _limpar_servidor(servidor: str | None) -> str | None:
+    if not servidor:
+        return None
+    limpo = PAT_RUIDO_APOS_NOME.sub("", servidor).strip(" .-")
+    return _separar_nomes_colados(limpo) or None
+
+
+def _limpar_cargo(cargo: str | None) -> str | None:
+    if not cargo:
+        return None
+    limpo = PAT_RUIDO_FIM_CARGO.sub("", cargo).strip(" .-")
+    return limpo or None
 
 
 def _posicao(valor: str, ordem) -> int | None:
@@ -471,18 +595,18 @@ def _evolucao(cauda: str, eixo, modalidade, subcategoria) -> tuple[str, dict]:
     Devolve (o que sobrou antes desses dados, detalhe). Nada é deduzido nem corrigido: classe e nível ficam em
     campos distintos, com o valor como publicado; formato trocado (nível numa vertical, classe numa horizontal),
     salto ou regressão geram observação, nunca conversão."""
-    cauda = re.sub(r"\s+", " ", re.sub(r"[$%*]+", " ", cauda)).strip()
+    cauda = re.sub(r"\s+", " ", re.sub(r"[$%*|¦│┃\[\]!]+", " ", cauda)).strip()
     if eixo == C.PROGRESSAO:
         classes = PAT_CLASSES.search(cauda)
         niveis = PAT_NIVEIS_NUMERADOS.search(cauda) or PAT_NIVEIS_ROMANOS.search(cauda)
         if modalidade == C.VERTICAL:
-            if classes and not (niveis and niveis.start() <= classes.start()):
+            if classes and (classes.group(1) in _CLASSES or classes.group(2) in _CLASSES) and not (niveis and niveis.start() <= classes.start()):
                 a, p = classes.group(1), classes.group(2)
                 detalhe = {"classe_anterior": a, "classe_posterior": p}
                 observacoes = _observar_evolucao(a, p, _CLASSES)
                 return cauda[:classes.start()].strip(), {**detalhe, **({"observacoes": observacoes} if observacoes else {})}
             m = PAT_CLASSES_COLADAS.search(cauda)
-            if m and not niveis:            # as duas letras saíram coladas na leitura ("AC"): guardado como lido, a conferir
+            if m and (m.group(1) in _CLASSES or m.group(2) in _CLASSES) and not niveis:
                 return cauda[:m.start()].strip(), {"classe_anterior": m.group(1), "classe_posterior": m.group(2),
                                                    "observacao": f"classes lidas coladas: {m.group(1)}{m.group(2)}"}
             if niveis:
@@ -509,14 +633,25 @@ def _evolucao(cauda: str, eixo, modalidade, subcategoria) -> tuple[str, dict]:
                                                          "observacoes": ["progressão HORIZONTAL publicada com classes, não níveis; "
                                                                          "não convertido, conferir no PDF"]}
         return cauda, {}
-    m = re.search(r"(\d{1,4})\s+(\d{2}/\d{2}/\d{4})\s+(\d{2}/\d{2}/\d{4})", cauda)
+    m = re.search(
+        r"(?=[\dO]*\d)([0-9O]{1,4})\s+([0-3O][0-9O]/[01O][0-9O]/(?:19|2[0O])[0-9O]{2})\s+([0-3O][0-9O]/[01O][0-9O]/(?:19|2[0O])[0-9O]{2})",
+        cauda,
+    )
     if m:
-        return cauda[:m.start()].strip(), {"dias": int(m.group(1)), "periodo_inicial": m.group(2), "periodo_final": m.group(3)}
+        return cauda[:m.start()].strip(), {
+            "dias": int(m.group(1).replace("O", "0")),
+            "periodo_inicial": m.group(2).replace("O", "0"),
+            "periodo_final": m.group(3).replace("O", "0"),
+        }
     if subcategoria == "TS-01":
-        m = re.search(r"([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)$", cauda)
-        if m:
-            dias = [int(v.replace(".", "")) for v in m.groups()]
+        m = re.search(r"([0-9O.]+)\s+([0-9O.]+)\s+([0-9O.]+)\s+([0-9O.]+)$", cauda)
+        if m and any(any(c.isdigit() for c in g) for g in m.groups()):
+            dias = [int(v.replace("O", "0").replace(".", "")) for v in m.groups()]
             return cauda[:m.start()].strip(), dict(zip(("dias_privada", "dias_federal", "dias_estadual", "dias_municipal"), dias))
+    if subcategoria == "ABONO_PERMANENCIA":
+        m = re.search(r"(?:^|\s)(\d{1,5}/20\d{2})$", cauda)
+        if m:
+            return cauda[:m.start()].strip(), {"ato_abono": m.group(1)}
     return cauda, {}
 
 
@@ -536,7 +671,11 @@ PAT_LINHA_SEM_PROCESSO = re.compile(r"^(?P<lido>[A-Z0-9]{2,6}\s*-\s*(?:PSE|PRC|O
 
 
 def _marcos_da_linha(norm: str) -> list[_Marco]:
-    marcos = [_Marco(m.start(), m.end(), _processo(m)) for m in PAT_PROCESSO.finditer(norm)]
+    marcos = [
+        _Marco(m.start(), m.end(), _processo(m))
+        for m in PAT_PROCESSO.finditer(norm)
+        if not PAT_PROSA_APOS_PROCESSO.match(norm[m.end():]) and not PAT_PROSA_ANTES_PROCESSO.search(norm[:m.start()])
+    ]
     if marcos:
         return marcos
     sem = PAT_LINHA_SEM_PROCESSO.match(norm)
@@ -582,6 +721,7 @@ def _decisoes(ato: Ato, corpo: list[Linha], chave_arquivo: str) -> list[Decisao]
                 ambigua = True          # fragmento que a leitura não soube atribuir: não é colado a esta pessoa
                 break
             if (len(continuacao) >= 4 or PAT_PUBLIQUE.match(corpo[j].norm) or PAT_CABECALHO_UNIDADE.match(corpo[j].norm)
+                    or PAT_RODAPE_TABELA.match(corpo[j].norm) or PAT_PORTARIA_VIZINHA.search(corpo[j].norm)
                     or re.match(r"^\W*(?:REPUBLICAD|PUBLICAD)", corpo[j].norm) or j in titulos):
                 break
             continuacao.append(corpo[j].norm)
@@ -592,46 +732,70 @@ def _decisoes(ato: Ato, corpo: list[Linha], chave_arquivo: str) -> list[Decisao]
         # A linha do processo é lida primeiro; as linhas de continuação (células quebradas) só completam o que faltar.
         matricula = servidor = cargo = separacao_duvidosa = None
         detalhe: dict = {}
-        resto = primeira if primeira else " ".join(continuacao)
+        resto = _limpar_bordas(primeira if primeira else " ".join(continuacao))
         usou_continuacao = not primeira and bool(continuacao)
-        m = PAT_MATRICULA.search(resto)
-        if m and m.start() < 12:
-            matricula, resto = m.group(1), resto[m.end():].strip()
+        m = PAT_MATRICULA_LINHA.search(resto)
+        if m:
+            antes_mat = resto[:m.start()].strip(" .,-")
+            depois_mat = resto[m.end():].strip(" .,-")
+            if m.start() < 12:
+                matricula = _normalizar_matricula_lida(m.group(1))
+                if antes_mat and not lotacao and re.fullmatch(r"[A-Z.]{2,10}", antes_mat):
+                    lotacao = antes_mat
+                resto = depois_mat
+            elif PAT_ORGAO_LOTACAO.match(antes_mat) and len(antes_mat) <= 60:
+                if not lotacao:
+                    lotacao = antes_mat
+                matricula = _normalizar_matricula_lida(m.group(1))
+                resto = depois_mat
         resto, detalhe = _evolucao(resto, ato.eixo, ato.modalidade, ato.subcategoria)
         # Etapa 05.3.5: traço vertical da grade da tabela lido como caractere ("| NOME") não faz parte do nome. Sem
         # isto, nome e cargo ficavam vazios em todas as linhas da tabela (resenha 570/2026, DOE de 07/11/2026).
-        resto = PAT_TRACO_DA_GRADE.sub(" ", resto).strip()
+        resto = _limpar_bordas(PAT_TRACO_DA_GRADE.sub(" ", resto))
+        resto = re.sub(r"^[\s.,;:/\-«»<>'\"`´~^]+", "", resto)
         resto = _juntar_letras_espacadas(resto)
         nome = PAT_NOME.match(resto)
         if nome:
-            servidor = nome.group(1).strip(" .-")
+            servidor = _limpar_servidor(nome.group(1))
             cauda = resto[nome.end():].strip()
             lot = re.match(r"^(SEC\.[A-Z. ]{3,50}|SECRETARIA [A-Z ]{3,60})$", cauda)
             if lot and not lotacao:
                 lotacao = lot.group(1).strip()
             else:
-                cargo = cauda or None
-            if cargo is None and not lot:
+                cargo = _limpar_cargo(cauda)
+            if cargo is None and not lot and servidor:
                 sem_inicial = next((m for m in PAT_CARGO_SEM_INICIAL.finditer(servidor) if len(servidor[:m.start()].split()) >= 2), None)
                 if sem_inicial:
-                    servidor, cargo = servidor[:sem_inicial.start()].strip(" .-"), servidor[sem_inicial.start():].strip()
+                    servidor, cargo = _limpar_servidor(servidor[:sem_inicial.start()]), _limpar_cargo(servidor[sem_inicial.start():])
                     separacao_duvidosa = "cargo reconhecido com a primeira letra faltando na leitura; guardado como lido, conferir no PDF"
                 elif len(servidor.split()) > MAX_PALAVRAS_NOME:
                     separacao_duvidosa = f"nome com {len(servidor.split())} palavras e nenhum cargo separado; o cargo pode estar junto, conferir no PDF"
         if continuacao and not usou_continuacao:
+            cont0 = _limpar_bordas(continuacao[0])
+            if not matricula:
+                m_cont = PAT_MATRICULA_LINHA.search(cont0)
+                if m_cont and m_cont.start() < 12:
+                    matricula = _normalizar_matricula_lida(m_cont.group(1))
+                    cont0 = cont0[m_cont.end():].strip(" .,-")
             if not detalhe:                               # classe, nível ou dias podem ter ficado na linha seguinte
-                _, detalhe = _evolucao(" ".join([resto] + continuacao), ato.eixo, ato.modalidade, ato.subcategoria)
-            abaixo = _juntar_letras_espacadas(continuacao[0]).split()
+                cont0_sem_ev, detalhe = _evolucao(" ".join([resto, cont0]).strip(), ato.eixo, ato.modalidade, ato.subcategoria)
+                if detalhe:
+                    prefixo_resto = f"{resto} " if resto else ""
+                    cont0 = cont0_sem_ev[len(prefixo_resto):].strip() if cont0_sem_ev.startswith(prefixo_resto) else _evolucao(cont0, ato.eixo, ato.modalidade, ato.subcategoria)[0]
+            else:
+                cont0, _ = _evolucao(cont0, ato.eixo, ato.modalidade, ato.subcategoria)
+            abaixo = _juntar_letras_espacadas(cont0).split()
             corte = len(abaixo)
-            while corte and abaixo[corte - 1] in _CONTINUACAO_DE_CARGO:
+            while corte and _eh_continuacao_de_cargo(abaixo[corte - 1]):
                 corte -= 1
             if servidor and cargo and 0 < corte < len(abaixo) and all(re.fullmatch(r"[A-Z'.-]+", p) for p in abaixo[:corte]):
                 # "NOME ... DOS | TECNICO | A E" na linha do processo e "SANTOS ADMINISTRATIVO" na de baixo
-                servidor, cargo = f"{servidor} {' '.join(abaixo[:corte])}", f"{cargo} {' '.join(abaixo[corte:])}"
+                servidor = _limpar_servidor(f"{servidor} {' '.join(abaixo[:corte])}")
+                cargo = _limpar_cargo(f"{cargo} {' '.join(abaixo[corte:])}")
             elif servidor and cargo and corte == 0:
-                cargo = f"{cargo} {' '.join(abaixo)}"
+                cargo = _limpar_cargo(f"{cargo} {' '.join(abaixo)}")
             elif servidor and servidor.split()[-1] in _CONECTIVOS and abaixo:
-                servidor = f"{servidor} {abaixo[0]}"       # "... DOS" + sobrenome que desceu de linha
+                servidor = _limpar_servidor(f"{servidor} {abaixo[0]}")       # "... DOS" + sobrenome que desceu de linha
             # Etapa 05.3.5: vale para os dois eixos. Em tabela que a leitura não reconheceu pela geometria (nenhuma
             # linha com três células), a linha de baixo chega aqui solta; a decisão fica sinalizada para conferência.
             detalhe = {**detalhe, "linha_quebrada": "nome e cargo podem continuar na linha seguinte; conferir no PDF"

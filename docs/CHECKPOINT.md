@@ -1,8 +1,21 @@
 # Checkpoint — último estado verificado
 
-**Data:** 27/11/2026 (UTC) / 26/11/2026 (BRT) · **Branch:** `claude/loving-goldberg-j5zhoj` (branch padrão do repositório) · **Release:** [`v1.0.0`](https://github.com/gedivseadpb-boop/Novo-Observatorio-Painel-GEDIV/releases/tag/v1.0.0) no commit `ea07564`
+**Data:** 29/11/2026 (BRT) · **Branch:** `claude/loving-goldberg-j5zhoj` (branch padrão do repositório) · **Release:** [`v1.0.0`](https://github.com/gedivseadpb-boop/Novo-Observatorio-Painel-GEDIV/releases/tag/v1.0.0) no commit `ea07564`
 
-## Conferência da planilha de dúvidas (29/11/2026)
+## Correções do leitor (`gediv-2026.11.29-6`) e escopo focado nos 2 eixos homologados (29/11/2026)
+- **Escopo temporário da seção Outros (D-26, decisão da responsável):** `PORTARIA`, `ATO_NORMATIVO`, `ALTERACAO_LEI` e `TEMA_FORA_DOS_EIXOS` ficam ocultos na visualização e em `gerar-duvidas`, mantendo apenas as publicações já homologadas dos 2 eixos (Progressão Funcional e Tempo de Serviço/Contribuição, inclusive Abono de Permanência e avisos de `REPUBLICADO_POR_INCORRECAO`). Nenhum dado foi apagado do banco (`incluir_ocultas=True` preserva os 6 tipos para seções futuras).
+- **Correção dos 7 erros do leitor + nova versão de regras (`VERSAO_REGRAS_BASE` = `gediv-2026.11.29-6`, `VERSAO_REGRAS` = `gediv-2026.11.29-6+AST+SFT`, D-10):**
+  1. Lotação antes ou colada à matrícula (`Processo → Lotação → Matrícula → Nome [→ Portaria]`) reconhecida sem falso alerta de `"matrícula ausente"` nas tabelas de Abono de Permanência e sem colocar o órgão no campo `servidor`.
+  2. Bordas verticais de tabela (`|`, `[`, `]`, `!`) coladas ao nome, ao cargo ou às classes limpas antes da extração, eliminando falsos `"nome ausente"` em tabelas gradeadas.
+  3. Cargos `ASSESSOR` e `PRESTACAO DE SERVICO` separados do nome, continuação truncada `ADMINISTRAT` preservada em células quebradas e ruído de OCR no fim do cargo/nome removido sem tocar em valores válidos.
+  4. Classe anterior preservada quando havia traço de grade (`A| D`, `| A | E |`, `[B [C`) e rejeitados pares de ruído puro sem nenhuma letra `A–F` (ex.: `L L`, `T O`), sem presumir classe anterior ilegível (`< E` permanece só com destino `E`).
+  5. Prenomes colados pela extração separados com vocabulário fechado bilateral, preservando intactos prenomes únicos (`MARIVALDO`, `ELISANGELA`, `ROSELANGE`, `FRANCIMARIA`, `ALBEMARIA`, `JOSELIO` etc.).
+  6. Zero lido como letra `"O"` corrigido em matrículas numéricas, colunas numéricas de dias/períodos de Tempo de Serviço e saída de OCR de número de processo (`ocr.corrigir_serie_processo`), mantendo intacta a regra do classificador de nunca presumir processo defeituoso em texto direto.
+  7. Fim de resenha delimitado antes de cabeçalhos de outras secretarias/órgãos (`CASA CIVIL`, `O SECRETARIO DE ESTADO DA EDUCACAO` etc.), portarias sem `/2026` no número, cláusulas de vigência e carimbos finais de republicação, sem ler rodapés ou atos vizinhos como decisões.
+- **Testes verificados:** `python -m pytest -q` (**789 aprovados**, 14 pulados por dados privados, **0 falhas**), `python -m unittest discover -s tests -t .` (**0 falhas**) e `npm test` (**5/5 aprovados**).
+- **Limites respeitados:** nenhuma regra normativa pendente da GEDIV foi decidida por IA (resenhas só com DEREH, Res. 259, carimbos das Res. 275/276/277, 292 e 009 seguem aguardando decisão da responsável); nenhum dado pessoal incluído no Git; site público e tarefas agendadas intocados.
+
+## Conferência da planilha de dúvidas — etapa anterior (29/11/2026)
 - **Regras novas (nuvem, testadas):** `PROGRESSÃO , FUNCIONAL` com pontuação perdida reconhecida (resenha 415, `a268275`); TEC. ADM com cargo truncado ("TECNICO", "TECNICO DMINISTRATIVO") vale AST por decisão da responsável (`7a2126b`); `VERSAO_REGRAS_BASE` = `gediv-2026.11.29-5`. Comandos novos: `mostrar-ato`, `gerar-duvidas` (agora com resumo por resenha, `dcac4cd`) e `variacoes-tec`.
 - **Efeito medido no PC da responsável (após `executar`):** inconsistência A–F de 189 para 26; "Outros" com 13 itens; TEC. ADM separada ainda 156 antes da regra nova.
 - **Em andamento:** conferência manual de cerca de 1000 linhas da planilha de dúvidas pela extensão do Chrome (≈460 feitas; ver `docs/DIARIO.md`). **Falta:** terminar as linhas restantes, resolver as dúvidas de regra da responsável, aplicar as respostas (comando separado, com autorização) e publicar a correção do Abono que ficou só no ambiente temporário da extensão.

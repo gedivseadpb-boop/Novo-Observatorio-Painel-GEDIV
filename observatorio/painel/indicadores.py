@@ -1329,7 +1329,7 @@ def painel(banco: Banco, bruto: dict | None = None, perfil: str = PUBLICO, *, pr
         return _painel(banco, bruto, perfil, proteger_publico=proteger_publico)
 
 
-def _resumo_outras_publicacoes(banco: Banco) -> dict:
+def _resumo_outras_publicacoes(banco: Banco, *, incluir_ocultas: bool = False) -> dict:
     """Contagem separada de `outra_publicacao` (incluindo Abono de Permanência), nunca somada às decisões."""
     from . import adaptador
 
@@ -1337,8 +1337,11 @@ def _resumo_outras_publicacoes(banco: Banco) -> dict:
     abono = 0
     total = 0
     for r in banco.con.execute("SELECT tipo, titulo, trecho FROM outra_publicacao WHERE gerencia = 'GEDIV'"):
-        total += 1
         t = r["tipo"] or "OUTRA"
+        if (not incluir_ocultas and t in OUTRAS_OCULTAS_POR_ENQUANTO
+                and not _PAT_ABONO.search(f"{r['titulo'] or ''} {r['trecho'] or ''}")):
+            continue
+        total += 1
         por_tipo[t] = por_tipo.get(t, 0) + 1
         if adaptador._eh_abono_permanencia(dict(r)):
             abono += 1
@@ -1732,10 +1735,11 @@ def _painel(banco: Banco, bruto: dict | None, perfil: str, *, proteger_publico: 
     return {k: resposta[k] for k in projecao.CHAVES_PAINEL}
 
 
-# D-24 (29/11/2026): por pedido da responsável, Portarias e Atos normativos ficam OCULTOS na seção "Outros" por enquanto.
-# Nada é apagado: os dados seguem na tabela `outra_publicacao` e voltam à tela esvaziando esta lista. O Abono de
-# Permanência (da GEDIV, confirmado por ela) nunca é ocultado, mesmo quando publicado como portaria.
-OUTRAS_OCULTAS_POR_ENQUANTO = frozenset({"PORTARIA", "ATO_NORMATIVO"})
+# D-24 / D-26 (29/11/2026): por decisão da responsável, ficam ocultos por enquanto atos avulsos, normas (atos normativos e
+# alterações na lei) e temas fora dos dois eixos homologados (Progressão Funcional e Tempo de Serviço). Nada é apagado: os
+# dados seguem na tabela `outra_publicacao` e voltam à tela esvaziando esta lista ou com `incluir_ocultas=True`. O Abono de
+# Permanência (eixo Tempo de Serviço, confirmado por ela) e os avisos de republicação dos dois eixos nunca são ocultados.
+OUTRAS_OCULTAS_POR_ENQUANTO = frozenset({"PORTARIA", "ATO_NORMATIVO", "ALTERACAO_LEI", "TEMA_FORA_DOS_EIXOS"})
 _PAT_ABONO = re.compile(r"ABONO\s+(?:DE\s+)?PERMAN", re.IGNORECASE)
 
 

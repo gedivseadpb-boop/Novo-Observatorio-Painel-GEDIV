@@ -99,15 +99,20 @@ def _executar(funcao, imagem, folga, **k):
 # Civil (SDS-OFI-AAAA-NNNNN) sai como "OF1"/"OFl"/"OF|", e o processo deixa de ser reconhecido. A correção é restrita
 # à posição da série (entre o prefixo do órgão e o ano de 4 dígitos) e às trocas letra↔dígito conhecidas; nenhum
 # outro texto é tocado.
-_SERIE_PROCESSO_OCR = re.compile(r"\b([A-Z]{2,6}-)(0F[1lI|!]|OF[1l|!]|0FI|PS3|P5E|P53)(-\d{4}[/-])")
+_SERIE_PROCESSO_OCR = re.compile(r"\b([A-Z]{2,6}-)(0F[1lI|!]|OF[1l|!]|0FI|PS3|P5E|P53)(-[0-9O]{4}[/-])")
 _SERIE_CORRIGIDA = {"PS3": "PSE", "P5E": "PSE", "P53": "PSE"}
+_ZERO_COMO_O_PROCESSO_OCR = re.compile(r"\b([A-Z]{2,6}-(?:PSE|PRC|OFI)-)((?:19|2[0O])[0-9O]{2}[/-][0-9O]{3,9})\b")
 
 
 def corrigir_serie_processo(texto_ocr: str) -> str:
-    """Corrige a série lida errada pelo OCR num número de processo (ex.: SDS-OF1-2026-90826 → SDS-OFI-2026-90826)."""
+    """Corrige a série lida errada pelo OCR e zeros lidos como 'O' num número de processo do OCR."""
     if not texto_ocr:
         return texto_ocr
-    return _SERIE_PROCESSO_OCR.sub(lambda m: m.group(1) + _SERIE_CORRIGIDA.get(m.group(2), "OFI") + m.group(3), texto_ocr)
+    corrigido = _SERIE_PROCESSO_OCR.sub(
+        lambda m: m.group(1) + _SERIE_CORRIGIDA.get(m.group(2), "OFI") + m.group(3),
+        texto_ocr,
+    )
+    return _ZERO_COMO_O_PROCESSO_OCR.sub(lambda m: m.group(1) + m.group(2).replace("O", "0"), corrigido)
 
 
 def dados(imagem, config: str = ""):

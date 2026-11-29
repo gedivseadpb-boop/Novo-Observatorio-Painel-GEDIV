@@ -1598,6 +1598,15 @@ function levelChartHorizontal(){
     a_ls = "$('#levelReconcileNote').addEventListener('click',e=>{if(e.target.closest('#openAeMatrix'))openGroupLevelDialog(S.group);});"
     assert html.count(a_ls) == 1
     html = html.replace(a_ls, a_ls + "\n $('#levelReconcileNoteH').addEventListener('click',e=>{if(e.target.closest('#openHzMatrix'))openHorizontalLevelDialog(S.group);});", 1)
+    # D-22: ícone ⤢ (como o de "Publicações e processos") no topo dos dois cartões, abrindo a janela das progressões.
+    for cid, bid, rot in (("levelChart", "openAeIcon", "verticais"), ("levelChartH", "openHzIcon", "horizontais")):
+        a_ic = '</div></div></div><div id="' + cid + '"'
+        assert html.count(a_ic) == 1, cid
+        html = html.replace(a_ic, '</div><button type="button" class="icon-btn" id="' + bid + '" title="Abrir a janela das progressões ' + rot
+                            + '" aria-label="Abrir a janela das progressões ' + rot + '">⤢</button></div></div><div id="' + cid + '"', 1)
+    a_ls2 = "$('#levelReconcileNoteH').addEventListener('click',e=>{if(e.target.closest('#openHzMatrix'))openHorizontalLevelDialog(S.group);});"
+    assert html.count(a_ls2) == 1
+    html = html.replace(a_ls2, a_ls2 + "\n $('#openAeIcon')?.addEventListener('click',()=>openGroupLevelDialog(S.group));\n $('#openHzIcon')?.addEventListener('click',()=>openHorizontalLevelDialog(S.group));", 1)
     a_pr = "#openAeMatrix{display:none!important}"
     assert html.count(a_pr) == 1
     html = html.replace(a_pr, "#openAeMatrix,#openHzMatrix{display:none!important}", 1)

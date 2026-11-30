@@ -25,14 +25,12 @@ import json
 import mimetypes
 import os
 import re
-import smtplib
 from collections.abc import Mapping
 from datetime import date
-from email.message import EmailMessage
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, quote, urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from .. import NOME, __version__
 from .contas import AcessoNegado, Contas
@@ -74,49 +72,7 @@ _ACOES_RESTRITAS_AUDITORIA = frozenset({
     "ATIVAR_USUARIO",
     "IMPORTAR_PROCESSOS",
     "IMPORTACAO_PROCESSOS_NEGADA",
-    "SOLICITAR_RECUPERACAO_SENHA",
-    "REDEFINIR_SENHA",
 })
-
-
-def _enviar_email_recuperacao(destinatario: str, nome: str, link: str, token: str) -> bool:
-    """Envia e-mail de recuperação via SMTP gratuito (ex.: Gmail senha de app ou Brevo).
-    Configuração exclusiva por variáveis de ambiente (nunca no Git):
-      GEDIV_SMTP_HOST, GEDIV_SMTP_PORT (587), GEDIV_SMTP_USER, GEDIV_SMTP_PASS, GEDIV_SMTP_FROM, GEDIV_SMTP_TLS (1).
-    Retorna True se enviado; False se SMTP não estiver configurado ou falhar."""
-    host = (os.environ.get("GEDIV_SMTP_HOST") or "").strip()
-    if not host:
-        return False
-    try:
-        porta = int(os.environ.get("GEDIV_SMTP_PORT") or "587")
-    except ValueError:
-        porta = 587
-    usuario = (os.environ.get("GEDIV_SMTP_USER") or "").strip()
-    senha = os.environ.get("GEDIV_SMTP_PASS") or ""
-    remetente = (os.environ.get("GEDIV_SMTP_FROM") or usuario or "no-reply@centralgestaopublica.com.br").strip()
-    usar_tls = (os.environ.get("GEDIV_SMTP_TLS") or "1").strip() != "0"
-
-    msg = EmailMessage()
-    msg["Subject"] = "Observatório de Dados GEDIV — Recuperação de senha"
-    msg["From"] = remetente
-    msg["To"] = destinatario
-    msg.set_content(
-        f"Olá, {nome}.\n\n"
-        "Recebemos uma solicitação para redefinir sua senha no Observatório de Dados GEDIV.\n\n"
-        f"Acesse o link abaixo (válido por 30 minutos):\n{link}\n\n"
-        f"Ou informe este código na tela de recuperação:\n{token}\n\n"
-        "Se você não solicitou esta alteração, ignore este e-mail.\n"
-    )
-    try:
-        with smtplib.SMTP(host, porta, timeout=15) as smtp:
-            if usar_tls:
-                smtp.starttls()
-            if usuario and senha:
-                smtp.login(usuario, senha)
-            smtp.send_message(msg)
-        return True
-    except Exception:
-        return False
 
 
 class Erro(Exception):
@@ -614,7 +570,7 @@ def criar_manipulador(pasta_dados: Path, token_gerencia: str | None = None, orig
                 self._verificar_origem_post(exigir_cabecalho=False)
                 p = self._corpo_json()
                 try:
-                    sessao = contas.entrar(str(p.get("usuario", ""))[:120], str(p.get("senha", ""))[:200])
+                    sessao = contas.entrar(str(p.get("usuario", ""))[:80], str(p.get("senha", ""))[:200])
                 except AcessoNegado:
                     raise Erro(401, "usuário ou senha inválidos, ou acesso bloqueado temporariamente")
                 with banco.con:
@@ -635,47 +591,6 @@ def criar_manipulador(pasta_dados: Path, token_gerencia: str | None = None, orig
                     resposta_login,
                     extras={"Set-Cookie": self._cabecalho_cookie_sessao(sessao["token"], 28800)},
                 )
-            if rota == "/api/recuperar-senha":
-                self._verificar_origem_post(exigir_cabecalho=False)
-                p = self._corpo_json()
-                email = str(p.get("email", "")).strip().lower()[:120]
-                rec = contas.solicitar_recuperacao(email)
-                if rec:
-                    base_url = (os.environ.get("GEDIV_PUBLIC_URL") or "").strip().rstrip("/")
-                    if not base_url:
-                        host_hdr = (self.headers.get("Host") or "127.0.0.1:8000").strip()
-                        base_url = f"http://{host_hdr}"
-                    link = f"{base_url}/painel/?recuperar={quote(rec['token'])}"
-                    enviado = _enviar_email_recuperacao(rec["email"], rec["nome"], link, rec["token"])
-                    with banco.con:
-                        banco.auditar(
-                            f"{rec['nome']} ({rec['usuario']})",
-                            "SOLICITAR_RECUPERACAO_SENHA",
-                            "usuario",
-                            rec["usuario"],
-                            None,
-                            {"email_enviado": bool(enviado)},
-                            "Solicitação de recuperação de senha",
-                        )
-                return self._json({
-                    "ok": True,
-                    "mensagem": "Se o e-mail estiver cadastrado e ativo, enviaremos as instruções para redefinir sua senha.",
-                })
-            if rota == "/api/redefinir-senha":
-                self._verificar_origem_post(exigir_cabecalho=False)
-                p = self._corpo_json()
-                token_rec = str(p.get("token", "")).strip()[:200]
-                nova_senha = str(p.get("nova_senha", ""))[:200]
-                try:
-                    usuario_rec = contas.redefinir_senha_com_token(token_rec, nova_senha)
-                except AcessoNegado as e:
-                    raise Erro(400, str(e) or "link ou código de recuperação inválido ou expirado")
-                except ValueError as e:
-                    raise Erro(400, str(e))
-                with banco.con:
-                    banco.auditar(usuario_rec, "REDEFINIR_SENHA", "usuario", usuario_rec, None, None,
-                                  "Senha redefinida por link de recuperação")
-                return self._json({"ok": True, "mensagem": "Senha redefinida com sucesso. Você já pode entrar com a nova senha."})
             self._verificar_csrf_cookie()
             if rota == "/api/logout":
                 if self._conta():
@@ -757,9 +672,9 @@ def criar_manipulador(pasta_dados: Path, token_gerencia: str | None = None, orig
                 if not conta:
                     raise Erro(403, "a importação exige conta nominal (a credencial técnica não importa planilhas)")
                 p = self._corpo_json(MAX_CORPO_PROCESSOS)
-                usuario = str(p.get("usuario", "")).strip().lower()[:120]
+                usuario = str(p.get("usuario", "")).strip().lower()[:80]
                 try:
-                    if usuario not in {conta["usuario"], (conta.get("email") or "").lower()}:
+                    if usuario != conta["usuario"]:
                         raise AcessoNegado()
                     contas.confirmar(usuario, str(p.get("senha", ""))[:200])
                 except AcessoNegado:

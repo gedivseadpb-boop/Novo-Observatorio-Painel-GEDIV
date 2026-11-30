@@ -2,12 +2,6 @@
 
 **Data:** 30/11/2026 (BRT) · **Branch:** `claude/loving-goldberg-j5zhoj` (branch padrão do repositório) · **Release:** [`v1.0.0`](https://github.com/gedivseadpb-boop/Novo-Observatorio-Painel-GEDIV/releases/tag/v1.0.0) no commit `ea07564`
 
-## Tela inicial exclusiva de Login, e-mail + senha forte e recuperação gratuita (D-32, 30/11/2026)
-- **Contas e segurança (`observatorio/web/contas.py`, `observatorio/web/usuarios.py`, `observatorio/web/servidor.py`):** login aceita e-mail cadastrado por admin via PowerShell (sem opção de *Criar Conta*; compatível com contas legadas + comando `email` para associar e-mail); regra de senha atualizada para **mínimo 8 caracteres** exigindo **letra minúscula, letra maiúscula, número e caractere especial**; recuperação de senha gratuita via SMTP (`POST /api/recuperar-senha` e `POST /api/redefinir-senha`, token SHA-256 válido por 30 min, resposta anti-enumeração).
-- **2 camadas de acesso:** `admin` (acesso total, com upload) e `gerencia` (painel completo **sem opção de subir nenhum arquivo**, oculto na tela e bloqueado no servidor).
-- **Interface (`scripts/construir_painel_unificado.py`, `observatorio/web/unificado/index.html`):** cabeçalho mantido no topo e cartão central exclusivo de **Entrar** / **Recuperar Senha** (`#loginGate`, sem painel público visível antes do login e com espaço `#loginGateMedia` pronto para a imagem futura). 240 cores HEX, 0 cores novas.
-- **Testes verificados:** `python -m unittest discover -s tests -t .` (**834 executados, 14 pulados, 0 falhas**) e `npm test` (**5/5 aprovados**). **Nada foi publicado no site oficial.**
-
 ## Ajuste de subtítulo e ordem dos cartões na interface (30/11/2026)
 - Por pedido explícito da responsável, alterado em `scripts/construir_painel_unificado.py` (e regenerado `observatorio/web/unificado/index.html`, 240 cores HEX, 0 cores novas):
   - Subtítulo abaixo de `Observatório de Dados GEDIV` trocado de `"Publicações, progressões e tempo de serviço"` para `"Eixos Operacionais Progressões e Tempo de Serviço"`.

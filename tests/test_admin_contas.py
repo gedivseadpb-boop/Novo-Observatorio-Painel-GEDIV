@@ -13,7 +13,7 @@ from observatorio.web import contas as K
 from tests.apoio_snapshot import criar_servidor_promovido as criar_servidor  # F-04: promoção explícita
 from tests import test_painel as TP
 
-SENHA = "Senha-de-teste-forte-123"
+SENHA = "senha-de-teste-forte-123"
 ORIGEM = "https://gedivseadpb-boop.github.io"
 
 
@@ -77,41 +77,18 @@ class TesteContas(unittest.TestCase):
         self.bruto("UPDATE sessao SET expira_em = ?", (datetime.now(timezone.utc) - timedelta(seconds=1)).isoformat(timespec="seconds"))
         self.assertIsNone(self.c.sessao(s["token"]))
         s = self.c.entrar("maria.silva", SENHA)
-        self.c.trocar_senha("maria.silva", "Outra-senha-forte-456")
+        self.c.trocar_senha("maria.silva", "outra-senha-forte-456")
         self.assertIsNone(self.c.sessao(s["token"]))
-        s = self.c.entrar("maria.silva", "Outra-senha-forte-456")
+        s = self.c.entrar("maria.silva", "outra-senha-forte-456")
         self.c.definir_ativo("maria.silva", False)
         self.assertIsNone(self.c.sessao(s["token"]))
         with self.assertRaises(K.AcessoNegado):
-            self.c.entrar("maria.silva", "Outra-senha-forte-456")
+            self.c.entrar("maria.silva", "outra-senha-forte-456")
 
     def test_sair_encerra_a_sessao(self):
         s = self.c.entrar("maria.silva", SENHA)
         self.c.sair(s["token"])
         self.assertIsNone(self.c.sessao(s["token"]))
-
-    def test_regra_senha_8_caracteres_e_login_por_email_e_recuperacao(self):
-        # Rejeita senhas que descumprem qualquer um dos 4 requisitos ou tamanho < 8
-        for fraca in ("Ab1!abc", "abcdef1!", "ABCDEF1!", "Abcdefg!", "Abcdefg1"):
-            with self.subTest(senha=fraca):
-                with self.assertRaises(ValueError):
-                    self.c.criar("teste.regra@exemplo.gov.br", "Teste Regra", fraca)
-        # Aceita e-mail como login e senha com 8 caracteres (minúscula, maiúscula, número e especial)
-        self.c.criar("gestora@exemplo.gov.br", "Gestora Teste", "Abcdef1!", papel="admin")
-        s = self.c.entrar("GESTORA@EXEMPLO.GOV.BR", "Abcdef1!")
-        self.assertEqual((s["usuario"], s["email"], s["papel"]), ("gestora@exemplo.gov.br", "gestora@exemplo.gov.br", "admin"))
-        # Recuperação de senha: token salvo só por hash, uso único, encerra sessões antigas
-        rec = self.c.solicitar_recuperacao("gestora@exemplo.gov.br")
-        self.assertIsNotNone(rec)
-        self.assertEqual(self.bruto("SELECT COUNT(*) FROM recuperacao_senha WHERE token_hash = ?", rec["token"])[0][0], 0)
-        with self.assertRaises(ValueError):
-            self.c.redefinir_senha_com_token(rec["token"], "fraca123")
-        self.assertEqual(self.c.redefinir_senha_com_token(rec["token"], "NovaSenha#9"), "gestora@exemplo.gov.br")
-        self.assertIsNone(self.c.sessao(s["token"]))
-        self.assertTrue(self.c.entrar("gestora@exemplo.gov.br", "NovaSenha#9")["token"])
-        with self.assertRaises(K.AcessoNegado):
-            self.c.redefinir_senha_com_token(rec["token"], "OutraSenha#9")
-        self.assertIsNone(self.c.solicitar_recuperacao("naoexiste@exemplo.gov.br"))
 
 
 class TesteServidorAdmin(TP.Base):

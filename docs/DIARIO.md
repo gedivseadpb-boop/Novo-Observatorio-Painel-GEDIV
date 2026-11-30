@@ -28,6 +28,13 @@ retome de onde parou. Complementa o `docs/CHECKPOINT.md` (último estado verific
 
 ## Registros
 
+### 2026-11-30 — planilha da amostra de conferência (.xlsx) e correções do CI
+
+- **Quem fez:** Agente de IA (Claude), a pedido da Responsável pelo projeto (pedido recebido via chat de Dúvidas).
+- **O que mudou:** `amostra-auditoria` agora gera `<dados>/revisao/amostra-conferencia-AAAA-MM-DD.xlsx` (fora do Git): aba "Amostra" (30 linhas ALTA sorteadas, semente fixa 20261130, um por mês; link clicável para a página do DOE; colunas "Confere? (Sim/Não)" com lista suspensa, "Campo errado" e "Observação") e aba "Resultado" (conferidas, sim, não, taxa de erro, limite de erro definido por ela e decisão automática). O escritor de .xlsx ganhou células de fórmula (`Formula`) e recálculo ao abrir. CI: f-string com aspas aninhadas corrigida (Python 3.11) e testes do pacote vazio independentes de `publicacao/preliminar.json`.
+- **Evidência:** pytest com 1 falha conhecida (Tesseract); fórmulas conferidas abrindo o arquivo no LibreOffice (conferidas 3, erro 1, taxa 0,33, link "DOE p.3").
+- **Próximo passo:** a responsável gera a amostra no PC, confere, define o limite de erro na aba Resultado e envia o resultado.
+
 ### 2026-11-30 — base 2026 atualizada até hoje, D-36 (dados completos sem anonimização) e correção Python 3.11
 
 - **Quem fez:** Agente de IA (Antigravity), a pedido da Responsável pelo projeto.

@@ -436,10 +436,27 @@ def variacoes_tec(dados) -> dict:
             "variacoes_de_cargo": dict(cargos.most_common()), "variacoes_de_expressao_do_grupo": dict(expr.most_common())}
 
 
-def amostra_auditoria(dados, quantidade: int = 30, semente: int = 20261130) -> dict:
-    """Amostra SORTEADA de linhas de confiança ALTA, espalhada pelos meses, para a responsável conferir (SIM/NAO).
-    Serve para validar, com dados novos, que as linhas ALTA podem passar sem conferência linha a linha."""
+AMOSTRA_COLUNAS = ["ID_Decisao", "Data_Publicacao", "Edicao_DOE", "Pagina_PDF", "Link_PDF_Oficial", "Eixo", "Modalidade",
+                   "Condicao", "Resultado", "Grupo_ou_Subcategoria", "Servidor", "Matricula", "Processo", "Cargo",
+                   "Nivel_ou_Classe_Lido", "Confere? (Sim/Não)", "Campo errado", "Observação"]
+SEMENTE_AMOSTRA = 20261130
+
+
+def _link(url, pagina) -> object:
+    from ..painel.exportacao import Formula
+    if not url:
+        return ""
+    alvo = f"{url}#page={pagina}".replace('"', "")
+    return Formula(f'HYPERLINK("{alvo}","DOE p.{pagina}")')
+
+
+def amostra_auditoria(dados, quantidade: int = 30, semente: int = SEMENTE_AMOSTRA) -> dict:
+    """Amostra SORTEADA (semente fixa e registrada) de decisões de confiança ALTA, espalhada pelos meses, em planilha .xlsx
+    em <dados>/revisao/ (fora do Git), com aba "Resultado" (acertos, taxa de erro e regra de decisão).
+    Serve para validar, com dados novos, se as linhas ALTA podem passar por amostragem (D-13/D-15)."""
     import random
+    from datetime import date
+    from ..painel.exportacao import Formula, xlsx
     pasta = Path(dados)
     banco = pasta / "observatorio.sqlite3"
     if not banco.is_file():
@@ -451,26 +468,51 @@ def amostra_auditoria(dados, quantidade: int = 30, semente: int = 20261130) -> d
     for r in altas:
         por_mes.setdefault((r["data_publicacao"] or "")[:7], []).append(r)
     sorteio = random.Random(semente)
-    escolhidas = []
     meses = sorted(por_mes)
-    for mes in meses:                                    # um por mês primeiro, depois completa ao acaso
-        escolhidas.append(sorteio.choice(por_mes[mes]))
+    escolhidas = [sorteio.choice(por_mes[m]) for m in meses]                  # um por mês primeiro
     restantes = [r for r in altas if r not in escolhidas]
     sorteio.shuffle(restantes)
     escolhidas = (escolhidas + restantes)[:quantidade]
+    escolhidas.sort(key=lambda r: (str(r["data_publicacao"]), str(r["numero"])))
     extra = _detalhe(banco)
-    linhas = []
+    grupos = {g.codigo: g.nome for g in C.GRUPOS}
+    subs = {x.codigo: x.nome for x in C.SUBCATEGORIAS}
+    linhas = [AMOSTRA_COLUNAS]
     for r in escolhidas:
         cargo, det = extra.get(r["id"], ("", ""))
-        linhas.append([r["id"], f"{r['tipo'].title()} {r['numero']}{r['sufixo'] or ''}", r["data_publicacao"], r["pagina"],
-                       f"{r['url']}#page={r['pagina']}" if r["url"] else "", "Auditoria (confiança ALTA)", "amostra sorteada",
+        linhas.append([r["id"], r["data_publicacao"], r["numero_edicao"] or "", r["pagina"], _link(r.get("url"), r["pagina"]),
                        C.EIXOS.get(r["eixo"], r["eixo"] or ""), C.MODALIDADES.get(r["modalidade"], ""),
-                       {g.codigo: g.nome for g in C.GRUPOS}.get(r["grupo"], ""), {s.codigo: s.nome for s in C.SUBCATEGORIAS}.get(r["subcategoria"], ""),
-                       C.RESULTADOS.get(r["resultado"], r["resultado"]), r["processo"] or "", r["servidor"] or "",
-                       r["matricula"] or "", cargo or "", _nivel(det), _entendeu(r), "", ""])
-    linhas.sort(key=lambda l: (str(l[2]), str(l[1])))
-    destino = pasta / "exportacao"
+                       C.CONDICOES.get(r.get("condicao"), ""), C.RESULTADOS.get(r["resultado"], r["resultado"] or ""),
+                       grupos.get(r["grupo"]) or subs.get(r["subcategoria"]) or "", r["servidor"] or "", r["matricula"] or "",
+                       r["processo"] or "", cargo or "", _nivel(det), "", "", ""])
+    n = len(linhas) - 1
+    col = "P"                                                                  # "Confere? (Sim/Não)"
+    faixa = f"Amostra!{col}2:{col}{n + 1}"
+    resultado = [
+        ["Resultado da amostra de conferência (confiança ALTA)", ""],
+        ["Data de geração", date.today().isoformat()],
+        ["Semente do sorteio (fixa; refaz a mesma amostra)", semente],
+        ["Linhas ALTA na base", len(altas)],
+        ["Linhas na amostra", n],
+        ["Conferidas (Sim + Não)", Formula(f'COUNTIF({faixa},"Sim")+COUNTIF({faixa},"Não")')],
+        ["Sim (confere)", Formula(f'COUNTIF({faixa},"Sim")')],
+        ["Não (erro)", Formula(f'COUNTIF({faixa},"Não")')],
+        ["Taxa de erro", Formula('IF(B6=0,"",B8/B6)')],
+        ["Limite de erro aceito (a responsável define; ex.: 0,05 = 5%)", ""],
+        ["Decisão", Formula('IF(B6<B5,"Conferir todas as linhas da amostra primeiro",IF(B10="","Defina o limite de erro na célula B10",'
+                            'IF(B9<=B10,"ACEITO: linhas ALTA passam por amostragem; só as BAIXA vão à conferência",'
+                            '"DEVOLVER: taxa acima do limite; linhas ALTA voltam à conferência individual")))')],
+        ["Regra", "D-13/D-15: confiança ALTA = nenhuma regra de consistência disparou. O limite de erro que devolve o lote à "
+                  "conferência é definido pela responsável. Uma amostra de 30 linhas é pequena: serve de sinal, não de prova."],
+    ]
+    destino = pasta / "revisao"
     destino.mkdir(parents=True, exist_ok=True)
-    arq = _gravar(destino, "auditoria-amostra-alta.csv", [COLUNAS] + linhas)
-    return {"situacao": "GERADO", "arquivo": str(arq), "linhas": len(linhas), "meses": len(meses),
+    arq = destino / f"amostra-conferencia-{date.today().isoformat()}.xlsx"
+    conteudo = xlsx({"Amostra": linhas, "Resultado": resultado}, {"Amostra": [(f"{col}2:{col}{n + 1}", ["Sim", "Não"])]})
+    try:
+        arq.write_bytes(conteudo)
+    except PermissionError:                                                    # arquivo aberto no Excel
+        arq = arq.with_name(arq.stem + "-novo.xlsx")
+        arq.write_bytes(conteudo)
+    return {"situacao": "GERADO", "arquivo": str(arq), "linhas": n, "meses": len(meses), "semente": semente,
             "linhas_alta_na_base": len(altas)}

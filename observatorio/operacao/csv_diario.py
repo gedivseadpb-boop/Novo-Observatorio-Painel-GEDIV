@@ -145,7 +145,7 @@ def _linhas_brutas(banco: Path) -> list[dict]:
         con.row_factory = sqlite3.Row
         return [dict(r) for r in con.execute(
             "SELECT d.id, d.pagina, d.processo, d.servidor, d.matricula, d.resultado, d.validacao, d.sha256, d.trecho, d.cargo, d.detalhe, "
-            "a.numero, a.sufixo, a.tipo, a.data_publicacao, a.eixo, a.modalidade, a.grupo, a.subcategoria, "
+            "a.numero, a.sufixo, a.tipo, a.data_publicacao, a.eixo, a.modalidade, a.condicao, a.grupo, a.subcategoria, "
             "a.natureza, a.pendencias, l.numero_edicao, c.versao_regras, "
             "(SELECT MIN(p.url) FROM publicacao p WHERE p.sha256 = d.sha256) AS url, "
             "(SELECT g.metodo FROM pagina g WHERE g.sha256 = d.sha256 AND g.numero = d.pagina) AS metodo, "

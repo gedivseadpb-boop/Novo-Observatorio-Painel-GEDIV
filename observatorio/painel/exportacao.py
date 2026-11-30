@@ -19,6 +19,10 @@ _PERIGO = re.compile(r"^[\s\x00-\x1f]*[=+\-@\t\r]")
 _INVALIDO_XML = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 
 
+class Formula(str):
+    """Fórmula de planilha (sem o "="), escrita como fórmula de verdade. Só para texto montado pelo próprio sistema."""
+
+
 def seguro(valor) -> str:
     texto = "" if valor is None else str(valor)
     return "'" + texto if _PERIGO.match(texto) else texto
@@ -58,7 +62,9 @@ def _folha(linhas, validacoes: list[tuple[str, list[str]]] | None = None) -> str
         partes.append(f'<row r="{r}">')
         for c, valor in enumerate(linha):
             ref = f"{_coluna(c)}{r}"
-            if isinstance(valor, (int, float)) and not isinstance(valor, bool):
+            if isinstance(valor, Formula):
+                partes.append(f'<c r="{ref}"><f>{escape(str(valor))}</f></c>')
+            elif isinstance(valor, (int, float)) and not isinstance(valor, bool):
                 partes.append(f'<c r="{ref}"><v>{valor}</v></c>')
             else:
                 texto = escape(_INVALIDO_XML.sub(" ", seguro(valor)))
@@ -92,7 +98,7 @@ def xlsx(abas: dict[str, list[list]], validacoes: dict[str, list[tuple[str, list
                    '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
                    'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'
                    + "".join(f'<sheet name="{escape(n[:31])}" sheetId="{i}" r:id="rId{i}"/>' for i, n in enumerate(nomes, 1))
-                   + "</sheets></workbook>")
+                   + '</sheets><calcPr fullCalcOnLoad="1"/></workbook>')
         z.writestr("xl/_rels/workbook.xml.rels",
                    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
                    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'

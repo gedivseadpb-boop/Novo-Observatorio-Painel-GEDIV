@@ -70,5 +70,15 @@ class TesteAmostra(unittest.TestCase):
         r = D.amostra_auditoria(pasta, 5)
         self.assertEqual(r["situacao"], "GERADO")
         self.assertLessEqual(r["linhas"], 5)
-        for l in ler(Path(r["arquivo"])):
-            self.assertEqual((l["Concorda (SIM/NAO)"], l["Correcao_se_NAO"]), ("", ""))
+        import zipfile
+        from observatorio.operacao.revisao_planilha import ler_xlsx
+        linhas = ler_xlsx(Path(r["arquivo"]), aba="Amostra")
+        self.assertEqual(linhas[0][0], "ID_Decisao")
+        self.assertIn("Confere? (Sim/Não)", linhas[0])
+        c = linhas[0].index("Confere? (Sim/Não)")
+        for l in linhas[1:]:
+            self.assertEqual(["".join(l[c:c + 3])], [""])                           # colunas de resposta vazias
+        z = zipfile.ZipFile(r["arquivo"])
+        self.assertIn("COUNTIF", z.read("xl/worksheets/sheet2.xml").decode("utf-8"))   # aba Resultado com fórmulas
+        self.assertIn('fullCalcOnLoad', z.read("xl/workbook.xml").decode("utf-8"))
+        self.assertEqual(r["semente"], 20261130)

@@ -28,6 +28,13 @@ retome de onde parou. Complementa o `docs/CHECKPOINT.md` (último estado verific
 
 ## Registros
 
+### 2026-11-30 — registro de fim do dia
+
+- **Quem fez:** Agente de IA (Claude), a pedido da Responsável pelo projeto (via chat de Dúvidas).
+- **O que mudou:** `docs/CHECKPOINT.md` (estado de fim do dia), `docs/RETOMADA.md` (quem é quem e próximos passos) e `docs/RESUMO_FIM_DO_DIA_2026-11-30.md` (resumo completo, sem dados pessoais).
+- **Evidência:** números conferidos no repositório e nas medições dela; os de "2.492 linhas de dúvidas" e o nome da outra versão da amostra vêm do chat de Dúvidas e não foram verificados por mim.
+- **Próximo passo:** ver o resumo, seção 4.
+
 ### 2026-11-30 — planilha da amostra de conferência (.xlsx) e correções do CI
 
 - **Quem fez:** Agente de IA (Claude), a pedido da Responsável pelo projeto (pedido recebido via chat de Dúvidas).

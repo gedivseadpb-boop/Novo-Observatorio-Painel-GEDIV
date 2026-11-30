@@ -92,3 +92,11 @@ Atualize `docs/CHECKPOINT.md` (data, o que foi feito, evidência) e faça commit
   - **D-36 (revisa D-17):** dados dos servidores entram completos (como publicados no DOE) nos CSVs, planilhas e painel; chat e `docs/` seguem sem dados pessoais.
   - Entregáveis prontos para a gerente (01/01 a 30/11/2026): `C:\GEDIV\dados\exportacao\observatorio-completo.csv` (3.606 decisões), `C:\GEDIV\dados\revisao\revisao-pendente.xlsx` (3.606 linhas) e `C:\GEDIV\dados\exportacao\duvidas-do-dia-2026-11-30.xlsx`.
 - **29/11/2026 — D-27, D-28 e Planilha diária `.xlsx` com listas em colapso + `aplicar-duvidas` (`gediv-2026.11.29-7`):** `classificador.py` e `republicacao.py` leem por completo `"republicação"` e suas flexões, colocam a data original no filtro quando existe e marcam `N/A` quando ausente (D-28); DEREH reconhecida como superior à GEDIV na SEAD com foco nos 2 eixos (D-27); `gerar-duvidas` passa a gerar `duvidas-do-dia-AAAA-MM-DD.xlsx` com listas suspensas (`Concorda`, `Acao`, `Consultei_PDF`, `Campo_Corrigido`) e coluna livre `Motivo`; novo comando `aplicar-duvidas --arquivo <planilha> --autor <usuario> --dados <pasta>` aplica respostas com trava de `Impressao_Digital` e trilha de auditoria (só rodar na base real com autorização expressa da responsável).
+
+## Quem é quem (leia primeiro se você é um chat novo)
+- **Resoluções** (Claude Code na nuvem): mexe no código, testa e envia ao GitHub; não alcança o PC dela.
+- **Dúvidas** (outro chat): explica, organiza e encaminha pedidos ao de Resoluções.
+- **Antigravity** (no PC dela): faz o que depende da máquina dela e também envia ao GitHub.
+- **A ponte é o repositório** (`CHECKPOINT`, `RETOMADA`, `DIARIO`, `DECISOES`): o que não está lá, o outro chat não sabe. Resumo do dia: `docs/RESUMO_FIM_DO_DIA_2026-11-30.md`.
+
+- **30/11/2026 — Fim do dia:** site com prévia de novembro só totais; 3.606 decisões; CI verde; leitor melhorou (Cargo 90,9%, Nível/Classe 79,0%); amostra de 30 linhas ALTA para ela conferir amanhã. **Amanhã, em ordem:** (1) colar o resultado da releitura do ano; (2) conferir a amostra e informar o limite de erro; (3) "pode publicar" só se quiser publicar dados.

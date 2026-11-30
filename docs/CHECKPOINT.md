@@ -2,6 +2,13 @@
 
 **Data:** 30/11/2026 (BRT) · **Branch:** `claude/loving-goldberg-j5zhoj` (branch padrão do repositório) · **Release:** [`v1.0.0`](https://github.com/gedivseadpb-boop/Novo-Observatorio-Painel-GEDIV/releases/tag/v1.0.0) no commit `ea07564`
 
+## Estado de fim do dia (30/11/2026) — resumo em `docs/RESUMO_FIM_DO_DIA_2026-11-30.md`
+- **Site:** prévia de novembro só com totais (202 registros) no ar desde `c08b31a`; dados completos só com o "pode publicar" dela (D-16, D-36).
+- **Base:** 231 edições lidas; 3.606 decisões; confiança ALTA 2.841, BAIXA 765. CI verde (`7a5bdc3`).
+- **Leitor, medido no PC:** Cargo 72,1→90,9%; Nível/Classe 68,0→79,0%; divergências 119→81. Causa: classe em fonte sem mapa `(cid:N)`. Releitura do ano inteiro enviada a ela, resultado pendente.
+- **Amostra de conferência (D-15):** 30 linhas ALTA, semente 20261130, planilha `.xlsx` com aba Resultado; conferência dela amanhã; limite de erro a informar.
+- **Falta:** resenhas 212, 237, 175, 238, 185 e 234; releitura do ano; painel privado fora do PC; homologações restantes; atualizar resumo da gerência.
+
 ## Ajuste de subtítulo e ordem dos cartões na interface (30/11/2026)
 - Por pedido explícito da responsável, alterado em `scripts/construir_painel_unificado.py` (e regenerado `observatorio/web/unificado/index.html`, 240 cores HEX, 0 cores novas):
   - Subtítulo abaixo de `Observatório de Dados GEDIV` trocado de `"Publicações, progressões e tempo de serviço"` para `"Eixos Operacionais Progressões e Tempo de Serviço"`.

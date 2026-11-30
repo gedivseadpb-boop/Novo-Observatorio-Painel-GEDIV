@@ -28,6 +28,13 @@ retome de onde parou. Complementa o `docs/CHECKPOINT.md` (último estado verific
 
 ## Registros
 
+### 2026-11-29 — rótulos "extraídos" removidos dos cartões
+
+- **Quem fez:** Agente de IA (Claude), a pedido da Responsável pelo projeto.
+- **O que mudou:** os cartões Decisões, Deferidos e Indeferidos não mostram mais "extraídos" (nem no modo preliminar); mudança feita em `scripts/construir_painel_unificado.py` e `index.html` regenerado (240 cores, 0 novas). Aviso "só DEREH" da planilha de dúvidas **mantido** por decisão dela (há Abono de Permanência publicado só com a DEREH).
+- **Evidência:** pytest 799 aprovados e 1 falha conhecida (Tesseract ausente na nuvem); `npm test` 5/5.
+- **Próximo passo:** aguardar o Excel-modelo de "Processos"; planejar a medição de precisão (ver CHECKPOINT).
+
 ### 2026-11-29 — seção "Processos (planilha)": importação diária de Excel com login e senha (D-30)
 
 - **Quem fez:** Agente de IA (Antigravity), a pedido da Responsável pelo projeto

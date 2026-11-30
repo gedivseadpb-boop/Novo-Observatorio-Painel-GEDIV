@@ -207,6 +207,12 @@ def exportar(dados: str | Path) -> dict:
         temporario.replace(destino / nome)          # troca atômica: quem abre o arquivo nunca vê meio CSV
     com_alerta = sum(1 for r in linhas if alertas(r, dup))
     baixa = sum(1 for r in linhas if confianca(r, dup) == "BAIXA")
+    motivos_baixa: dict[str, int] = {}
+    for r in linhas:
+        if confianca(r, dup) == "BAIXA":
+            for m in [x for x in alertas(r, dup) if x not in _INFORMATIVOS] or ["pendência substantiva do classificador"]:
+                motivos_baixa[m] = motivos_baixa.get(m, 0) + 1
     return {"situacao": "GERADO", "pasta": str(destino), "completo": len(linhas), "publico": len(publicas),
             "com_alerta": com_alerta, "sem_alerta": len(linhas) - com_alerta,
-            "confianca": {"ALTA": len(linhas) - baixa, "BAIXA": baixa}}
+            "confianca": {"ALTA": len(linhas) - baixa, "BAIXA": baixa},
+            "baixa_confianca_por_motivo": dict(sorted(motivos_baixa.items(), key=lambda kv: -kv[1]))}

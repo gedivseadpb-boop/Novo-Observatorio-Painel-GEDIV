@@ -28,6 +28,14 @@ retome de onde parou. Complementa o `docs/CHECKPOINT.md` (último estado verific
 
 ## Registros
 
+### 2026-11-30 — confiança medida e amostra de auditoria
+
+- **Quem fez:** Agente de IA (Claude), a pedido da Responsável pelo projeto.
+- **Medido no PC (base inteira, 3.606 decisões vigentes):** Confianca ALTA 2.841 (78,8%) e BAIXA 765 (21,2%). Contra as 237 linhas conferidas: das ALTA, 163 linhas, 99,4% 100% corretas; das BAIXA, 53 linhas, 28,3%. Ressalva: amostra só de dúvidas de abril e maio, logo enviesada.
+- **O que mudou:** `exportar-csv` mostra `baixa_confianca_por_motivo`; novo comando `amostra-auditoria` (30 linhas ALTA sorteadas, espalhadas pelos meses, para SIM/NAO) para validar a confiança com dados novos.
+- **Evidência:** pytest 813 aprovados e 1 falha conhecida (Tesseract).
+- **Próximo passo:** a responsável confere a amostra; se a taxa se mantiver acima de ~95%, as linhas ALTA passam sem conferência linha a linha (decisão dela).
+
 ### 2026-11-30 — releitura de 11/04 funcionou; coluna Confianca (ALTA/BAIXA) no CSV completo
 
 - **Quem fez:** Agente de IA (Claude), a pedido da Responsável pelo projeto.

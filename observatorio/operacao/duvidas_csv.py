@@ -434,3 +434,43 @@ def variacoes_tec(dados) -> dict:
         arq.write_bytes(_csv([COLUNAS] + linhas))
     return {"situacao": "GERADO", "arquivo": str(arq), "linhas_so_tec": len(linhas),
             "variacoes_de_cargo": dict(cargos.most_common()), "variacoes_de_expressao_do_grupo": dict(expr.most_common())}
+
+
+def amostra_auditoria(dados, quantidade: int = 30, semente: int = 20261130) -> dict:
+    """Amostra SORTEADA de linhas de confiança ALTA, espalhada pelos meses, para a responsável conferir (SIM/NAO).
+    Serve para validar, com dados novos, que as linhas ALTA podem passar sem conferência linha a linha."""
+    import random
+    pasta = Path(dados)
+    banco = pasta / "observatorio.sqlite3"
+    if not banco.is_file():
+        return {"situacao": "SEM_BANCO"}
+    brutas = X._linhas(banco)
+    dup = X._duplicadas(brutas)
+    altas = [r for r in brutas if X.confianca(r, dup) == "ALTA"]
+    por_mes: dict[str, list] = {}
+    for r in altas:
+        por_mes.setdefault((r["data_publicacao"] or "")[:7], []).append(r)
+    sorteio = random.Random(semente)
+    escolhidas = []
+    meses = sorted(por_mes)
+    for mes in meses:                                    # um por mês primeiro, depois completa ao acaso
+        escolhidas.append(sorteio.choice(por_mes[mes]))
+    restantes = [r for r in altas if r not in escolhidas]
+    sorteio.shuffle(restantes)
+    escolhidas = (escolhidas + restantes)[:quantidade]
+    extra = _detalhe(banco)
+    linhas = []
+    for r in escolhidas:
+        cargo, det = extra.get(r["id"], ("", ""))
+        linhas.append([r["id"], f"{r['tipo'].title()} {r['numero']}{r['sufixo'] or ''}", r["data_publicacao"], r["pagina"],
+                       f"{r['url']}#page={r['pagina']}" if r["url"] else "", "Auditoria (confiança ALTA)", "amostra sorteada",
+                       C.EIXOS.get(r["eixo"], r["eixo"] or ""), C.MODALIDADES.get(r["modalidade"], ""),
+                       {g.codigo: g.nome for g in C.GRUPOS}.get(r["grupo"], ""), {s.codigo: s.nome for s in C.SUBCATEGORIAS}.get(r["subcategoria"], ""),
+                       C.RESULTADOS.get(r["resultado"], r["resultado"]), r["processo"] or "", r["servidor"] or "",
+                       r["matricula"] or "", cargo or "", _nivel(det), _entendeu(r), "", ""])
+    linhas.sort(key=lambda l: (str(l[2]), str(l[1])))
+    destino = pasta / "exportacao"
+    destino.mkdir(parents=True, exist_ok=True)
+    arq = _gravar(destino, "auditoria-amostra-alta.csv", [COLUNAS] + linhas)
+    return {"situacao": "GERADO", "arquivo": str(arq), "linhas": len(linhas), "meses": len(meses),
+            "linhas_alta_na_base": len(altas)}

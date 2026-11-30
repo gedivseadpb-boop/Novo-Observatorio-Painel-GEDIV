@@ -39,6 +39,8 @@
         variações de "TEC. ADM" (cargo e expressão) e planilha só com os cargos lidos apenas como "TEC" (privada)
     python -m observatorio.operacao medir-precisao --arquivo PLANILHA.xlsx --dados PASTA
         precisão do leitor por campo contra a conferência humana (aba "corrigida"); só lê o banco
+    python -m observatorio.operacao amostra-auditoria --limite 30 --dados PASTA
+        amostra sorteada de linhas de confiança ALTA para conferir SIM/NAO (valida a confiança)
     python -m observatorio.operacao gerar-duvidas --dados PASTA
         planilha diária (.xlsx com listas em colapso e coluna Motivo) e CSVs de dúvidas (privada)
     python -m observatorio.operacao aplicar-duvidas --arquivo ARQ.xlsx --autor USUARIO --dados PASTA
@@ -103,7 +105,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="observatorio.operacao", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("comando", choices=["executar", "demonstracao", "publicar-snapshot-publico", "gerar-candidato-snapshot",
                                         "promover-snapshot-publico", "revogar-snapshot-publico", "backup", "restaurar",
-                                        "rotina-diaria", "exportar-csv", "exportar-preliminar", "selecionar-treino", "diagnostico-desconhecidos", "mostrar-ato", "reler-edicoes", "tentativas", "copiar-edicao", "gerar-duvidas", "medir-precisao", "aplicar-duvidas", "variacoes-tec", "relatorio-republicacao", "ficha-treino", "abrir-treino", "gerar-revisao", "aplicar-revisao", "configurar-revisao", "agendar-windows", "prova-coleta", "validar-real", "ouro", "corpus",
+                                        "rotina-diaria", "exportar-csv", "exportar-preliminar", "selecionar-treino", "diagnostico-desconhecidos", "mostrar-ato", "reler-edicoes", "tentativas", "copiar-edicao", "gerar-duvidas", "amostra-auditoria", "medir-precisao", "aplicar-duvidas", "variacoes-tec", "relatorio-republicacao", "ficha-treino", "abrir-treino", "gerar-revisao", "aplicar-revisao", "configurar-revisao", "agendar-windows", "prova-coleta", "validar-real", "ouro", "corpus",
                                         "sonda", "coletar-dia", "coletar-intervalo", "cobertura", "reabrir", "liberar-fonte"])
     ap.add_argument("origem", nargs="?")
     ap.add_argument("--dados", default="dados")
@@ -153,6 +155,10 @@ def main(argv=None) -> int:
     if a.comando == "medir-precisao":
         from . import precisao
         print(json.dumps(precisao.medir(a.arquivo, a.dados), ensure_ascii=False, indent=2))
+        return saida.SUCESSO
+    if a.comando == "amostra-auditoria":
+        from . import duvidas_csv
+        print(json.dumps(duvidas_csv.amostra_auditoria(a.dados, a.limite or 30), ensure_ascii=False, indent=2))
         return saida.SUCESSO
     if a.comando == "gerar-duvidas":
         from . import duvidas_csv

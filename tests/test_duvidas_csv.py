@@ -48,3 +48,27 @@ class TesteVariacoesTec(unittest.TestCase):
     def test_sem_banco(self):
         with tempfile.TemporaryDirectory() as t:
             self.assertEqual(D.variacoes_tec(t)["situacao"], "SEM_BANCO")
+
+
+class TesteAmostra(unittest.TestCase):
+    def test_amostra_so_de_confianca_alta_e_sem_banco(self):
+        with tempfile.TemporaryDirectory() as t:
+            self.assertEqual(D.amostra_auditoria(t)["situacao"], "SEM_BANCO")
+
+    def test_amostra_gera_linhas_alta(self):
+        tmp = tempfile.TemporaryDirectory(); self.addCleanup(tmp.cleanup)
+        pasta = Path(tmp.name)
+        banco = Banco(pasta / "observatorio.sqlite3")
+        try:
+            sha = "c" * 64
+            banco.con.execute("INSERT INTO arquivo VALUES (?, 10, 'x', 'agora')", (sha,))
+            banco.registrar_leitura(sha, "LIDA", "t", [{"numero": 3, "metodo": "TEXTO", "colunas": 2, "texto": BLOCO,
+                                                        "palavras": 60, "qualidade": "OK"}], "1891", "2026-11-10", None)
+            PROC.classificar_pendentes(banco)
+        finally:
+            banco.fechar()
+        r = D.amostra_auditoria(pasta, 5)
+        self.assertEqual(r["situacao"], "GERADO")
+        self.assertLessEqual(r["linhas"], 5)
+        for l in ler(Path(r["arquivo"])):
+            self.assertEqual((l["Concorda (SIM/NAO)"], l["Correcao_se_NAO"]), ("", ""))

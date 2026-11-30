@@ -44,7 +44,7 @@
     python -m observatorio.operacao aplicar-duvidas --arquivo ARQ.xlsx --autor USUARIO --dados PASTA
         aplica respostas da planilha diária ou CSV de dúvidas com trava de versão e auditoria
     python -m observatorio.operacao copiar-edicao --data AAAA-MM-DD --dados PASTA
-        copia o PDF da edição do acervo para PASTA\exportacao (para enviar ao chat de Resoluções)
+        copia o PDF da edição do acervo para PASTA/exportacao (para enviar ao chat de Resoluções)
     python -m observatorio.operacao reler-edicoes --inicio AAAA-MM-DD --fim AAAA-MM-DD --dados PASTA
         relê as edições do período com o leitor atual; depois rode "executar" para reclassificar
     python -m observatorio.operacao mostrar-ato NUMERO/ANO --dados PASTA

@@ -135,6 +135,8 @@ def medir(arquivo, dados) -> dict:
             if not n_ok:
                 divergencias.append([pegar(l, "Resenha"), pegar(l, "Data_Publicacao"), reg[7], campo, valores_atuais[campo] or "",
                                      gabarito, "REGRESSÃO (antes certo)" if a_ok else "ainda errado", reg[0]])
+    por_resenha = Counter(f"{_numero_resenha(d[0])} · {d[3]}" for d in divergencias)
+    padroes = Counter(f"lido: {d[4] or '(vazio)'} | certo: {d[5]}" for d in divergencias if d[3] == "Nivel/Classe")
     pct = lambda a, t: round(100 * a / t, 1) if t else None
     pasta = Path(dados) / "exportacao"
     pasta.mkdir(parents=True, exist_ok=True)
@@ -151,4 +153,6 @@ def medir(arquivo, dados) -> dict:
             "linhas_falsas_nao_e_servidor": {"conferidas": falsas["conferidas"], "ainda_na_base": falsas["ainda_na_base"]},
             "precisao_por_campo": {c: {"campos_conferidos": total[c], "acerto_antes_%": pct(ok_antes[c], total[c]),
                                        "acerto_agora_%": pct(ok_agora[c], total[c])} for c in CAMPOS},
-            "divergencias_ainda_abertas": len(divergencias), "detalhes_privados": str(arq)}
+            "divergencias_ainda_abertas": len(divergencias), "detalhes_privados": str(arq),
+            "divergencias_por_resenha_e_campo": dict(por_resenha.most_common(15)),
+            "nivel_classe_padroes_de_erro": dict(padroes.most_common(15))}

@@ -1,0 +1,144 @@
+"""Mede a PRECISÃO do leitor contra a conferência humana (planilha preenchida pela responsável).
+
+    python -m observatorio.operacao medir-precisao --arquivo duvidas-para-conferir.xlsx --dados C:\\GEDIV\\dados
+
+Lê a aba "corrigida" (colunas Concorda (SIM/NAO) e Correcao_se_NAO no formato "Campo=valor; Campo=valor"). O gabarito
+de cada linha é: o valor corrigido (se NAO) ou o valor da própria planilha (se SIM). Compara, campo a campo:
+  ANTES = o que o leitor tinha lido quando a planilha foi gerada;  AGORA = o que a base atual contém.
+Só lê o banco; não altera nada. Saída no terminal: só contagens (sem nomes). Os detalhes (com nomes, para uso PRIVADO)
+vão para <dados>/exportacao/precisao-divergencias.csv.
+"""
+from __future__ import annotations
+
+import json
+import re
+import sqlite3
+import unicodedata
+from collections import Counter
+from contextlib import closing
+from pathlib import Path
+
+from ..painel.exportacao import csv as _csv
+from .revisao_planilha import ler_xlsx
+
+CAMPOS = ("Servidor", "Cargo", "Matricula", "Processo", "Nivel/Classe")
+_COLUNA_PLANILHA = {"Servidor": "Servidor", "Cargo": "Cargo", "Matricula": "Matricula", "Processo": "Processo",
+                    "Nivel/Classe": "Nivel_ou_Classe_Lido"}
+_ALIAS = {"NIVEL": "Nivel/Classe", "CLASSE": "Nivel/Classe", "NIVEL/CLASSE": "Nivel/Classe", "MATRICULA": "Matricula",
+          "SERVIDOR": "Servidor", "CARGO": "Cargo", "PROCESSO": "Processo"}
+
+
+def _norm(v) -> str:
+    t = unicodedata.normalize("NFKD", str(v or "")).encode("ascii", "ignore").decode().upper()
+    return re.sub(r"[^A-Z0-9]", "", t)
+
+
+def _sem_acento(v: str) -> str:
+    return unicodedata.normalize("NFKD", v or "").encode("ascii", "ignore").decode().upper()
+
+
+def corrigidos(texto: str) -> dict[str, str]:
+    """'Cargo=X; Nivel/Classe=A → E' -> {'Cargo': 'X', 'Nivel/Classe': 'A → E'}."""
+    saida = {}
+    for parte in re.split(r";\s*(?=[A-Za-zÀ-ú/_ ]{2,20}=)", texto or ""):
+        if "=" not in parte:
+            continue
+        k, v = parte.split("=", 1)
+        campo = _ALIAS.get(_sem_acento(k).strip().replace(" ", ""))
+        if campo:
+            saida[campo] = v.strip()
+    return saida
+
+
+def _nivel(detalhe) -> str:
+    try:
+        d = json.loads(detalhe or "{}")
+    except ValueError:
+        return ""
+    return " → ".join(str(x) for x in (d.get("classe_anterior") or d.get("nivel_anterior"),
+                                       d.get("classe_posterior") or d.get("nivel_atual")) if x)
+
+
+def _numero_resenha(texto: str) -> str:
+    m = re.search(r"(\d{1,5})\s*/\s*(20\d{2})", texto or "")
+    return f"{int(m.group(1))}/{m.group(2)}" if m else ""
+
+
+def medir(arquivo, dados) -> dict:
+    banco = Path(dados) / "observatorio.sqlite3"
+    linhas = ler_xlsx(Path(arquivo), aba="corrigida")
+    if not linhas:
+        return {"situacao": "PLANILHA_VAZIA"}
+    cab = [h.strip() for h in linhas[0]]
+    ix = {c: i for i, c in enumerate(cab) if c}
+    for exigida in ("ID_Decisao", "Resenha", "Concorda (SIM/NAO)", "Correcao_se_NAO"):
+        if exigida not in ix:
+            return {"situacao": "COLUNA_AUSENTE", "coluna": exigida}
+    with closing(sqlite3.connect(f"file:{banco.as_posix()}?mode=ro", uri=True)) as con:
+        atual = con.execute("SELECT d.id, d.processo, d.servidor, d.matricula, d.cargo, d.detalhe, a.numero, d.pagina "
+                            "FROM decisao d JOIN ato a ON a.id = d.ato_id WHERE d.vigente = 1").fetchall()
+    por_id = {r[0]: r for r in atual}
+    por_chave = {}
+    for r in atual:
+        por_chave.setdefault((_numero_resenha(r[6]), _norm(r[1])), r)
+
+    def pegar(linha, nome):
+        i = ix.get(nome)
+        return (linha[i] if i is not None and i < len(linha) else "").strip()
+
+    ok_antes, ok_agora, total = Counter(), Counter(), Counter()
+    respostas = Counter()
+    sem_correspondencia = regressoes = 0
+    falsas = Counter()
+    divergencias = []
+    for l in linhas[1:]:
+        resp = pegar(l, "Concorda (SIM/NAO)").upper()
+        resp = {"NÃO": "NAO"}.get(resp, resp)
+        if resp not in ("SIM", "NAO"):
+            continue
+        respostas[resp] += 1
+        reg = por_id.get(pegar(l, "ID_Decisao")) or por_chave.get((_numero_resenha(pegar(l, "Resenha")), _norm(pegar(l, "Processo"))))
+        if resp == "NAO" and "NAO E SERVIDOR" in _sem_acento(pegar(l, "Correcao_se_NAO")).replace("  ", " "):
+            falsas["conferidas"] += 1                     # a linha nunca devia ter virado decisão
+            if reg is not None:
+                falsas["ainda_na_base"] += 1
+                divergencias.append([pegar(l, "Resenha"), pegar(l, "Data_Publicacao"), reg[7], "Linha falsa (não é servidor)",
+                                     reg[2] or "", "(não deveria existir)", "ainda na base", reg[0]])
+            continue
+        if reg is None:
+            sem_correspondencia += 1
+            continue
+        corr = corrigidos(pegar(l, "Correcao_se_NAO")) if resp == "NAO" else {}
+        valores_atuais = {"Servidor": reg[2], "Cargo": reg[4], "Matricula": reg[3], "Processo": reg[1], "Nivel/Classe": _nivel(reg[5])}
+        for campo in CAMPOS:
+            antigo = pegar(l, _COLUNA_PLANILHA[campo])
+            gabarito = corr.get(campo, antigo)
+            if not gabarito:
+                continue
+            total[campo] += 1
+            a_ok = _norm(antigo) == _norm(gabarito)
+            n_ok = _norm(valores_atuais[campo]) == _norm(gabarito)
+            ok_antes[campo] += a_ok
+            ok_agora[campo] += n_ok
+            if a_ok and not n_ok:
+                regressoes += 1
+            if not n_ok:
+                divergencias.append([pegar(l, "Resenha"), pegar(l, "Data_Publicacao"), reg[7], campo, valores_atuais[campo] or "",
+                                     gabarito, "REGRESSÃO (antes certo)" if a_ok else "ainda errado", reg[0]])
+    pct = lambda a, t: round(100 * a / t, 1) if t else None
+    pasta = Path(dados) / "exportacao"
+    pasta.mkdir(parents=True, exist_ok=True)
+    arq = pasta / "precisao-divergencias.csv"
+    try:
+        arq.write_bytes(_csv([["Resenha", "Data", "Pagina", "Campo", "Valor_atual_na_base", "Valor_correto_da_conferencia",
+                               "Situacao", "ID_Decisao"]] + divergencias))
+    except PermissionError:
+        arq = pasta / "precisao-divergencias-novo.csv"
+        arq.write_bytes(_csv([["Resenha", "Data", "Pagina", "Campo", "Valor_atual_na_base", "Valor_correto_da_conferencia",
+                               "Situacao", "ID_Decisao"]] + divergencias))
+    return {"situacao": "MEDIDO", "linhas_conferidas": sum(respostas.values()), "respostas": dict(respostas),
+            "sem_correspondencia_na_base": sem_correspondencia, "regressoes": regressoes,
+            "linhas_falsas_nao_e_servidor": {"conferidas": falsas["conferidas"], "ainda_na_base": falsas["ainda_na_base"]},
+            "precisao_por_campo": {c: {"campos_conferidos": total[c], "acerto_antes_%": pct(ok_antes[c], total[c]),
+                                       "acerto_agora_%": pct(ok_agora[c], total[c])} for c in CAMPOS},
+            "divergencias_ainda_abertas": len(divergencias), "detalhes_privados": str(arq)}

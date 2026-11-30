@@ -119,8 +119,8 @@ def _indice(ref: str) -> int:
     return n - 1
 
 
-def ler_xlsx(caminho: Path) -> list[list[str]]:
-    """Primeira aba, como lista de linhas de texto."""
+def ler_xlsx(caminho: Path, aba: str | None = None) -> list[list[str]]:
+    """Primeira aba (ou a aba de nome `aba`), como lista de linhas de texto."""
     with zipfile.ZipFile(caminho) as z:
         compartilhadas = []
         if "xl/sharedStrings.xml" in z.namelist():
@@ -128,7 +128,9 @@ def ler_xlsx(caminho: Path) -> list[list[str]]:
                 compartilhadas.append("".join(t.text or "" for t in si.iter(f"{{{_NS['m']}}}t")))
         livro = ET.fromstring(z.read("xl/workbook.xml"))
         rels = ET.fromstring(z.read("xl/_rels/workbook.xml.rels"))
-        primeira = livro.find("m:sheets/m:sheet", _NS)
+        primeira = next((x for x in livro.findall("m:sheets/m:sheet", _NS) if aba and x.get("name") == aba), None)
+        if primeira is None:                                  # (um elemento XML sem filhos é "falso": não usar "or")
+            primeira = livro.find("m:sheets/m:sheet", _NS)
         rid = primeira.get("{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id")
         alvo = next(r.get("Target") for r in rels if r.get("Id") == rid)
         alvo = alvo.lstrip("/")

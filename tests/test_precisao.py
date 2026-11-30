@@ -1,0 +1,61 @@
+"""Medição de precisão contra a conferência humana. Dados FICTÍCIOS."""
+from __future__ import annotations
+
+import tempfile
+import unittest
+from pathlib import Path
+
+from observatorio.gerencias.gediv import processo as PROC
+from observatorio.nucleo.banco import Banco
+from observatorio.operacao import precisao as P
+from observatorio.painel.exportacao import xlsx
+from tests.test_csv_diario import BLOCO
+
+
+class TestePrecisao(unittest.TestCase):
+    def test_corrigidos_formato_campo_valor(self):
+        self.assertEqual(P.corrigidos("Servidor=ANA DA SILVA; Cargo=TECNICO ADMINISTRATIVO; Nivel/Classe=A → E"),
+                         {"Servidor": "ANA DA SILVA", "Cargo": "TECNICO ADMINISTRATIVO", "Nivel/Classe": "A → E"})
+        self.assertEqual(P.corrigidos("Matrícula=123"), {"Matricula": "123"})
+
+    def test_mede_acerto_antes_e_agora(self):
+        tmp = tempfile.TemporaryDirectory(); self.addCleanup(tmp.cleanup)
+        pasta = Path(tmp.name)
+        banco = Banco(pasta / "observatorio.sqlite3")
+        try:
+            sha = "b" * 64
+            banco.con.execute("INSERT INTO arquivo VALUES (?, 10, 'x', 'agora')", (sha,))
+            banco.registrar_leitura(sha, "LIDA", "t", [{"numero": 3, "metodo": "TEXTO", "colunas": 2, "texto": BLOCO,
+                                                        "palavras": 60, "qualidade": "OK"}], "1890", "2026-11-10", None)
+            PROC.classificar_pendentes(banco)
+            d = banco.con.execute("SELECT id, processo, servidor FROM decisao ORDER BY rowid").fetchall()
+        finally:
+            banco.fechar()
+        cab = ["ID_Decisao", "Resenha", "Data_Publicacao", "Processo", "Servidor", "Concorda (SIM/NAO)", "Correcao_se_NAO"]
+        linhas = [cab,
+                  [d[0][0], "Resenha 301/2026", "2026-11-10", d[0][1], d[0][2], "SIM", ""],
+                  [d[1][0], "Resenha 301/2026", "2026-11-10", d[1][1], "NOME ERRADO", "NAO", f"Servidor={d[1][2]}"]]
+        arq = pasta / "p.xlsx"
+        arq.write_bytes(xlsx({"duvidas": [["x"]], "corrigida": linhas}))
+        r = P.medir(arq, pasta)
+        self.assertEqual(r["situacao"], "MEDIDO")
+        self.assertEqual(r["respostas"], {"SIM": 1, "NAO": 1})
+        s = r["precisao_por_campo"]["Servidor"]
+        self.assertEqual((s["campos_conferidos"], s["acerto_antes_%"], s["acerto_agora_%"]), (2, 50.0, 100.0))
+        self.assertEqual(r["divergencias_ainda_abertas"], 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class TesteLinhaFalsa(unittest.TestCase):
+    def test_nao_e_servidor_sem_correspondencia_conta_como_resolvido(self):
+        tmp = tempfile.TemporaryDirectory(); self.addCleanup(tmp.cleanup)
+        pasta = Path(tmp.name)
+        Banco(pasta / "observatorio.sqlite3").fechar()
+        cab = ["ID_Decisao", "Resenha", "Processo", "Concorda (SIM/NAO)", "Correcao_se_NAO"]
+        arq = pasta / "p.xlsx"
+        arq.write_bytes(xlsx({"corrigida": [cab, ["zz", "Resenha 1/2026", "SAD-PSE-2026/1", "NAO", "FULANO — não é servidor"]]}))
+        r = P.medir(arq, pasta)
+        self.assertEqual(r["linhas_falsas_nao_e_servidor"], {"conferidas": 1, "ainda_na_base": 0})

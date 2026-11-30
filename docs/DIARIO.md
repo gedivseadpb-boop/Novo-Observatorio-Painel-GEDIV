@@ -28,6 +28,14 @@ retome de onde parou. Complementa o `docs/CHECKPOINT.md` (último estado verific
 
 ## Registros
 
+### 2026-11-30 — medição de precisão contra a conferência humana
+
+- **Quem fez:** Agente de IA (Claude), a pedido da Responsável pelo projeto.
+- **O que mudou:** novo comando `medir-precisao --arquivo <planilha.xlsx> --dados <pasta>`: lê a aba "corrigida" (SIM/NAO e correções), compara campo a campo (Servidor, Cargo, Matrícula, Processo, Nível/Classe) o que o leitor tinha lido ANTES e o que a base contém AGORA, conta regressões e linhas falsas ("não é servidor"). Só lê o banco; detalhes com nomes vão para a pasta privada de exportação. `ler_xlsx` ganhou o parâmetro `aba`.
+- **Análise da planilha enviada (agregados, sem dados pessoais):** aba "corrigida" com 536 linhas; 237 conferidas (155 SIM, 82 NAO), só de abril e maio de 2026. Correções por campo: Cargo 62, Nível/Classe 58, Servidor 30, Matrícula 9, Processo 3; 16 linhas eram "não é servidor" (decisão falsa). Taxa de erro nas linhas em dúvida: 82 de 237 (35%); esta taxa NÃO vale para a base inteira (amostra enviesada para dúvidas).
+- **Evidência:** pytest 802 aprovados e 1 falha conhecida (Tesseract); testes novos em `tests/test_precisao.py`.
+- **Próximo passo:** a responsável roda `medir-precisao` no PC e envia o resumo; corrigir as divergências que continuarem.
+
 ### 2026-11-29 — rótulos "extraídos" removidos dos cartões
 
 - **Quem fez:** Agente de IA (Claude), a pedido da Responsável pelo projeto.

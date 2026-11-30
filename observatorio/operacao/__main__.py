@@ -43,6 +43,8 @@
         planilha diária (.xlsx com listas em colapso e coluna Motivo) e CSVs de dúvidas (privada)
     python -m observatorio.operacao aplicar-duvidas --arquivo ARQ.xlsx --autor USUARIO --dados PASTA
         aplica respostas da planilha diária ou CSV de dúvidas com trava de versão e auditoria
+    python -m observatorio.operacao copiar-edicao --data AAAA-MM-DD --dados PASTA
+        copia o PDF da edição do acervo para PASTA\exportacao (para enviar ao chat de Resoluções)
     python -m observatorio.operacao mostrar-ato NUMERO/ANO --dados PASTA
         texto guardado de uma resenha (só leitura; contém nomes; uso privado)
     python -m observatorio.operacao relatorio-republicacao --dados PASTA
@@ -99,7 +101,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="observatorio.operacao", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("comando", choices=["executar", "demonstracao", "publicar-snapshot-publico", "gerar-candidato-snapshot",
                                         "promover-snapshot-publico", "revogar-snapshot-publico", "backup", "restaurar",
-                                        "rotina-diaria", "exportar-csv", "exportar-preliminar", "selecionar-treino", "diagnostico-desconhecidos", "mostrar-ato", "gerar-duvidas", "medir-precisao", "aplicar-duvidas", "variacoes-tec", "relatorio-republicacao", "ficha-treino", "abrir-treino", "gerar-revisao", "aplicar-revisao", "configurar-revisao", "agendar-windows", "prova-coleta", "validar-real", "ouro", "corpus",
+                                        "rotina-diaria", "exportar-csv", "exportar-preliminar", "selecionar-treino", "diagnostico-desconhecidos", "mostrar-ato", "copiar-edicao", "gerar-duvidas", "medir-precisao", "aplicar-duvidas", "variacoes-tec", "relatorio-republicacao", "ficha-treino", "abrir-treino", "gerar-revisao", "aplicar-revisao", "configurar-revisao", "agendar-windows", "prova-coleta", "validar-real", "ouro", "corpus",
                                         "sonda", "coletar-dia", "coletar-intervalo", "cobertura", "reabrir", "liberar-fonte"])
     ap.add_argument("origem", nargs="?")
     ap.add_argument("--dados", default="dados")
@@ -161,6 +163,13 @@ def main(argv=None) -> int:
         r = duvidas_csv.aplicar(a.dados, a.arquivo, a.autor, confirma_pdf=a.confirma_pdf)
         print(json.dumps(r, ensure_ascii=False, indent=2))
         return saida.CONCLUIDO_COM_PENDENCIAS if r.get("recusadas") else saida.SUCESSO
+    if a.comando == "copiar-edicao":
+        from . import copiar_edicao
+        if not a.data:
+            print("informe --data AAAA-MM-DD")
+            return saida.ERRO_DE_USO if hasattr(saida, "ERRO_DE_USO") else 2
+        print(json.dumps(copiar_edicao.copiar(a.dados, a.data), ensure_ascii=False, indent=2))
+        return saida.SUCESSO
     if a.comando == "mostrar-ato":
         from . import mostrar_ato
         print(json.dumps(mostrar_ato.gerar(a.dados, a.origem or ""), ensure_ascii=False, indent=2))

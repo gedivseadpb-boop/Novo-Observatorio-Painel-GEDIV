@@ -85,6 +85,26 @@ class TestePreliminar(unittest.TestCase):
         estado = json.loads((site / "estado-publicacao.json").read_text(encoding="utf-8"))
         self.assertIs(estado["dados_individuais"], False)
         self.assertIs(estado["dados_conferidos"], False)
+        self.assertIn("processosPlanilha:0", html)
+        self.assertIn("body.estado-preliminar .right-pane,body.estado-preliminar #kpiProcUpload{display:none!important}", html)
+        self.assertNotIn("Registros extraídos</span>", html)
+        self.assertNotIn("Deferidos · extraídos", html)
+        self.assertNotIn("Indeferidos · extraídos", html)
+
+    def test_espelhamento_periodo_completo_e_total_processos_planilha(self):
+        from observatorio.painel.exportacao import xlsx
+        from observatorio.processos import planilha as PP
+        rep = PP.Processos(self.pasta / PP.ARQUIVO_BANCO)
+        arq_xlsx = xlsx({"Processos": [["Processo", "Servidor"], ["SAD-PSE-2099/90001", "PESSOA FICTICIA UM"],
+                                       ["SAD-PSE-2099/90002", "PESSOA FICTICIA DOIS"]]})
+        rep.importar(arq_xlsx, "dia.xlsx", "admin.ficticia")
+        saida_full = self.pasta / "preliminar-completo.json"
+        r = P.exportar(self.pasta, None, None, saida_full)
+        self.assertEqual(r["registros"], 2)
+        self.assertEqual(r["processos_planilha_total"], 2)
+        texto = saida_full.read_text(encoding="utf-8")
+        self.assertNotIn("PESSOA FICTICIA", texto)
+        self.assertNotIn("SAD-PSE-2099", texto)
 
 
 if __name__ == "__main__":

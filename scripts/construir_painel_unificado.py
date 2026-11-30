@@ -1109,6 +1109,8 @@ function timeline(rows){
 }"""
     assert old_kpis in html
     html = html.replace(old_kpis, new_kpis, 1)
+    # Limpa também o esqueleto estático inicial da faixa de cartões (sem "Registros extraídos" nem "· extraídos")
+    html = html.replace("Registros extraídos", "Decisões").replace("Deferidos · extraídos", "Deferidos").replace("Indeferidos · extraídos", "Indeferidos")
 
     old_axis = """function axisChart(rows){
  let list=[], title='Publicações por assunto',subtitle='Clique na fatia ou na legenda para detalhar';
@@ -2637,6 +2639,7 @@ function openReviewModal(targetType,items){
  const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const A=()=>window.GEDIV_AUTH||{user:()=>null,token:()=>'',headers:x=>x};
  const logado=()=>!!(A().user()||A().token());
+ const pubTotal=()=>{const v=window.GEDIV_DATA&&window.GEDIV_DATA.meta&&window.GEDIV_DATA.meta.processosPlanilha;return typeof v==='number'&&isFinite(v)?v:null;};
  const dataBR=s=>/^\d{4}-\d{2}-\d{2}/.test(s||'')?s.slice(8,10)+'/'+s.slice(5,7)+'/'+s.slice(0,4):(s||'—');
  const momentoBR=s=>{if(!s)return '—';const d=new Date(s);return isNaN(d)?s:d.toLocaleString('pt-BR');};
  const RES={DEFERIDO:'Deferido',INDEFERIDO:'Indeferido',NAO_INFORMADO:'Não informado'};
@@ -2649,6 +2652,13 @@ function openReviewModal(targetType,items){
  }
  function pintarCartao(){
   const b=$('#kpiProcPlan');if(!b)return;
+  if(!logado()){
+   const pt=pubTotal();
+   b.querySelector('.val').textContent=pt===null?'—':String(pt);
+   b.querySelector('.sub').textContent='planilha diária · acumulado';
+   const up=$('#kpiProcUpload');if(up)up.remove();
+   return;
+  }
   const r=cache&&cache.resumo;
   b.querySelector('.val').textContent=r?String(r.total):'—';
   b.querySelector('.sub').textContent=!r?'planilha diária · acumulado':(r.ultima_importacao?`${r.ultima_importacao.novos} novo(s) na última planilha · ${r.publicados_no_doe} no DOE`:'nenhuma planilha importada');
@@ -2664,13 +2674,15 @@ function openReviewModal(targetType,items){
  function garantirCartao(){
   const k=$('#kpis');if(!k)return;
   let b=$('#kpiProcPlan');
-  if(!logado()){if(b){b.remove();k.classList.remove('kpis-8');}const d=$('#procDialog');if(d&&d.open)d.close();const di=$('#procImportDialog');if(di&&di.open)di.close();return;}
+  const pt=pubTotal();
+  if(!logado()&&pt===null){if(b){b.remove();k.classList.remove('kpis-8');}const d=$('#procDialog');if(d&&d.open)d.close();const di=$('#procImportDialog');if(di&&di.open)di.close();return;}
   if(!b){
    b=document.createElement('div');b.className='kpi';b.id='kpiProcPlan';
-   b.innerHTML='<span class="label">'+esc(ROTULO_CARTAO)+'</span><button type="button" id="kpiProcUpload" hidden aria-label="Importar planilha Excel de processos" title="Importar planilha Excel (exige login e senha)"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></button><b class="val">—</b><span class="sub">planilha diária · acumulado</span>';
+   const icone=logado()?'<button type="button" id="kpiProcUpload" hidden aria-label="Importar planilha Excel de processos" title="Importar planilha Excel (exige login e senha)"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></button>':'<span class="marker" aria-hidden="true">■</span>';
+   b.innerHTML='<span class="label">'+esc(ROTULO_CARTAO)+'</span>'+icone+'<b class="val">—</b><span class="sub">planilha diária · acumulado</span>';
    k.appendChild(b);k.classList.add('kpis-8');pintarCartao();
   }
-  if(Date.now()-cacheEm>60000)atualizarResumo();
+  if(logado()&&Date.now()-cacheEm>60000)atualizarResumo();
  }
  function resumoHtml(r){
   const u=r.ultima_importacao;

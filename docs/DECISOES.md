@@ -2,6 +2,10 @@
 
 Formato curto: contexto → decisão → consequência. Decisões novas entram no topo.
 
+## D-31 · Espelhamento público parcial dos indicadores e gráficos, com `Processos (planilha)` só leitura e sem upload (30/11/2026)
+- **Pedido da responsável:** espelhar no site público os mesmos números agregados do painel privado (abas, filtros à esquerda, cartões e gráficos principais), **sem** a lista nominal da direita e **sem** o ícone de upload no cartão `Processos (planilha)` na tela pública.
+- **Como foi feito:** `observatorio/operacao/preliminar.py` passou a incluir `processos_planilha_total` (inteiro agregado, zero PII) e aceitar período completo quando `--inicio`/`--fim` não forem informados; `scripts/preparar_pacote_oficial_pages.py` injeta `meta.processosPlanilha` no pacote público e oculta `.right-pane` e `#kpiProcUpload` no modo `estado-preliminar`; `scripts/construir_painel_unificado.py` exibe o cartão `Processos (planilha)` em modo público **somente com o número total agregado**, sem ícone de upload e não clicável (0 cores novas). Nada foi publicado no site (segue aguardando autorização expressa).
+
 ## D-30 · Seção "Processos (planilha)": Excel diário, acumulativo, com login e senha na importação (29/11/2026)
 - **Pedido da responsável:** nova seção conectada a frontend, backend, planilhas e dados, atualizada todos os dias por importação de Excel; **pedir login e senha para importar**, por ser dado que pode mudar todo o painel. Nome pedido: "Processos" (no cartão ficou "Processos (planilha)" para não confundir com o cartão "Processos" já existente de decisões; o rótulo é a constante `ROTULO_CARTAO` em `scripts/construir_painel_unificado.py`). Planilha modelo: ela envia em 30/11/2026; o importador reconhece colunas por sinônimos e guarda colunas desconhecidas como extras.
 - **Comportamento:** acumulativo (não duplica o processo; vazio não apaga; quem sumiu continua), histórico de campos alterados, cada importação auditada (autor, arquivo, SHA-256, contagens), mesmo arquivo não importa duas vezes. Dados em `processos.sqlite3` (pasta privada, fora do Git). Liga cada processo ao que o Diário Oficial já publicou.

@@ -28,6 +28,12 @@ retome de onde parou. Complementa o `docs/CHECKPOINT.md` (último estado verific
 
 ## Registros
 
+### 2026-11-30 — espelhamento público parcial sem lista nominal e sem botão de upload (D-31)
+
+- **Quem fez:** Agente de IA (Antigravity), a pedido da Responsável pelo projeto.
+- **O que mudou:** `observatorio/operacao/preliminar.py` passou a incluir `processos_planilha_total` (inteiro agregado, zero PII) e aceitar período completo sem `--inicio`/`--fim`; `scripts/preparar_pacote_oficial_pages.py` oculta `.right-pane` e `#kpiProcUpload` no modo público preliminar e injeta `meta.processosPlanilha`; `scripts/construir_painel_unificado.py` renderiza o cartão `Processos (planilha)` no modo público apenas com o total (sem ícone de upload) e limpa o esqueleto inicial de `"extraídos"`. Corrigido teste intermitente de timestamp ZIP em `tests/test_processos_planilha.py`.
+- **Evidência:** `pytest` nos módulos afetados (27 aprovados, 21 subtestes, 0 falhas) e `npm test` (5/5 aprovados); 240 cores HEX, 0 cores novas. Site público intocado.
+- **Próximo passo:** aguardar autorização expressa da responsável para gerar prévia local do espelhamento ou publicar, e receber o Excel-modelo real da seção Processos.
 ### 2026-11-30 — classe de origem em fonte sem mapa de caracteres (resenha 192/2026)
 
 - **Quem fez:** Agente de IA (Claude), a pedido da Responsável pelo projeto.

@@ -454,7 +454,7 @@ document.getElementById('sendBatch').onclick=async()=>{
  <div class="heading-row"><div><div class="eyebrow">ACOMPANHAMENTO GERENCIAL <span> / </span> <span id="breadcrumb">VISÃO GERAL</span></div><h2 id="viewTitle">Visão geral das publicações</h2><p id="viewSubtitle">Explore os resultados e consulte cada publicação na fonte.</p></div><div class="updated"><span>Última geração</span><b id="lastUpdated">2026-10-31 23:34</b></div></div>
  <div class="context-row"><button id="backView" class="back-button" disabled="">← Voltar</button><div id="activeFilters" class="active-filters" aria-label="Filtros ativos"><span>Nenhum filtro ativo</span></div></div>
  <div class="banner"><div class="banner-symbol">i</div><div><strong id="bannerTitle">Dados extraídos · conferência pendente</strong><span id="bannerText">Histórico preservado + lotes reais recebidos. Leitura parcial; cobertura integral desde 01/01/2026 até hoje ainda não homologada. Recebimento manual conectado. Registros automáticos permanecem pendentes; agendamento desativado. Contém dados funcionais; mantenha este arquivo em acesso restrito.</span></div><button id="coverageOpen">Ver cobertura →</button></div>
- <section class="kpis" id="kpis" aria-label="Indicadores da visão"><button class="kpi  " data-card="resenhas" title="Filtrar por Resenhas"><span class="label">Resenhas</span><span class="marker">■</span><b class="val">40</b><span class="sub">publicações distintas</span></button><button class="kpi  " data-card="processes" title="Filtrar por Processos"><span class="label">Processos</span><span class="marker">■</span><b class="val">327</b><span class="sub">processos identificados</span></button><button class="kpi  " data-card="decisions" title="Filtrar por Registros extraídos"><span class="label">Registros extraídos</span><span class="marker">■</span><b class="val">327</b><span class="sub">conferência pendente</span></button><button class="kpi green " data-card="deferidos" title="Filtrar por Deferidos · extraídos"><span class="label">Deferidos · extraídos</span><span class="marker">✓</span><b class="val">279</b><span class="sub">resultado a conferir</span></button><button class="kpi red " data-card="indeferidos" title="Filtrar por Indeferidos · extraídos"><span class="label">Indeferidos · extraídos</span><span class="marker">×</span><b class="val">48</b><span class="sub">resultado a conferir</span></button><button class="kpi amber " data-card="refeitos" disabled="" title="Vinculação documental pendente"><span class="label">Refeitos</span><span class="marker"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg></span><b class="val">—</b><span class="sub">Vínculo ainda pendente</span></button><button class="kpi red " data-card="semEfeito" disabled="" title="Vinculação documental pendente"><span class="label">Sem efeito</span><span class="marker"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg></span><b class="val">—</b><span class="sub">Vínculo ainda pendente</span></button></section>
+ <section class="kpis" id="kpis" aria-label="Indicadores da visão"><button class="kpi  " data-card="resenhas" title="Filtrar por Resenhas"><span class="label">Resenhas</span><span class="marker">■</span><b class="val">40</b><span class="sub">publicações distintas</span></button><button class="kpi  " data-card="processes" title="Filtrar por Processos"><span class="label">Processos</span><span class="marker">■</span><b class="val">327</b><span class="sub">processos identificados</span></button><button class="kpi  " data-card="decisions" title="Filtrar por Decisões"><span class="label">Decisões</span><span class="marker">■</span><b class="val">327</b><span class="sub">conferência pendente</span></button><button class="kpi green " data-card="deferidos" title="Filtrar por Deferidos"><span class="label">Deferidos</span><span class="marker">✓</span><b class="val">279</b><span class="sub">resultado a conferir</span></button><button class="kpi red " data-card="indeferidos" title="Filtrar por Indeferidos"><span class="label">Indeferidos</span><span class="marker">×</span><b class="val">48</b><span class="sub">resultado a conferir</span></button><button class="kpi amber " data-card="refeitos" disabled="" title="Vinculação documental pendente"><span class="label">Refeitos</span><span class="marker"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg></span><b class="val">—</b><span class="sub">Vínculo ainda pendente</span></button><button class="kpi red " data-card="semEfeito" disabled="" title="Vinculação documental pendente"><span class="label">Sem efeito</span><span class="marker"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg></span><b class="val">—</b><span class="sub">Vínculo ainda pendente</span></button></section>
  <div class="workgrid">
   <div class="charts">
    <div class="chart-top">
@@ -2486,6 +2486,7 @@ bind();initHistory();renderMeta();render();
  const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const A=()=>window.GEDIV_AUTH||{user:()=>null,token:()=>'',headers:x=>x};
  const logado=()=>!!(A().user()||A().token());
+ const pubTotal=()=>{const v=window.GEDIV_DATA&&window.GEDIV_DATA.meta&&window.GEDIV_DATA.meta.processosPlanilha;return typeof v==='number'&&isFinite(v)?v:null;};
  const dataBR=s=>/^\d{4}-\d{2}-\d{2}/.test(s||'')?s.slice(8,10)+'/'+s.slice(5,7)+'/'+s.slice(0,4):(s||'—');
  const momentoBR=s=>{if(!s)return '—';const d=new Date(s);return isNaN(d)?s:d.toLocaleString('pt-BR');};
  const RES={DEFERIDO:'Deferido',INDEFERIDO:'Indeferido',NAO_INFORMADO:'Não informado'};
@@ -2498,6 +2499,13 @@ bind();initHistory();renderMeta();render();
  }
  function pintarCartao(){
   const b=$('#kpiProcPlan');if(!b)return;
+  if(!logado()){
+   const pt=pubTotal();
+   b.querySelector('.val').textContent=pt===null?'—':String(pt);
+   b.querySelector('.sub').textContent='planilha diária · acumulado';
+   const up=$('#kpiProcUpload');if(up)up.remove();
+   return;
+  }
   const r=cache&&cache.resumo;
   b.querySelector('.val').textContent=r?String(r.total):'—';
   b.querySelector('.sub').textContent=!r?'planilha diária · acumulado':(r.ultima_importacao?`${r.ultima_importacao.novos} novo(s) na última planilha · ${r.publicados_no_doe} no DOE`:'nenhuma planilha importada');
@@ -2513,13 +2521,15 @@ bind();initHistory();renderMeta();render();
  function garantirCartao(){
   const k=$('#kpis');if(!k)return;
   let b=$('#kpiProcPlan');
-  if(!logado()){if(b){b.remove();k.classList.remove('kpis-8');}const d=$('#procDialog');if(d&&d.open)d.close();const di=$('#procImportDialog');if(di&&di.open)di.close();return;}
+  const pt=pubTotal();
+  if(!logado()&&pt===null){if(b){b.remove();k.classList.remove('kpis-8');}const d=$('#procDialog');if(d&&d.open)d.close();const di=$('#procImportDialog');if(di&&di.open)di.close();return;}
   if(!b){
    b=document.createElement('div');b.className='kpi';b.id='kpiProcPlan';
-   b.innerHTML='<span class="label">'+esc(ROTULO_CARTAO)+'</span><button type="button" id="kpiProcUpload" hidden aria-label="Importar planilha Excel de processos" title="Importar planilha Excel (exige login e senha)"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></button><b class="val">—</b><span class="sub">planilha diária · acumulado</span>';
+   const icone=logado()?'<button type="button" id="kpiProcUpload" hidden aria-label="Importar planilha Excel de processos" title="Importar planilha Excel (exige login e senha)"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></button>':'<span class="marker" aria-hidden="true">■</span>';
+   b.innerHTML='<span class="label">'+esc(ROTULO_CARTAO)+'</span>'+icone+'<b class="val">—</b><span class="sub">planilha diária · acumulado</span>';
    k.appendChild(b);k.classList.add('kpis-8');pintarCartao();
   }
-  if(Date.now()-cacheEm>60000)atualizarResumo();
+  if(logado()&&Date.now()-cacheEm>60000)atualizarResumo();
  }
  function resumoHtml(r){
   const u=r.ultima_importacao;

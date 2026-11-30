@@ -170,7 +170,7 @@ window.GEDIV_READY=(async()=>{
         html = html.replace("isOficialVazio()?'Dados oficiais em validação':edC?", f"isOficialVazio()?{json.dumps(titulo, ensure_ascii=False)}:edC?", 1)
         html = html.replace("isOficialVazio()?'Cobertura das edições ainda não validada. Nenhum número é exibido até a aprovação dos dados.':",
                             f"isOficialVazio()?{json.dumps(texto, ensure_ascii=False)}:", 1)
-        html = html.replace("isOficialVazio()?'Dados oficiais em validação':isAuth?", f"isOficialVazio()?{json.dumps("Preliminar · em conferência", ensure_ascii=False)}:isAuth?", 1)
+        html = html.replace("isOficialVazio()?'Dados oficiais em validação':isAuth?", "isOficialVazio()?" + json.dumps("Preliminar · em conferência", ensure_ascii=False) + ":isAuth?", 1)
         linhas = json.dumps(preliminar["rows"], ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
         eventos = json.dumps(preliminar.get("events") or [], ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
         proc_tot = int(preliminar.get("processos_planilha_total") or 0)

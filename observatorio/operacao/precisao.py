@@ -19,6 +19,7 @@ from contextlib import closing
 from pathlib import Path
 
 from ..painel.exportacao import csv as _csv
+from . import csv_diario as X
 from .revisao_planilha import ler_xlsx
 
 CAMPOS = ("Servidor", "Cargo", "Matricula", "Processo", "Nivel/Classe")
@@ -96,6 +97,10 @@ def medir(arquivo, dados) -> dict:
         i = ix.get(nome)
         return (linha[i] if i is not None and i < len(linha) else "").strip()
 
+    atuais = X._linhas(banco)
+    dup = X._duplicadas(atuais)
+    nivel_de = {r["id"]: X.confianca(r, dup) for r in atuais}
+    por_confianca: dict[str, list[bool]] = {"ALTA": [], "BAIXA": []}
     ok_antes, ok_agora, total = Counter(), Counter(), Counter()
     respostas = Counter()
     sem_correspondencia = regressoes = 0
@@ -119,6 +124,7 @@ def medir(arquivo, dados) -> dict:
             sem_correspondencia += 1
             continue
         corr = corrigidos(pegar(l, "Correcao_se_NAO")) if resp == "NAO" else {}
+        linha_ok = True
         valores_atuais = {"Servidor": reg[2], "Cargo": reg[4], "Matricula": reg[3], "Processo": reg[1], "Nivel/Classe": _nivel(reg[5])}
         for campo in CAMPOS:
             antigo = pegar(l, _COLUNA_PLANILHA[campo])
@@ -130,11 +136,13 @@ def medir(arquivo, dados) -> dict:
             n_ok = _equivale(valores_atuais[campo], gabarito, campo)
             ok_antes[campo] += a_ok
             ok_agora[campo] += n_ok
+            linha_ok = linha_ok and n_ok
             if a_ok and not n_ok:
                 regressoes += 1
             if not n_ok:
                 divergencias.append([pegar(l, "Resenha"), pegar(l, "Data_Publicacao"), reg[7], campo, valores_atuais[campo] or "",
                                      gabarito, "REGRESSÃO (antes certo)" if a_ok else "ainda errado", reg[0]])
+        por_confianca[nivel_de.get(reg[0], "BAIXA")].append(linha_ok)
     por_resenha = Counter(f"{_numero_resenha(d[0])} · {d[3]}" for d in divergencias)
     padroes = Counter(f"lido: {d[4] or '(vazio)'} | certo: {d[5]}" for d in divergencias if d[3] == "Nivel/Classe")
     pct = lambda a, t: round(100 * a / t, 1) if t else None
@@ -154,5 +162,7 @@ def medir(arquivo, dados) -> dict:
             "precisao_por_campo": {c: {"campos_conferidos": total[c], "acerto_antes_%": pct(ok_antes[c], total[c]),
                                        "acerto_agora_%": pct(ok_agora[c], total[c])} for c in CAMPOS},
             "divergencias_ainda_abertas": len(divergencias), "detalhes_privados": str(arq),
+            "linhas_100pct_corretas_por_confianca": {
+                n: {"linhas_conferidas": len(v), "100%_corretas_%": pct(sum(v), len(v))} for n, v in por_confianca.items()},
             "divergencias_por_resenha_e_campo": dict(por_resenha.most_common(15)),
             "nivel_classe_padroes_de_erro": dict(padroes.most_common(15))}

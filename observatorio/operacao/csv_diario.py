@@ -29,9 +29,9 @@ from ..painel.exportacao import csv as _csv
 COLUNAS = ["ID_Decisao", "ID_Resenha", "Data_Publicacao", "Edicao_DOE", "Pagina_PDF", "Link_PDF_Oficial", "Eixo",
            "Modalidade_Progressao", "Grupo_Ocupacional", "Servico_Tempo_Servico", "Numero_Processo", "Servidor",
            "Servidor_Iniciais", "Matricula", "Resultado", "Natureza", "Status_Validacao_GEDIV", "Observacoes",
-           "SHA256_Edicao", "Versao_Regras", "Motivo_Alerta"]
+           "SHA256_Edicao", "Versao_Regras", "Motivo_Alerta", "Confianca"]
 # A versão pública não tem o nome completo nem os alertas internos.
-COLUNAS_PUBLICAS = [c for c in COLUNAS if c not in ("Servidor", "Motivo_Alerta")]
+COLUNAS_PUBLICAS = [c for c in COLUNAS if c not in ("Servidor", "Motivo_Alerta", "Confianca")]
 
 STATUS = {"CONFERIDO": "Validado", "PENDENTE": "Em validação", "REJEITADO": "Excluído do catálogo"}
 _PARTICULAS = {"DA", "DE", "DO", "DAS", "DOS", "E", "D"}
@@ -61,6 +61,41 @@ def mascarar_matricula(matricula: str | None, visiveis: int = 3) -> str:
 
 _PROCESSO_OK = re.compile(r"^[A-Z]{2,6}-(?:PSE|PRC|OFI)-\d{4}[/-]\d{3,9}$|^\d{2,3}\.\d{3}-\d$")
 _MATRICULA_OK = re.compile(r"^\d{2,3}\.?\d{3}-?[\dX]$|^\d{5,8}$")
+
+
+_CLASSES = "ABCDEF"
+_ROMANOS = ("I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X")
+
+
+def _alertas_de_nivel(r: dict) -> list[str]:
+    """Progressão deferida precisa de nível/classe lido e coerente (classe só sobe; A–F ou I–X)."""
+    if r["eixo"] != C.PROGRESSAO or r["resultado"] != "DEFERIDO":
+        return []
+    try:
+        d = json.loads(r.get("detalhe") or "{}")
+    except ValueError:
+        d = {}
+    de, para = d.get("classe_anterior") or d.get("nivel_anterior"), d.get("classe_posterior") or d.get("nivel_atual")
+    if not para:
+        return ["nível/classe não lido"]
+    if de and not d.get("classe_anterior_nao_lida"):
+        escala = _CLASSES if str(para) in _CLASSES else _ROMANOS
+        if str(de) not in escala or str(para) not in escala or escala.index(str(de)) >= escala.index(str(para)):
+            return ["nível/classe incoerente"]
+    return []
+
+
+# Alertas só informativos: não tiram a confiança de uma linha.
+_INFORMATIVOS = ("página lida por OCR", "pendência do classificador")
+_PENDENCIA_INFORMATIVA = ("DEREH", "OCR", "conferir página e colunas", "republic", "pode haver atos não extraídos")
+
+
+def confianca(r: dict, duplicadas: set[str]) -> str:
+    """ALTA: nenhuma regra de consistência disparou (e as pendências do classificador são só informativas).
+    BAIXA: algo precisa de olho humano. Não é garantia de acerto: o acerto por nível é medido contra a conferência."""
+    motivos = [m for m in alertas(r, duplicadas) if m not in _INFORMATIVOS]
+    pend = [p for p in json.loads(r["pendencias"] or "[]") if not any(k.lower() in p.lower() for k in _PENDENCIA_INFORMATIVA)]
+    return "BAIXA" if motivos or pend else "ALTA"
 
 
 def alertas(r: dict, duplicadas: set[str]) -> list[str]:
@@ -97,6 +132,7 @@ def alertas(r: dict, duplicadas: set[str]) -> list[str]:
         m.append("conflito aberto")
     if json.loads(r["pendencias"] or "[]"):
         m.append("pendência do classificador")
+    m += _alertas_de_nivel(r)
     return m
 
 
@@ -108,7 +144,7 @@ def _linhas_brutas(banco: Path) -> list[dict]:
     with closing(sqlite3.connect(f"file:{banco.as_posix()}?mode=ro", uri=True)) as con:
         con.row_factory = sqlite3.Row
         return [dict(r) for r in con.execute(
-            "SELECT d.id, d.pagina, d.processo, d.servidor, d.matricula, d.resultado, d.validacao, d.sha256, d.trecho, "
+            "SELECT d.id, d.pagina, d.processo, d.servidor, d.matricula, d.resultado, d.validacao, d.sha256, d.trecho, d.cargo, d.detalhe, "
             "a.numero, a.sufixo, a.tipo, a.data_publicacao, a.eixo, a.modalidade, a.grupo, a.subcategoria, "
             "a.natureza, a.pendencias, l.numero_edicao, c.versao_regras, "
             "(SELECT MIN(p.url) FROM publicacao p WHERE p.sha256 = d.sha256) AS url, "
@@ -149,6 +185,7 @@ def _valores(r: dict, publica: bool, duplicadas: set[str] = frozenset()) -> list
         "Observacoes": "" if publica else "; ".join(pend),
         "SHA256_Edicao": r["sha256"], "Versao_Regras": r["versao_regras"] or "",
         "Motivo_Alerta": "" if publica else "; ".join(alertas(r, duplicadas)),
+        "Confianca": "" if publica else confianca(r, duplicadas),
     }
     return [linha[c] for c in (COLUNAS_PUBLICAS if publica else COLUNAS)]
 
@@ -169,5 +206,7 @@ def exportar(dados: str | Path) -> dict:
         temporario.write_bytes(_csv(conteudo))
         temporario.replace(destino / nome)          # troca atômica: quem abre o arquivo nunca vê meio CSV
     com_alerta = sum(1 for r in linhas if alertas(r, dup))
+    baixa = sum(1 for r in linhas if confianca(r, dup) == "BAIXA")
     return {"situacao": "GERADO", "pasta": str(destino), "completo": len(linhas), "publico": len(publicas),
-            "com_alerta": com_alerta, "sem_alerta": len(linhas) - com_alerta}
+            "com_alerta": com_alerta, "sem_alerta": len(linhas) - com_alerta,
+            "confianca": {"ALTA": len(linhas) - baixa, "BAIXA": baixa}}

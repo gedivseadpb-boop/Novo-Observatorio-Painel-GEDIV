@@ -28,6 +28,15 @@ retome de onde parou. Complementa o `docs/CHECKPOINT.md` (último estado verific
 
 ## Registros
 
+### 2026-11-30 — releitura de 11/04 funcionou; coluna Confianca (ALTA/BAIXA) no CSV completo
+
+- **Quem fez:** Agente de IA (Claude), a pedido da Responsável pelo projeto.
+- **Resultado medido no PC (237 linhas conferidas, só dúvidas):** Cargo 72,1% → 90,9%; Nível/Classe 68,0% → 79,0%; divergências 119 → 81; Resenha 192 resolvida. `reler-edicoes` agora aceita página por página (`2230c89`).
+- **Pendentes de causa (80 divergências):** resenhas 212 (níveis horizontais vazios), 237 (nome, cargo e nível), 175, 238, 185 e 234; precisam do texto/PDF dessas edições.
+- **O que mudou:** `csv_diario.confianca` (ALTA = nenhuma regra de consistência disparou; BAIXA = precisa de olho humano) e novos alertas "nível/classe não lido" e "nível/classe incoerente" em progressão deferida; coluna `Confianca` só no CSV completo (privado). `medir-precisao` mostra `linhas_100pct_corretas_por_confianca`.
+- **Evidência:** pytest 811 aprovados e 1 falha conhecida (Tesseract).
+- **Próximo passo:** medir quanto das linhas ALTA estão 100% corretas para decidir o quanto dispensar de conferência.
+
 ### 2026-11-30 — ajuste do subtítulo do cabeçalho e da ordem dos cartões da interface
 
 - **Quem fez:** Agente de IA (Antigravity), por pedido explícito da Responsável pelo projeto.

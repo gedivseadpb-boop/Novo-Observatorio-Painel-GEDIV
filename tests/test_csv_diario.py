@@ -97,8 +97,14 @@ class TesteExportacao(unittest.TestCase):
     def test_regras_de_consistencia(self):
         base = {"id": "x", "processo": "SAD-PSE-2026/90301", "matricula": "123.456-7", "servidor": "MARIA SOUZA",
                 "resultado": "DEFERIDO", "eixo": "PROGRESSAO", "modalidade": "VERTICAL", "grupo": "AST",
-                "subcategoria": None, "metodo": "TEXTO", "conflito": 0, "pendencias": "[]"}
+                "subcategoria": None, "metodo": "TEXTO", "conflito": 0, "pendencias": "[]",
+                "detalhe": '{"classe_anterior": "A", "classe_posterior": "B"}'}
         self.assertEqual(X.alertas(base, set()), [])
+        self.assertEqual(X.confianca(base, set()), "ALTA")
+        self.assertEqual(X.alertas(dict(base, detalhe="{}"), set()), ["nível/classe não lido"])
+        self.assertEqual(X.alertas(dict(base, detalhe='{"classe_anterior": "D", "classe_posterior": "B"}'), set()), ["nível/classe incoerente"])
+        self.assertEqual(X.confianca(dict(base, detalhe="{}"), set()), "BAIXA")
+        self.assertEqual(X.confianca(dict(base, metodo="OCR", pendencias='["há páginas lidas por OCR; conferir página e colunas no PDF"]'), set()), "ALTA")
         ruim = dict(base, processo="SAD-PSE-2O26/9O301", matricula="12A45", servidor="MAR1A", resultado="NAO_INFORMADO",
                     grupo=None, metodo="OCR", conflito=1)
         motivos = X.alertas(ruim, {"x"})

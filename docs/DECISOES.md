@@ -2,6 +2,11 @@
 
 Formato curto: contexto → decisão → consequência. Decisões novas entram no topo.
 
+## D-36 · Dados dos servidores completos (sem anonimização) nos CSVs, planilhas e painel — revisão da D-17 (30/11/2026)
+- **Decisão da responsável (revisa D-17):** "Os dados dos servidores (nome, matrícula, processo) entram completos nos CSV, planilhas e painel, como foram publicados no Diário Oficial. NÃO anonimizar nada. São dados já públicos."
+- **Regra de higiene preservada:** não escrever nomes, matrículas, processos ou senhas em mensagens de chat, documentação (`docs/`) ou entre sessões. Nos arquivos de dados e no painel eles entram completos, conforme publicados no DOE-PB.
+- **Publicação no site público:** continua exigindo aprovação expressa ("pode publicar") após mostrar previamente o que vai ao ar.
+
 ## D-35 · Rotina diária adaptada para computador que não fica ligado o dia todo (30/11/2026)
 - **Contexto:** o computador local da responsável pode ficar desligado nos horários agendados (09h04/14h04) ou por vários dias seguidos.
 - **Decisão da responsável:**

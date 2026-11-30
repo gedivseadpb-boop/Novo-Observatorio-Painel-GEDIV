@@ -8,6 +8,12 @@
   - Ordem dos cartões ajustada para: `Resenhas` → `Processos (planilha)` → `Deferidos` → `Indeferidos` → `Decisões` → `Refeitos` → `Sem efeito` → `Processos`.
 - Testes verificados: `python -m unittest discover -s tests -t .` (**831 executados, 14 pulados, 0 falhas**, incluindo `test_subtitulo_e_ordem_dos_cartoes`) e `npm test` (**5/5 aprovados**). **Nada foi publicado no site oficial.**
 
+## Base completa de 2026 atualizada até 30/11, D-36 e correção de sintaxe Python 3.11 (30/11/2026)
+- **Cobertura e carga (`01/01/2026` a `30/11/2026`):** **231 edições** oficiais da A União (`06/01` a `28/11/2026`), 100% lidas e classificadas (`gediv-2026.11.29-7+AST+SFT`, `0` na fila, `0` erros de leitura; `28–30/11` apenas na janela recente de suplementos, sem edição nova listada em 30/11 até o momento).
+- **Entregáveis gerados para a gerência (dados completos, D-36):** `observatorio-completo.csv` (**3.606** decisões vigentes: `2.841` Confiança ALTA, `765` BAIXA), `revisao-pendente.xlsx` (**3.606** linhas), `duvidas-do-dia-2026-11-30.xlsx` (**2.492** decisões em dúvida) e `duvidas-resumo-por-resenha.csv` (**278** grupos).
+- **Correção Python 3.11 (`scripts/preparar_pacote_oficial_pages.py`):** aspas duplas aninhadas dentro de f-string na linha 173 (`"Preliminar · em conferência"`) trocadas por aspas simples, corrigindo o `SyntaxError` no CI em Python 3.11 (`test_pacote_oficial_pages` e `test_preliminar`) sem alterar o comportamento.
+- **Pendente:** aprovação da responsável para commit/push (nenhum commit feito nesta etapa).
+
 ## Rotina diária para PC que não fica ligado o dia todo (D-35, 30/11/2026)
 - `rotina.py` e `__main__.py`: recuperação automática de todas as lacunas desde o último dia `COMPLETO` via cobertura (em blocos de até 30 dias, mantendo `.rotina.lock` e idempotência) + plano XML oficial do Agendador do Windows com `StartWhenAvailable=true`, `MultipleInstancesPolicy=IgnoreNew` e 3ª tarefa `ObservatorioGEDIV-Coleta-Logon` (gatilho ao fazer logon + atraso de 5 min, sem janela). Ainda **não aplicado** nas tarefas do Windows (aguardando `"pode aplicar"`).
 

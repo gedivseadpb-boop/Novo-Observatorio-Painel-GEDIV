@@ -28,6 +28,13 @@ retome de onde parou. Complementa o `docs/CHECKPOINT.md` (último estado verific
 
 ## Registros
 
+### 2026-11-30 — base 2026 atualizada até hoje, D-36 (dados completos sem anonimização) e correção Python 3.11
+
+- **Quem fez:** Agente de IA (Antigravity), a pedido da Responsável pelo projeto.
+- **O que mudou:** (1) registrada **D-36** em `docs/DECISOES.md` (revisando D-17: dados dos servidores entram completos nos CSVs, planilhas e painel, conforme publicados no DOE, mantendo chat e `docs/` sem dados pessoais); (2) verificada cobertura de 01/01 a 30/11/2026 (231 edições oficiais de 06/01 a 28/11/2026, 0 novas listadas até o momento em 30/11, 100% lidas e classificadas) e gerados CSV completo (3.606 linhas), `revisao-pendente.xlsx` (3.606 linhas) e `duvidas-do-dia-2026-11-30.xlsx` (2.492 linhas / 278 grupos); (3) corrigida f-string com aspas duplas aninhadas na linha 173 de `scripts/preparar_pacote_oficial_pages.py` para compatibilidade com Python 3.11 (`test_pacote_oficial_pages` e `test_preliminar`), sem alterar comportamento; (4) cópias datadas atualizadas na pasta de documentos de leitura (D-34). Sem commit/push/publicação (aguardando OK da responsável).
+- **Evidência:** testes locais (`pytest`, `unittest` e `npm test`) executados; CI do GitHub (Python 3.11) será verificado somente após autorização de commit/push.
+- **Próximo passo:** aguardar OK da responsável para commit/push e decisão sobre publicação no site público.
+
 ### 2026-11-30 — rotina diária para PC desligado: `StartWhenAvailable`, gatilho ao logon (+5 min) e recuperação de lacunas pela cobertura (D-35)
 
 - **Quem fez:** Agente de IA (Antigravity), a pedido da Responsável pelo projeto.

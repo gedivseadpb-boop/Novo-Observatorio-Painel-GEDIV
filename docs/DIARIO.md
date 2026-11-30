@@ -28,6 +28,13 @@ retome de onde parou. Complementa o `docs/CHECKPOINT.md` (último estado verific
 
 ## Registros
 
+### 2026-11-30 — ajuste do subtítulo do cabeçalho e da ordem dos cartões da interface
+
+- **Quem fez:** Agente de IA (Antigravity), por pedido explícito da Responsável pelo projeto.
+- **O que mudou:** em `scripts/construir_painel_unificado.py` (e `observatorio/web/unificado/index.html` regenerado), o subtítulo abaixo de `Observatório de Dados GEDIV` passou para `"Eixos Operacionais Progressões e Tempo de Serviço"`, e a ordem dos cartões passou para `Resenhas → Processos (planilha) → Deferidos → Indeferidos → Decisões → Refeitos → Sem efeito → Processos`. Adicionado teste de regressão `test_subtitulo_e_ordem_dos_cartoes` em `tests/test_processos_planilha.py`.
+- **Evidência:** `python -m unittest discover -s tests -t .` (831 executados, 14 pulados, 0 falhas) e `npm test` (5/5 aprovados); 240 cores HEX, 0 cores novas. Site público intocado.
+- **Próximo passo:** recarregar o painel local para conferência visual e aguardar autorização expressa da responsável caso deseje atualizar a prévia estática ou publicar.
+
 ### 2026-11-30 — espelhamento público parcial sem lista nominal e sem botão de upload (D-31)
 
 - **Quem fez:** Agente de IA (Antigravity), a pedido da Responsável pelo projeto.

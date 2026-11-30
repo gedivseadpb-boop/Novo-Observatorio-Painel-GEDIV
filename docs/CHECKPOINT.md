@@ -2,6 +2,12 @@
 
 **Data:** 30/11/2026 (BRT) · **Branch:** `claude/loving-goldberg-j5zhoj` (branch padrão do repositório) · **Release:** [`v1.0.0`](https://github.com/gedivseadpb-boop/Novo-Observatorio-Painel-GEDIV/releases/tag/v1.0.0) no commit `ea07564`
 
+## Ajuste de subtítulo e ordem dos cartões na interface (30/11/2026)
+- Por pedido explícito da responsável, alterado em `scripts/construir_painel_unificado.py` (e regenerado `observatorio/web/unificado/index.html`, 240 cores HEX, 0 cores novas):
+  - Subtítulo abaixo de `Observatório de Dados GEDIV` trocado de `"Publicações, progressões e tempo de serviço"` para `"Eixos Operacionais Progressões e Tempo de Serviço"`.
+  - Ordem dos cartões ajustada para: `Resenhas` → `Processos (planilha)` → `Deferidos` → `Indeferidos` → `Decisões` → `Refeitos` → `Sem efeito` → `Processos`.
+- Testes verificados: `python -m unittest discover -s tests -t .` (**831 executados, 14 pulados, 0 falhas**, incluindo `test_subtitulo_e_ordem_dos_cartoes`) e `npm test` (**5/5 aprovados**). **Nada foi publicado no site oficial.**
+
 ## Espelhamento público parcial (D-31, 30/11/2026)
 - Implementado o espelhamento público 100% agregado (`preliminar.py`, `preparar_pacote_oficial_pages.py`, `construir_painel_unificado.py`): leva o período completo e `processos_planilha_total` (sem nenhum dado pessoal), oculta `.right-pane` e `#kpiProcUpload` no modo público, e exibe o cartão `Processos (planilha)` somente com o número total (sem upload). **Nada foi publicado no site** (aguarda autorização expressa da responsável).
 - Testes verificados: `test_preliminar.py`, `test_processos_planilha.py`, `test_integracao_unificada.py`, `test_uiux_perfis_rbac.py` (**27 aprovados, 21 subtestes, 0 falhas**) e `npm test` (**5/5 aprovados**, 240 cores HEX, 0 cores novas).

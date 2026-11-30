@@ -1089,12 +1089,12 @@ function timeline(rows){
   const pubSub=v=>v==null?'Protegido (< 5) ou restrito':'agregado público (≥ 5)';
   const cards=[
    ['resenhas','Resenhas',pRes,pubSub(pRes),'■',''],
-   ['processes','Processos',pProc,pubSub(pProc),'■',''],
-   ['decisions','Decisões',pDec,pubSub(pDec),'■',''],
    ['deferidos','Deferidos',pDef,pDef!=null&&pDec?`${pct(pDef,pDec)} do total · público`:pubSub(pDef),'✓','green'],
    ['indeferidos','Indeferidos',pInd,pInd!=null&&pDec?`${pct(pInd,pDec)} do total · público`:pubSub(pInd),'×','red'],
+   ['decisions','Decisões',pDec,pubSub(pDec),'■',''],
    ['refeitos','Refeitos',pRef,pubSub(pRef),'<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>','amber'],
-   ['semEfeito','Sem efeito',pSe,pubSub(pSe),'<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>','red']
+   ['semEfeito','Sem efeito',pSe,pubSub(pSe),'<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>','red'],
+   ['processes','Processos',pProc,pubSub(pProc),'■','']
   ];
   $('#kpis').innerHTML=cards.map(([id,label,value,sub,icon,color])=>`<button class="kpi ${color}" data-card="${id}" ${value==null?'disabled':'aria-disabled="true" style="cursor:default"'} title="Modo público: indicadores agregados protegidos"><span class="label">${esc(label)}</span><span class="marker" aria-hidden="true">${icon}</span><b class="val">${value==null?'—':value}</b><span class="sub">${esc(sub)}</span></button>`).join('');
   return;
@@ -1104,13 +1104,32 @@ function timeline(rows){
  const decSub=`${m.servers||0} serv. (${m.benefitedServers||0} benef.)${m.naoInformado?` · ${m.naoInformado} NI`:''} · ${preliminary?'não homologado':'conferidas'}`;
  const refSub=`${m.republicacoes||0} rep. · ${m.retificacoes||0} ret.${m.correcoes?` · ${m.correcoes} corr.`:''}${preliminary?' · a conferir':''}`;
  const seSub=preliminary?`${m.semEfeito||0} evento(s) · a conferir`:`${m.semEfeito||0} ato(s) · ${m.decisoesSemEfeito||0} dec. atingida(s)`;
- const cards=[['resenhas','Resenhas',m.resenhas,'publicações distintas','■',''],['processes','Processos',m.processes,procSub,'■',''],['decisions','Decisões',m.decisions,decSub,'■',''],['deferidos','Deferidos',m.deferidos,`${pct(m.deferidos,total)} do total · ${preliminary?'a conferir':'conferidas'}`,'✓','green'],['indeferidos','Indeferidos',m.indeferidos,`${pct(m.indeferidos,total)} do total · ${preliminary?'a conferir':'conferidas'}`,'×','red'],['refeitos','Refeitos',m.refeitos,refSub,'<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>','amber'],['semEfeito','Sem efeito',m.semEfeito,seSub,'<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>','red']];
+ const cards=[['resenhas','Resenhas',m.resenhas,'publicações distintas','■',''],['deferidos','Deferidos',m.deferidos,`${pct(m.deferidos,total)} do total · ${preliminary?'a conferir':'conferidas'}`,'✓','green'],['indeferidos','Indeferidos',m.indeferidos,`${pct(m.indeferidos,total)} do total · ${preliminary?'a conferir':'conferidas'}`,'×','red'],['decisions','Decisões',m.decisions,decSub,'■',''],['refeitos','Refeitos',m.refeitos,refSub,'<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>','amber'],['semEfeito','Sem efeito',m.semEfeito,seSub,'<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>','red'],['processes','Processos',m.processes,procSub,'■','']];
  $('#kpis').innerHTML=cards.map(([id,label,value,sub,icon,color])=>{const active=(id==='deferidos'&&S.merit==='deferido')||(id==='indeferidos'&&S.merit==='indeferido')||S.card===id;return `<button class="kpi ${color} ${active?'active':''}" data-card="${id}" ${value==null?'disabled':''} title="${value==null?'Vinculação documental pendente':'Filtrar por '+esc(label)}"><span class="label">${esc(label)}</span><span class="marker" aria-hidden="true">${icon}</span><b class="val">${value==null?'—':value}</b><span class="sub">${value==null?'Vínculo ainda pendente':esc(sub)}</span></button>`;}).join('');
 }"""
     assert old_kpis in html
     html = html.replace(old_kpis, new_kpis, 1)
     # Limpa também o esqueleto estático inicial da faixa de cartões (sem "Registros extraídos" nem "· extraídos")
     html = html.replace("Registros extraídos", "Decisões").replace("Deferidos · extraídos", "Deferidos").replace("Indeferidos · extraídos", "Indeferidos")
+    # Subtítulo do cabeçalho atualizado por solicitação expressa da responsável (30/11/2026)
+    old_subtitulo = "<h1>Observatório de Dados GEDIV</h1><p>Publicações, progressões e tempo de serviço</p>"
+    new_subtitulo = "<h1>Observatório de Dados GEDIV</h1><p>Eixos Operacionais Progressões e Tempo de Serviço</p>"
+    assert old_subtitulo in html
+    html = html.replace(old_subtitulo, new_subtitulo, 1)
+    # Reordena também o esqueleto estático inicial da faixa de cartões (Resenhas -> Deferidos -> Indeferidos -> Decisões -> Refeitos -> Sem efeito -> Processos)
+    m_kpis_estatico = re.search(r'(<section class="kpis" id="kpis"[^>]*>)(.*?)(</section>)', html, re.S)
+    assert m_kpis_estatico
+    botoes_estaticos = {
+        m.group(1): m.group(0)
+        for m in re.finditer(r'<button class="kpi [^"]*" data-card="([^"]+)"[^>]*>.*?</button>', m_kpis_estatico.group(2), re.S)
+    }
+    ordem_estatica = ["resenhas", "deferidos", "indeferidos", "decisions", "refeitos", "semEfeito", "processes"]
+    assert all(k in botoes_estaticos for k in ordem_estatica)
+    html = (
+        html[:m_kpis_estatico.start(2)]
+        + "".join(botoes_estaticos[k] for k in ordem_estatica)
+        + html[m_kpis_estatico.end(2):]
+    )
 
     old_axis = """function axisChart(rows){
  let list=[], title='Publicações por assunto',subtitle='Clique na fatia ou na legenda para detalhar';
@@ -2680,7 +2699,9 @@ function openReviewModal(targetType,items){
    b=document.createElement('div');b.className='kpi';b.id='kpiProcPlan';
    const icone=logado()?'<button type="button" id="kpiProcUpload" hidden aria-label="Importar planilha Excel de processos" title="Importar planilha Excel (exige login e senha)"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></button>':'<span class="marker" aria-hidden="true">■</span>';
    b.innerHTML='<span class="label">'+esc(ROTULO_CARTAO)+'</span>'+icone+'<b class="val">—</b><span class="sub">planilha diária · acumulado</span>';
-   k.appendChild(b);k.classList.add('kpis-8');pintarCartao();
+   const resCard=k.querySelector('[data-card="resenhas"]');
+   if(resCard&&resCard.nextSibling)k.insertBefore(b,resCard.nextSibling);else k.appendChild(b);
+   k.classList.add('kpis-8');pintarCartao();
   }
   if(logado()&&Date.now()-cacheEm>60000)atualizarResumo();
  }

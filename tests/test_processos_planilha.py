@@ -206,6 +206,18 @@ class TesteHtmlDoPainel(unittest.TestCase):
             self.assertIn(trecho, html)
         self.assertNotIn('id="procAbrirImport"', html)
 
+    def test_subtitulo_e_ordem_dos_cartoes(self):
+        import re
+        html = (Path(__file__).resolve().parents[1] / "observatorio" / "web" / "unificado" / "index.html").read_text(encoding="utf-8")
+        self.assertIn("<h1>Observatório de Dados GEDIV</h1><p>Eixos Operacionais Progressões e Tempo de Serviço</p>", html)
+        self.assertNotIn("Publicações, progressões e tempo de serviço", html)
+        m = re.search(r'<section class="kpis" id="kpis"[^>]*>(.*?)</section>', html, re.S)
+        self.assertIsNotNone(m)
+        ordem_estatica = re.findall(r'data-card="([^"]+)"', m.group(1))
+        self.assertEqual(ordem_estatica, ["resenhas", "deferidos", "indeferidos", "decisions", "refeitos", "semEfeito", "processes"])
+        self.assertIn("const resCard=k.querySelector('[data-card=\"resenhas\"]');", html)
+        self.assertIn("k.insertBefore(b,resCard.nextSibling)", html)
+
 
 if __name__ == "__main__":
     unittest.main()

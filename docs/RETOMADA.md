@@ -100,3 +100,11 @@ Atualize `docs/CHECKPOINT.md` (data, o que foi feito, evidência) e faça commit
 - **A ponte é o repositório** (`CHECKPOINT`, `RETOMADA`, `DIARIO`, `DECISOES`): o que não está lá, o outro chat não sabe. Resumo do dia: `docs/RESUMO_FIM_DO_DIA_2026-11-30.md`.
 
 - **30/11/2026 — Fim do dia:** site com prévia de novembro só totais; 3.606 decisões; CI verde; leitor melhorou (Cargo 90,9%, Nível/Classe 79,0%); amostra de 30 linhas ALTA para ela conferir amanhã. **Amanhã, em ordem:** (1) colar o resultado da releitura do ano; (2) conferir a amostra e informar o limite de erro; (3) "pode publicar" só se quiser publicar dados.
+
+## Comando guardado para amanhã (01/12/2026) — NÃO executar antes do pedido dela
+Texto guardado como a responsável enviou (30/11/2026, chegou cortado no fim):
+
+> Leia docs/RETOMADA.md e docs/CHECKPOINT.md e suba o painel privad
+
+- **Leitura provável:** "…e suba o painel privado" (o texto terminou em "privad"). Ao receber o pedido amanhã, confirmar com ela o que "subir" significa (ligar o painel local em `http://127.0.0.1:8000/painel/` ou colocar o painel privado no ar fora do PC, que ainda está em estudo: Google Drive ou Cloudflare Access) antes de agir.
+- **Não fazer sem autorização dela:** deploy, mudança de DNS ou infraestrutura, e publicar dados no site.

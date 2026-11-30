@@ -28,6 +28,12 @@ retome de onde parou. Complementa o `docs/CHECKPOINT.md` (último estado verific
 
 ## Registros
 
+### 2026-11-30 — comando guardado para amanhã
+
+- **Quem fez:** Agente de IA (Claude), a pedido da Responsável pelo projeto.
+- **O que mudou:** texto do pedido para 01/12 gravado em `docs/RETOMADA.md` (seção "Comando guardado para amanhã"). Nada foi executado.
+- **Próximo passo:** amanhã, ler RETOMADA e CHECKPOINT e confirmar com ela o que significa "subir o painel privado" antes de agir.
+
 ### 2026-11-30 — registro de fim do dia
 
 - **Quem fez:** Agente de IA (Claude), a pedido da Responsável pelo projeto (via chat de Dúvidas).

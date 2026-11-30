@@ -2651,16 +2651,23 @@ bind();initHistory();renderMeta();render();
 
 <style id="login-gate-css">
 body.login-obrigatorio-ativo #shell,body.login-obrigatorio-ativo .header-right{display:none!important}
-.login-gate{min-height:calc(100vh - 96px);display:flex;align-items:center;justify-content:center;padding:24px 16px}
-.login-gate[hidden]{display:none!important}
-.login-gate-card{width:100%;max-width:440px;background:#fff;border:1px solid #dce8f3;border-radius:14px;padding:28px 26px;box-shadow:0 8px 24px rgba(10,36,74,.08)}
-.login-gate-card h2{margin:6px 0 4px;font-size:20px;color:#175ca8}
-.login-gate-sub{margin:0 0 16px;font-size:12px;opacity:.85}
-.login-gate-media{margin:0 0 14px;border-radius:10px;overflow:hidden}
+.login-gate{min-height:calc(100vh - 96px);display:flex;align-items:center;justify-content:center;padding:32px 16px}
+.login-gate[hidden],.login-gate form[hidden],.login-gate [hidden]{display:none!important}
+.login-gate-card{width:100%;max-width:420px;background:#fff;border:1px solid #dce8f3;border-radius:14px;padding:32px 28px;box-shadow:0 8px 24px rgba(10,36,74,.08)}
+.login-gate-card h2{margin:6px 0 6px;font-size:22px;color:#175ca8}
+.login-gate-sub{margin:0 0 20px;font-size:13px;opacity:.85}
+.login-gate-media{margin:0 0 16px;border-radius:10px;overflow:hidden}
 .login-gate-media img{display:block;width:100%;height:auto}
-.login-gate-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px}
-.login-gate-actions button[type="submit"]{background:#1265ef;color:#fff;border:1px solid #1265ef;border-radius:8px;padding:9px 16px;font-weight:600;cursor:pointer}
+.login-gate form{display:flex;flex-direction:column;gap:14px}
+.login-gate label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:#175ca8}
+.login-gate input[type="text"],.login-gate input[type="email"],.login-gate input[type="password"]{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #dce8f3;border-radius:8px;background:#fff;font-size:14px;font-weight:400;outline:none}
+.login-gate input:focus-visible{border-color:#1265ef;box-shadow:0 0 0 3px #ecf4ff}
+.login-gate-actions{display:flex;flex-direction:column;gap:10px;margin-top:6px}
+.login-gate-actions button[type="submit"]{width:100%;background:#1265ef;color:#fff;border:1px solid #1265ef;border-radius:8px;padding:11px 16px;font-size:14px;font-weight:600;cursor:pointer}
 .login-gate-actions button[type="submit"]:hover,.login-gate-actions button[type="submit"]:focus-visible{background:#175ca8;border-color:#175ca8;outline:2px solid #62a3ff}
+.login-gate-actions button[type="button"]{width:100%;background:#ecf4ff;color:#175ca8;border:1px solid #dce8f3;border-radius:8px;padding:9px 14px;font-size:13px;font-weight:600;cursor:pointer}
+.login-gate-actions button[type="button"]:hover,.login-gate-actions button[type="button"]:focus-visible{border-color:#62a3ff;outline:2px solid #62a3ff}
+#gateStatus{margin:14px 0 0;font-size:13px;min-height:18px}
 @media print{#loginGate{display:none!important}}
 </style>
 <script id="login-gate-js">

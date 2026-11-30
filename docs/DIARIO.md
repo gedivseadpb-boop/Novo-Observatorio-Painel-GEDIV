@@ -28,6 +28,13 @@ retome de onde parou. Complementa o `docs/CHECKPOINT.md` (último estado verific
 
 ## Registros
 
+### 2026-11-30 — tela inicial exclusiva de login, regra de senha (8+ com 4 requisitos) e recuperação por e-mail (D-32)
+
+- **Quem fez:** Agente de IA (Antigravity), por decisão da Responsável pelo projeto.
+- **O que mudou:** `observatorio/web/contas.py` passou a aceitar login por e-mail (com migração automática da coluna `email`), exigir senha com mínimo 8 caracteres contendo letra minúscula, letra maiúscula, número e caractere especial, e gerenciar tokens temporários (SHA-256, 30 min) para recuperação de senha; `observatorio/web/usuarios.py` ganhou suporte a e-mail na criação/edição via PowerShell; `observatorio/web/servidor.py` ganhou `POST /api/recuperar-senha` e `POST /api/redefinir-senha` com envio gratuito via SMTP padrão (`GEDIV_SMTP_*`, fora do Git); `scripts/construir_painel_unificado.py` (e `index.html` regenerado, 240 cores HEX, 0 novas) passou a exibir somente o cabeçalho e o cartão central de login (`#loginGate`, sem painel público e sem "Criar Conta", com espaço `#loginGateMedia` para imagem futura) e ocultar uploads para a camada `gerencia`.
+- **Evidência:** `python -m unittest discover -s tests -t .` (834 executados, 14 pulados, 0 falhas) e `npm test` (5/5 aprovados). Site oficial intocado.
+- **Próximo passo:** configurar variáveis gratuitas de SMTP quando desejar testar o envio real de e-mail, cadastrar os 3 admins via PowerShell, escolher a imagem da tela de login e, quando o servidor definitivo (D-11) estiver pronto, apontar o domínio no Registro.br com autorização expressa.
+
 ### 2026-11-30 — ajuste do subtítulo do cabeçalho e da ordem dos cartões da interface
 
 - **Quem fez:** Agente de IA (Antigravity), por pedido explícito da Responsável pelo projeto.

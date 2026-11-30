@@ -218,6 +218,15 @@ class TesteHtmlDoPainel(unittest.TestCase):
         self.assertIn("const resCard=k.querySelector('[data-card=\"resenhas\"]');", html)
         self.assertIn("k.insertBefore(b,resCard.nextSibling)", html)
 
+    def test_tela_inicial_somente_login_sem_criar_conta(self):
+        html = (Path(__file__).resolve().parents[1] / "observatorio" / "web" / "unificado" / "index.html").read_text(encoding="utf-8")
+        for trecho in ('id="loginGate"', 'id="gateLoginForm"', 'id="gateRecForm"', 'id="gateRedefForm"',
+                       'id="loginGateMedia"', "Recuperar Senha", "/api/recuperar-senha", "/api/redefinir-senha",
+                       "login-obrigatorio-ativo"):
+            self.assertIn(trecho, html)
+        self.assertNotIn("Criar conta", html)
+        self.assertNotIn("Criar Conta", html)
+
 
 if __name__ == "__main__":
     unittest.main()

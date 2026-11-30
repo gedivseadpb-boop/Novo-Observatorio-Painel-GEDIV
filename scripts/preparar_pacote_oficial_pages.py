@@ -172,9 +172,10 @@ window.GEDIV_READY=(async()=>{
                             f"isOficialVazio()?{json.dumps(texto, ensure_ascii=False)}:", 1)
         html = html.replace("isOficialVazio()?'Dados oficiais em validação':isAuth?", f"isOficialVazio()?{json.dumps("Preliminar · em conferência", ensure_ascii=False)}:isAuth?", 1)
         linhas = json.dumps(preliminar["rows"], ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+        eventos = json.dumps(preliminar.get("events") or [], ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
         proc_tot = int(preliminar.get("processos_planilha_total") or 0)
-        extra = ("d.dashboard=Object.assign({},d.dashboard,{defaultScope:'pendente'});"
-                 f"d.meta=Object.assign({{}},d.meta,{{verifiedAt:{json.dumps(preliminar['gerado_em'])},version:'Preliminar · em conferência',processosPlanilha:{proc_tot}}});")
+        extra = (f"d.events={eventos};d.dashboard=Object.assign({{}},d.dashboard,{{defaultScope:'pendente'}});"
+                 f"d.meta=Object.assign({{}},d.meta,{{semBaseCarregada:false,verifiedAt:{json.dumps(preliminar['gerado_em'])},version:'Preliminar · em conferência',processosPlanilha:{proc_tot}}});")
         html = html.replace("d.rows=__ROWS__;", f"window.GEDIV_PRELIMINAR=true;d.rows={linhas};" + "__EXTRA__", 1)
         html = html.replace(" window.GEDIV_DATA=d;\n return d;\n})();", " window.GEDIV_DATA=d;\n return d;\n})();", 1)
         html = html.replace("__EXTRA__", "", 1)

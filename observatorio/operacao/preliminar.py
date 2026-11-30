@@ -47,6 +47,9 @@ class Recusado(ValueError):
     pass
 
 
+EVENTO_CAMPOS = ("id", "act", "suggestedAct", "date", "type", "validation", "decisoesVinculadas")
+
+
 def validar(pacote: dict) -> dict:
     """Verificação fechada: só campos permitidos, nada individual, só decisões em conferência do período."""
     if pacote.get("estado") != "PRELIMINAR":
@@ -66,6 +69,12 @@ def validar(pacote: dict) -> dict:
             raise Recusado(f"decisão fora do período autorizado: {r['date']}")
         if r.get("validation") != "pendente" or r.get("natureza") != "original":
             raise Recusado("só decisões originais em conferência entram no preliminar")
+    for ev in pacote.get("events") or []:
+        extras_ev = set(ev) - set(EVENTO_CAMPOS)
+        if extras_ev:
+            raise Recusado(f"campos de evento não permitidos: {sorted(extras_ev)}")
+        if ev.get("decisoesVinculadas"):
+            raise Recusado("evento preliminar não deve expor decisões individuais")
     if "processos_planilha_total" in pacote:
         tot = pacote["processos_planilha_total"]
         if isinstance(tot, bool) or not isinstance(tot, int) or tot < 0:
@@ -84,7 +93,9 @@ def exportar(dados, inicio: date | None, fim: date | None, saida) -> dict:
     pasta = Path(dados)
     banco = Banco(pasta / "observatorio.sqlite3")
     try:
-        linhas = indicadores.painel(banco, {"escopo": "pendente"}, indicadores.GERENCIA_PERFIL)["linhas"]
+        proj = indicadores.painel(banco, {"escopo": "pendente"}, indicadores.GERENCIA_PERFIL)
+        linhas = proj["linhas"]
+        eventos_brutos = proj.get("eventos") or []
     finally:
         banco.fechar()
     arq_proc = pasta / proc_planilha.ARQUIVO_BANCO
@@ -108,12 +119,36 @@ def exportar(dados, inicio: date | None, fim: date | None, saida) -> dict:
         limpa.update({c: "" for c in VAZIOS})
         limpa.update(process=codigo, date=d, detalhe=detalhe_seguro(r.get("detalhe")), retificacoesAplicadas=[], conflitoAberto=False)
         rows.append(limpa)
+    _TIPO_EV = {
+        "REPUBLICACAO": "Republicação",
+        "RETIFICACAO": "Retificação",
+        "CORRECAO": "Correção",
+        "TORNADO_SEM_EFEITO": "Tornado sem efeito",
+    }
+    events = []
+    for ev in eventos_brutos:
+        ed = (ev.get("data_publicacao") or "")[:10]
+        if not ed or not inicio <= date.fromisoformat(ed) <= fim:
+            continue
+        est = ev.get("estado") or "PENDENTE_VINCULACAO"
+        if est == "REJEITADO":
+            continue
+        val_ev = "conferido" if est == "VINCULADO" else "pendente"
+        events.append({
+            "id": ev.get("id") or "",
+            "act": ev.get("ato_original_id") or "",
+            "suggestedAct": ev.get("ato_sugerido_id") or "",
+            "date": ed,
+            "type": _TIPO_EV.get(ev.get("tipo") or "", ev.get("tipo") or ""),
+            "validation": val_ev,
+            "decisoesVinculadas": [],
+        })
     pacote = {"estado": "PRELIMINAR", "versao": VERSAO, "periodo": {"inicio": inicio.isoformat(), "fim": fim.isoformat()},
               "gerado_em": datetime.now(timezone.utc).isoformat(timespec="seconds"),
               "processos_planilha_total": int(total_planilha),
               "aviso": "Dados PRELIMINARES, em conferência pela GEDIV: extraídos automaticamente do Diário Oficial e "
                        "ainda não conferidos. Podem mudar. Nenhum dado individual é publicado.",
-              "autorizacao": "D-16 (responsável pelo projeto, 28/11/2026)", "rows": rows}
+              "autorizacao": "D-16 (responsável pelo projeto, 28/11/2026)", "rows": rows, "events": events}
     resumo = validar(pacote)
     destino = Path(saida)
     destino.parent.mkdir(parents=True, exist_ok=True)

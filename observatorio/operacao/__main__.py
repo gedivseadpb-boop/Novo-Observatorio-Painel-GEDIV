@@ -103,7 +103,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="observatorio.operacao", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("comando", choices=["executar", "demonstracao", "publicar-snapshot-publico", "gerar-candidato-snapshot",
                                         "promover-snapshot-publico", "revogar-snapshot-publico", "backup", "restaurar",
-                                        "rotina-diaria", "exportar-csv", "exportar-preliminar", "selecionar-treino", "diagnostico-desconhecidos", "mostrar-ato", "reler-edicoes", "copiar-edicao", "gerar-duvidas", "medir-precisao", "aplicar-duvidas", "variacoes-tec", "relatorio-republicacao", "ficha-treino", "abrir-treino", "gerar-revisao", "aplicar-revisao", "configurar-revisao", "agendar-windows", "prova-coleta", "validar-real", "ouro", "corpus",
+                                        "rotina-diaria", "exportar-csv", "exportar-preliminar", "selecionar-treino", "diagnostico-desconhecidos", "mostrar-ato", "reler-edicoes", "tentativas", "copiar-edicao", "gerar-duvidas", "medir-precisao", "aplicar-duvidas", "variacoes-tec", "relatorio-republicacao", "ficha-treino", "abrir-treino", "gerar-revisao", "aplicar-revisao", "configurar-revisao", "agendar-windows", "prova-coleta", "validar-real", "ouro", "corpus",
                                         "sonda", "coletar-dia", "coletar-intervalo", "cobertura", "reabrir", "liberar-fonte"])
     ap.add_argument("origem", nargs="?")
     ap.add_argument("--dados", default="dados")
@@ -171,6 +171,13 @@ def main(argv=None) -> int:
             print("informe --data AAAA-MM-DD")
             return saida.ERRO_DE_USO if hasattr(saida, "ERRO_DE_USO") else 2
         print(json.dumps(copiar_edicao.copiar(a.dados, a.data), ensure_ascii=False, indent=2))
+        return saida.SUCESSO
+    if a.comando == "tentativas":
+        from . import tentativas
+        if not (a.inicio and a.fim):
+            print("informe --inicio AAAA-MM-DD e --fim AAAA-MM-DD")
+            return saida.USO_INCORRETO
+        print(json.dumps(tentativas.listar(a.dados, a.inicio, a.fim), ensure_ascii=False, indent=2))
         return saida.SUCESSO
     if a.comando == "reler-edicoes":
         from . import reler

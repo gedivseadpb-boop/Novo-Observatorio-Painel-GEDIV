@@ -28,6 +28,14 @@ retome de onde parou. Complementa o `docs/CHECKPOINT.md` (último estado verific
 
 ## Registros
 
+### 2026-11-30 — classe de origem em fonte sem mapa de caracteres (resenha 192/2026)
+
+- **Quem fez:** Agente de IA (Claude), a pedido da Responsável pelo projeto.
+- **Causa achada (com o PDF do DOE de 11/04/2026, p. 4):** em tabelas de Progressão Vertical, a célula da classe de origem usa fonte sem mapa de caracteres e sai como `(cid:36)` (36 = A ... 41 = F; código do glifo = caractere - 29). O leitor tratava isso como ilegível, relia por OCR e perdia a classe (e cortava o cargo em "ADMINISTRAT"). Além disso a célula fica 2-3 pt abaixo da linha, o que invertia as letras ("E A").
+- **O que mudou:** `observatorio/leitura/leitor.py` ganhou `_decodificar_classes` (só palavra inteira, de 36 a 41, e só em página com a coluna "Classe"; alinha com a classe de destino). Teste: `tests/test_classe_cid.py`. Resultado na página real: Resenha 192, 20 decisões, todas A → B/C/D/E, cargo completo, grupo AST. Novo comando `copiar-edicao` (copia o PDF de uma edição do acervo).
+- **Evidência:** pytest 806 aprovados e 1 falha conhecida (Tesseract).
+- **Próximo passo:** na base real, reler as edições com pendência (`executar --refazer-pendentes`) e rodar `medir-precisao` de novo; a precisão de Nível/Classe estava em 68%.
+
 ### 2026-11-30 — medição de precisão contra a conferência humana
 
 - **Quem fez:** Agente de IA (Claude), a pedido da Responsável pelo projeto.

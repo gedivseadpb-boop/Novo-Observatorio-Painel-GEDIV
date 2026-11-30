@@ -484,9 +484,32 @@ def _reguas(pagina) -> list[tuple[float, float, float]]:
     return reguas
 
 
+_CID_CLASSE = re.compile(r"^\(cid:(3[6-9]|4[01])\)$")
+
+
+def _decodificar_classes(brutas: list) -> list:
+    """Em tabelas de Progressão Vertical, a fonte de uma célula pode não ter mapa de caracteres: a letra da classe sai
+    como "(cid:36)" (36 = "A", 37 = "B", ... 41 = "F": código do glifo = código do caractere - 29). Só se decodifica
+    a palavra INTEIRA, de 36 a 41, em página que tem a coluna "Classe" (resenha 192/2026, DOE de 11/04/2026)."""
+    if not any(w["text"].upper() == "CLASSE" for w in brutas):
+        return brutas
+    saida = []
+    for w in brutas:
+        m = _CID_CLASSE.match(w["text"])
+        if not m:
+            saida.append(w)
+            continue
+        # A célula da classe de origem costuma estar 2-3 pt mais baixa que o resto da linha: sem alinhar com a classe de
+        # destino (a célula à direita), a linha sairia com as duas letras trocadas ("E A" em vez de "A E").
+        vizinha = min((v for v in brutas if w["x0"] < v["x0"] <= w["x0"] + 60 and abs(v["top"] - w["top"]) <= 6
+                       and re.fullmatch(r"[A-F]", v["text"])), key=lambda v: abs(v["top"] - w["top"]), default=None)
+        saida.append({**w, "text": chr(int(m.group(1)) + 29), **({"top": vizinha["top"]} if vizinha else {})})
+    return saida
+
+
 def _ler_uma_pagina(numero: int, pagina) -> dict:
     largura = float(pagina.width)
-    brutas = pagina.extract_words(x_tolerance_ratio=TOLERANCIA_X_PROPORCIONAL)
+    brutas = _decodificar_classes(pagina.extract_words(x_tolerance_ratio=TOLERANCIA_X_PROPORCIONAL))
     _marcar_fontes_suspeitas(pagina, brutas)
     # Etapa 05.3.5: regiões de texto em contorno. As que não têm texto nativo legível dentro vão ao OCR; as palavras
     # ilegíveis ("(cid:N)") que estiverem dentro delas saem já aqui, para não desviarem a página para a releitura de

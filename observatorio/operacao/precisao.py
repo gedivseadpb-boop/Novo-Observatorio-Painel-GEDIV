@@ -50,6 +50,16 @@ def corrigidos(texto: str) -> dict[str, str]:
     return saida
 
 
+def _equivale(valor: str, gabarito: str, campo: str) -> bool:
+    """Igualdade sem acento e pontuação. Em Nível/Classe, se o gabarito traz SÓ a classe de destino ("D"), a leitura
+    mais completa ("A → D") também vale: não é erro ler a classe de origem além do que a conferência registrou."""
+    if _norm(valor) == _norm(gabarito):
+        return True
+    if campo == "Nivel/Classe" and re.fullmatch(r"[A-F]|[IVX]{1,4}", gabarito.strip().upper()):
+        return bool(re.search(r"→\s*" + re.escape(gabarito.strip().upper()) + r"\s*$", (valor or "").strip().upper()))
+    return False
+
+
 def _nivel(detalhe) -> str:
     try:
         d = json.loads(detalhe or "{}")
@@ -116,8 +126,8 @@ def medir(arquivo, dados) -> dict:
             if not gabarito:
                 continue
             total[campo] += 1
-            a_ok = _norm(antigo) == _norm(gabarito)
-            n_ok = _norm(valores_atuais[campo]) == _norm(gabarito)
+            a_ok = _equivale(antigo, gabarito, campo)
+            n_ok = _equivale(valores_atuais[campo], gabarito, campo)
             ok_antes[campo] += a_ok
             ok_agora[campo] += n_ok
             if a_ok and not n_ok:

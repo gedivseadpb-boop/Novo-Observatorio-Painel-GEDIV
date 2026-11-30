@@ -59,3 +59,12 @@ class TesteLinhaFalsa(unittest.TestCase):
         arq.write_bytes(xlsx({"corrigida": [cab, ["zz", "Resenha 1/2026", "SAD-PSE-2026/1", "NAO", "FULANO — não é servidor"]]}))
         r = P.medir(arq, pasta)
         self.assertEqual(r["linhas_falsas_nao_e_servidor"], {"conferidas": 1, "ainda_na_base": 0})
+
+
+class TesteEquivalencia(unittest.TestCase):
+    def test_leitura_mais_completa_da_classe_nao_e_erro(self):
+        self.assertTrue(P._equivale("A → D", "D", "Nivel/Classe"))
+        self.assertTrue(P._equivale("II → IV", "IV", "Nivel/Classe"))
+        self.assertFalse(P._equivale("A → E", "D", "Nivel/Classe"))
+        self.assertFalse(P._equivale("A → D", "A → E", "Nivel/Classe"))
+        self.assertFalse(P._equivale("A → D", "D", "Cargo"))

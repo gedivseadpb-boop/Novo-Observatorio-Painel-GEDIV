@@ -2,6 +2,13 @@
 
 Formato curto: contexto → decisão → consequência. Decisões novas entram no topo.
 
+## D-34 · Regra permanente de cópia da documentação em `C:\GEDIV\documentos` (30/11/2026)
+- **Decisão da responsável:**
+  1. Toda documentação nova ou alterada (`docs/*.md`) deve ganhar também uma cópia em `C:\GEDIV\documentos` com a data no nome do arquivo (`AAAA-MM-DD_<NOME>.md`), **sem dados pessoais e sem a frase-senha**.
+  2. Ao terminar cada etapa, listar os arquivos novos dessa pasta e o caminho completo, para a responsável subir ao Google Drive.
+  3. A versão oficial é sempre a do repositório (`docs/`); `C:\GEDIV\documentos` é apenas cópia de leitura.
+  4. **Nunca** colocar nada de `C:\GEDIV\dados` nem de `C:\GEDIV\chaves` em `C:\GEDIV\documentos`.
+
 ## D-33 · Backup cifrado ampliado (diário leve vs completo), cópia para Google Drive, retenção segura e verificação semanal (30/11/2026)
 - **Contexto:** proteger o projeto contra falha do computador local sem custo, mantendo a cifra AES-256-GCM + scrypt e a restauração exclusivamente em pasta nova.
 - **Decisão da responsável:**

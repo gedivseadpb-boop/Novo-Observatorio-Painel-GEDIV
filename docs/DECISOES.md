@@ -2,6 +2,14 @@
 
 Formato curto: contexto → decisão → consequência. Decisões novas entram no topo.
 
+## D-35 · Rotina diária adaptada para computador que não fica ligado o dia todo (30/11/2026)
+- **Contexto:** o computador local da responsável pode ficar desligado nos horários agendados (09h04/14h04) ou por vários dias seguidos.
+- **Decisão da responsável:**
+  1. As tarefas do Agendador do Windows passam a ser definidas em **XML oficial v1.2** com `<StartWhenAvailable>true</StartWhenAvailable>` (roda assim que possível após horário perdido), `<MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>` e `<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>`, mantendo execução sem janela (`pythonw.exe`).
+  2. Ganham um **3º gatilho extra** (`ObservatorioGEDIV-Coleta-Logon`): **ao fazer logon**, com atraso de **5 minutos** (`<Delay>PT5M</Delay>`).
+  3. A rotina consulta a cobertura (`janela_por_cobertura`) para recuperar **todas as lacunas desde o último dia `COMPLETO`** (dividindo automaticamente em blocos de até 30 dias quando a ausência superar 31 dias), mantendo a trava `.rotina.lock` e a idempotência.
+- **Limite:** a aplicação nas tarefas do Windows (`agendar-windows --aplicar`) só é executada após apresentação prévia do plano/XML e `"pode aplicar"` expresso da responsável.
+
 ## D-34 · Regra permanente de cópia da documentação em `C:\GEDIV\documentos` (30/11/2026)
 - **Decisão da responsável:**
   1. Toda documentação nova ou alterada (`docs/*.md`) deve ganhar também uma cópia em `C:\GEDIV\documentos` com a data no nome do arquivo (`AAAA-MM-DD_<NOME>.md`), **sem dados pessoais e sem a frase-senha**.

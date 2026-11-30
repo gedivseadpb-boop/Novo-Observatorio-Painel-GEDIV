@@ -8,6 +8,9 @@
   - Ordem dos cartões ajustada para: `Resenhas` → `Processos (planilha)` → `Deferidos` → `Indeferidos` → `Decisões` → `Refeitos` → `Sem efeito` → `Processos`.
 - Testes verificados: `python -m unittest discover -s tests -t .` (**831 executados, 14 pulados, 0 falhas**, incluindo `test_subtitulo_e_ordem_dos_cartoes`) e `npm test` (**5/5 aprovados**). **Nada foi publicado no site oficial.**
 
+## Rotina diária para PC que não fica ligado o dia todo (D-35, 30/11/2026)
+- `rotina.py` e `__main__.py`: recuperação automática de todas as lacunas desde o último dia `COMPLETO` via cobertura (em blocos de até 30 dias, mantendo `.rotina.lock` e idempotência) + plano XML oficial do Agendador do Windows com `StartWhenAvailable=true`, `MultipleInstancesPolicy=IgnoreNew` e 3ª tarefa `ObservatorioGEDIV-Coleta-Logon` (gatilho ao fazer logon + atraso de 5 min, sem janela). Ainda **não aplicado** nas tarefas do Windows (aguardando `"pode aplicar"`).
+
 ## Backup cifrado ampliado, cópia para Drive, retenção segura e `docs/RECUPERACAO.md` (D-33, 30/11/2026)
 - `backup.py`, `rotina.py` e `__main__.py`: backup diário leve (`--leve`: bancos `observatorio.sqlite3`, `contas.sqlite3`, `processos.sqlite3` + pastas `treino/`, `revisao/`, `exportacao/`, sem `acervo/`), backup completo (`--completo`, sob demanda ou no máximo 1x/semana), `--estimar`, cópia para `GEDIV_BACKUP_DRIVE_DIR`, retenção segura (14 diários + 4 semanais, modo `--simular`, aborta se o último falhar na verificação) e comando semanal `verificar-backup`. Guia completo em `docs/RECUPERACAO.md`. Aguardando aprovação da responsável antes do commit.
 

@@ -26,6 +26,51 @@ from . import saida
 
 HORARIOS_PADRAO = ("09:04", "14:04")          # America/Sao_Paulo; minuto 04 evita o pico do minuto zero
 NOME_TAREFA = "ObservatorioGEDIV-Coleta"
+ATRASO_LOGON_MIN = 5
+MAX_DIAS_BLOCO = 30                           # coletar-intervalo recusa intervalos > 31 dias
+
+
+def _blocos_de_coleta(inicio: date, fim: date, max_dias: int = MAX_DIAS_BLOCO) -> list[tuple[date, date]]:
+    if inicio > fim:
+        return [(fim, fim)]
+    blocos: list[tuple[date, date]] = []
+    atual = inicio
+    while atual <= fim:
+        limite = min(fim, atual + timedelta(days=max_dias - 1))
+        blocos.append((atual, limite))
+        atual = limite + timedelta(days=1)
+    return blocos
+
+
+def janela_por_cobertura(pasta: Path, fontes: tuple[str, ...], hoje: date, dias_recuo: int = 3) -> date:
+    """Descobre o início da coleta usando a cobertura: volta até o dia seguinte ao último dia COMPLETO
+    (no mínimo `dias_recuo` dias antes de `hoje`), para recuperar todas as lacunas se o PC ficou desligado."""
+    padrao = hoje - timedelta(days=dias_recuo)
+    banco_path = pasta / "observatorio.sqlite3"
+    if not banco_path.is_file() or banco_path.stat().st_size == 0:
+        return padrao
+    try:
+        from . import aquisicao
+        import sqlite3
+        from contextlib import closing
+        with closing(sqlite3.connect(f"file:{banco_path.resolve().as_posix()}?mode=ro", uri=True)) as con:
+            row = con.execute("SELECT MIN(data_publicacao) FROM publicacao WHERE data_publicacao IS NOT NULL").fetchone()
+        inicio_busca = date.fromisoformat(row[0][:10]) if row and row[0] else date(hoje.year, 1, 1)
+        if inicio_busca > hoje:
+            return padrao
+        manifesto = aquisicao.cobertura(str(pasta), list(fontes), inicio_busca, hoje)
+        completos = [
+            date.fromisoformat(d["data"])
+            for d in (manifesto.get("dias") or [])
+            if d.get("estado") == "COMPLETO" and d.get("data")
+        ]
+        if not completos:
+            return padrao
+        ultimo_completo = max(completos)
+        retomada = ultimo_completo + timedelta(days=1)
+        return min(padrao, retomada)
+    except Exception:
+        return padrao
 
 
 class RotinaEmAndamento(RuntimeError):
@@ -104,9 +149,18 @@ def executar(dados: str | Path, *, fontes=("auniao",), dias_recuo: int = 3, reve
             return codigo
 
         fonte_args = [x for f in fontes for x in ("--fonte", f)]
-        inicio = (hoje - timedelta(days=dias_recuo)).isoformat()
-        rc_coleta = etapa("coleta", ["coletar-intervalo", *fonte_args, "--inicio", inicio, "--fim", hoje.isoformat(),
-                                     "--dados", str(pasta)])
+        inicio_data = janela_por_cobertura(pasta, fontes, hoje, dias_recuo=dias_recuo)
+        inicio = inicio_data.isoformat()
+        blocos = _blocos_de_coleta(inicio_data, hoje)
+        rc_coleta = saida.SUCESSO
+        for idx, (b_ini, b_fim) in enumerate(blocos, 1):
+            nome_etapa = "coleta" if len(blocos) == 1 else f"coleta_bloco_{idx}"
+            rc_bloco = etapa(nome_etapa, ["coletar-intervalo", *fonte_args, "--inicio", b_ini.isoformat(),
+                                          "--fim", b_fim.isoformat(), "--dados", str(pasta)])
+            if rc_bloco != saida.SUCESSO:
+                rc_coleta = rc_bloco
+                if rc_bloco in (saida.FALHA, saida.NAO_EXECUTADO):
+                    break
         if reverificar_dias > 0 and rc_coleta == saida.SUCESSO:
             etapa("reverificacao", ["coletar-intervalo", "--reverificar", *fonte_args,
                                     "--inicio", (hoje - timedelta(days=reverificar_dias)).isoformat(),
@@ -138,7 +192,7 @@ def executar(dados: str | Path, *, fontes=("auniao",), dias_recuo: int = 3, reve
     finally:
         trava.unlink(missing_ok=True)
     aceitos = (None, saida.SUCESSO, saida.CONCLUIDO_COM_PENDENCIAS)
-    falhas_posteriores = [e for e in etapas if e["etapa"] != "coleta" and e["codigo"] not in aceitos]
+    falhas_posteriores = [e for e in etapas if not e["etapa"].startswith("coleta") and e["codigo"] not in aceitos]
     if falhas_posteriores:
         codigo = saida.FALHA
     elif rc_coleta not in (saida.SUCESSO, saida.CONCLUIDO_COM_PENDENCIAS):
@@ -185,3 +239,104 @@ def comandos_agendamento_windows(script: str | Path, horarios=HORARIOS_PADRAO) -
     acao = str(script) if str(script).startswith('"') else f'"{script}"'    # aceita um caminho ou uma ação já pronta
     return [["schtasks", "/Create", "/F", "/SC", "DAILY", "/ST", h, "/TN", f"{NOME_TAREFA}-{h.replace(':', '')}",
              "/TR", acao] for h in horarios]
+
+
+def xml_tarefa_windows(
+    executavel: str,
+    argumentos: str,
+    horario: str | None = None,
+    *,
+    ao_logon: bool = False,
+    atraso_logon_min: int = ATRASO_LOGON_MIN,
+) -> str:
+    """XML oficial do Agendador de Tarefas do Windows (v1.2):
+    - StartWhenAvailable = true (executa assim que possível após um horário perdido);
+    - MultipleInstancesPolicy = IgnoreNew (evita concorrência junto com .rotina.lock);
+    - DisallowStartIfOnBatteries = false (também roda em notebook na bateria);
+    - gatilho diário por horário e/ou gatilho ao fazer logon com atraso de 5 minutos (PT5M).
+    """
+    from xml.sax.saxutils import escape
+    gatilhos = []
+    if horario:
+        gatilhos.append(
+            "    <CalendarTrigger>\n"
+            f"      <StartBoundary>2026-01-01T{escape(horario)}:00</StartBoundary>\n"
+            "      <Enabled>true</Enabled>\n"
+            "      <ScheduleByDay>\n"
+            "        <DaysInterval>1</DaysInterval>\n"
+            "      </ScheduleByDay>\n"
+            "    </CalendarTrigger>"
+        )
+    if ao_logon:
+        gatilhos.append(
+            "    <LogonTrigger>\n"
+            f"      <Delay>PT{int(atraso_logon_min)}M</Delay>\n"
+            "      <Enabled>true</Enabled>\n"
+            "    </LogonTrigger>"
+        )
+    if not gatilhos:
+        raise ValueError("informe horario e/ou ao_logon=True")
+    return (
+        '<?xml version="1.0" encoding="UTF-16"?>\r\n'
+        '<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">\r\n'
+        "  <Triggers>\r\n"
+        + "\r\n".join(gatilhos).replace("\n", "\r\n") + "\r\n"
+        "  </Triggers>\r\n"
+        "  <Settings>\r\n"
+        "    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\r\n"
+        "    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\r\n"
+        "    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\r\n"
+        "    <AllowHardTerminate>true</AllowHardTerminate>\r\n"
+        "    <StartWhenAvailable>true</StartWhenAvailable>\r\n"
+        "    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>\r\n"
+        "    <Enabled>true</Enabled>\r\n"
+        "    <Hidden>false</Hidden>\r\n"
+        "  </Settings>\r\n"
+        '  <Actions Context="Author">\r\n'
+        "    <Exec>\r\n"
+        f"      <Command>{escape(executavel)}</Command>\r\n"
+        f"      <Arguments>{escape(argumentos)}</Arguments>\r\n"
+        "    </Exec>\r\n"
+        "  </Actions>\r\n"
+        "</Task>\r\n"
+    )
+
+
+def plano_agendamento_windows(
+    dados: str | Path,
+    python: str | None = None,
+    repositorio: str | Path | None = None,
+    horarios=HORARIOS_PADRAO,
+    atraso_logon_min: int = ATRASO_LOGON_MIN,
+) -> list[dict]:
+    """Plano completo de tarefas do Windows via XML: horários diários + gatilho extra ao fazer logon (+5 min),
+    todos com StartWhenAvailable=true e execução silenciosa (pythonw.exe)."""
+    import ntpath
+    py = str(python or sys.executable)
+    pythonw = (ntpath.join(ntpath.dirname(py), "pythonw.exe")
+               if ntpath.basename(py).lower() == "python.exe" else py)
+    repo = str(repositorio or Path(__file__).resolve().parents[2])
+    lancador = ntpath.join(repo, "scripts", "gediv_rotina_windows.pyw")
+    argumentos = f'"{lancador}" --dados "{dados}"'
+    pasta_xml = Path(dados) / "rotina"
+    plano: list[dict] = []
+    for h in horarios:
+        nome = f"{NOME_TAREFA}-{h.replace(':', '')}"
+        arq_xml = pasta_xml / f"{nome}.xml"
+        plano.append({
+            "tarefa": nome,
+            "gatilho": f"diário às {h} (StartWhenAvailable=true)",
+            "xml_arquivo": str(arq_xml),
+            "xml": xml_tarefa_windows(pythonw, argumentos, horario=h),
+            "comando": ["schtasks", "/Create", "/F", "/TN", nome, "/XML", str(arq_xml)],
+        })
+    nome_logon = f"{NOME_TAREFA}-Logon"
+    arq_logon = pasta_xml / f"{nome_logon}.xml"
+    plano.append({
+        "tarefa": nome_logon,
+        "gatilho": f"ao fazer logon com atraso de {int(atraso_logon_min)} min (StartWhenAvailable=true)",
+        "xml_arquivo": str(arq_logon),
+        "xml": xml_tarefa_windows(pythonw, argumentos, ao_logon=True, atraso_logon_min=atraso_logon_min),
+        "comando": ["schtasks", "/Create", "/F", "/TN", nome_logon, "/XML", str(arq_logon)],
+    })
+    return plano

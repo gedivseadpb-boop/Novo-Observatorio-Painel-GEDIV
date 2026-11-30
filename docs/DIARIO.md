@@ -28,6 +28,13 @@ retome de onde parou. Complementa o `docs/CHECKPOINT.md` (último estado verific
 
 ## Registros
 
+### 2026-11-30 — rotina diária para PC desligado: `StartWhenAvailable`, gatilho ao logon (+5 min) e recuperação de lacunas pela cobertura (D-35)
+
+- **Quem fez:** Agente de IA (Antigravity), a pedido da Responsável pelo projeto.
+- **O que mudou:** `observatorio/operacao/rotina.py` ganhou `janela_por_cobertura()` e `_blocos_de_coleta()` (recupera todas as lacunas desde o último dia `COMPLETO` em blocos de até 30 dias, mantendo `.rotina.lock` e idempotência), além de `xml_tarefa_windows()` e `plano_agendamento_windows()` (3 tarefas via XML oficial: 09h04, 14h04 e gatilho extra ao fazer logon com atraso de 5 minutos, todas com `StartWhenAvailable=true`, `MultipleInstancesPolicy=IgnoreNew` e `pythonw.exe`); `observatorio/operacao/__main__.py` atualizado para usar o plano XML em `agendar-windows` (simulação por padrão); testes fictícios adicionados em `tests/test_rotina_diaria.py`; registrada D-35 em `docs/DECISOES.md`. Nenhuma tarefa do Windows foi alterada ainda (aguardando "pode aplicar").
+- **Evidência:** suíte completa `python -m unittest discover -s tests -t .` executada após as alterações.
+- **Próximo passo:** apresentar o plano/XML exato das 3 tarefas do Windows e aguardar "pode aplicar" da responsável.
+
 ### 2026-11-30 — backup cifrado ampliado (leve/completo), cópia para Drive, retenção segura e `docs/RECUPERACAO.md` (D-33)
 
 - **Quem fez:** Agente de IA (Antigravity), a pedido da Responsável pelo projeto.

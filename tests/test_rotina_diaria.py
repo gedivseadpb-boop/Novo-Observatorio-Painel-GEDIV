@@ -121,6 +121,46 @@ class TesteAgendamentoWindows(unittest.TestCase):
             if __import__("os").name != "nt":
                 self.assertEqual(main(["agendar-windows", "--dados", t, "--aplicar"]), saida.USO_INCORRETO)
 
+    def test_plano_xml_tem_start_when_available_e_logon_com_atraso_5_min(self):
+        plano = rotina.plano_agendamento_windows(
+            r"C:\GEDIV\dados", python=r"C:\Py\python.exe", repositorio=r"C:\GEDIV\repo"
+        )
+        self.assertEqual(
+            [p["tarefa"] for p in plano],
+            ["ObservatorioGEDIV-Coleta-0904", "ObservatorioGEDIV-Coleta-1404", "ObservatorioGEDIV-Coleta-Logon"],
+        )
+        for item in plano:
+            self.assertIn("<StartWhenAvailable>true</StartWhenAvailable>", item["xml"])
+            self.assertIn("<MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>", item["xml"])
+            self.assertIn("pythonw.exe", item["xml"])
+            self.assertEqual(item["comando"][:4], ["schtasks", "/Create", "/F", "/TN"])
+            self.assertIn("/XML", item["comando"])
+        self.assertIn("<LogonTrigger>", plano[2]["xml"])
+        self.assertIn("<Delay>PT5M</Delay>", plano[2]["xml"])
+
+    def test_recuperacao_de_lacunas_longas_em_blocos_de_ate_30_dias(self):
+        with tempfile.TemporaryDirectory() as t:
+            dados = Path(t) / "dados"
+            chamadas = []
+
+            def falso(args):
+                chamadas.append(args)
+                (dados / "observatorio.sqlite3").touch()
+                return 0
+
+            # Simula PC desligado por 45 dias desde o último dia COMPLETO (2026-10-10 até 2026-11-25)
+            with mock.patch.object(rotina, "janela_por_cobertura", return_value=date(2026, 10, 11)), \
+                 mock.patch.object(rotina, "_cli", side_effect=falso):
+                r = rotina.executar(dados, hoje=date(2026, 11, 25))
+            coletas = [c for c in chamadas if c[0] == "coletar-intervalo" and "--reverificar" not in c]
+            self.assertEqual(len(coletas), 2)
+            self.assertEqual(coletas[0][coletas[0].index("--inicio") + 1], "2026-10-11")
+            self.assertEqual(coletas[0][coletas[0].index("--fim") + 1], "2026-11-09")
+            self.assertEqual(coletas[1][coletas[1].index("--inicio") + 1], "2026-11-10")
+            self.assertEqual(coletas[1][coletas[1].index("--fim") + 1], "2026-11-25")
+            self.assertEqual(r["janela"], {"inicio": "2026-10-11", "fim": "2026-11-25"})
+            self.assertEqual(r["codigo_de_saida"], saida.SUCESSO)
+
 
 if __name__ == "__main__":
     unittest.main()

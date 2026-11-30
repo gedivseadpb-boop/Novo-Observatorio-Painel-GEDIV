@@ -341,28 +341,35 @@ def main(argv=None) -> int:
             print(json.dumps(r, ensure_ascii=False, indent=2))
             return r["codigo_de_saida"]
         from pathlib import Path as _Path
-        script = _Path(a.dados).resolve() / "gediv-rotina.cmd"
-        conteudo = rotina.script_windows(_Path(a.dados).resolve())
-        acao = rotina.acao_oculta_windows(_Path(a.dados).resolve())
-        comandos = rotina.comandos_agendamento_windows(acao)
+        dados_resolvido = _Path(a.dados).resolve()
+        script = dados_resolvido / "gediv-rotina.cmd"
+        conteudo = rotina.script_windows(dados_resolvido)
+        acao = rotina.acao_oculta_windows(dados_resolvido)
+        plano = rotina.plano_agendamento_windows(dados_resolvido)
+        comandos = [item["comando"] for item in plano]
         if a.aplicar:
-            (script.parent / "rotina").mkdir(parents=True, exist_ok=True)
-            script.write_text(conteudo, encoding="utf-8", newline="")
             import os as _os
             import subprocess
             if _os.name != "nt":
                 print(json.dumps({"resultado": "RECUSADO", "erro": "--aplicar só funciona no Windows"}, ensure_ascii=False))
                 return saida.USO_INCORRETO
-            for c in comandos:
-                if subprocess.run(c).returncode != 0:
-                    print(json.dumps({"resultado": "FALHA_AO_CRIAR_TAREFA", "tarefa": c[c.index("/TN") + 1],
+            (script.parent / "rotina").mkdir(parents=True, exist_ok=True)
+            script.write_text(conteudo, encoding="utf-8", newline="")
+            for item in plano:
+                _Path(item["xml_arquivo"]).write_text(item["xml"], encoding="utf-16")
+                if subprocess.run(item["comando"]).returncode != 0:
+                    print(json.dumps({"resultado": "FALHA_AO_CRIAR_TAREFA", "tarefa": item["tarefa"],
                                       "orientacao": "Se apareceu 'Acesso negado': abra o PowerShell com o botão direito > "
                                                     "'Executar como administrador' e rode o comando de novo."},
                                      ensure_ascii=False, indent=2))
                     return saida.FALHA
-        print(json.dumps({"resultado": "TAREFAS_CRIADAS" if a.aplicar else "SIMULACAO", "acao_sem_janela": acao,
-                          "script_manual": str(script), "comandos": comandos},
-                         ensure_ascii=False, indent=2))
+        print(json.dumps({
+            "resultado": "TAREFAS_CRIADAS" if a.aplicar else "SIMULACAO",
+            "acao_sem_janela": acao,
+            "script_manual": str(script),
+            "tarefas": [{"tarefa": i["tarefa"], "gatilho": i["gatilho"], "xml_arquivo": i["xml_arquivo"]} for i in plano],
+            "comandos": comandos,
+        }, ensure_ascii=False, indent=2))
         return saida.SUCESSO
     if a.comando in ("backup", "verificar-backup", "restaurar"):
         import os as _os

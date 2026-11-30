@@ -15,6 +15,26 @@ from datetime import date
 from pathlib import Path
 
 
+_RUIM = lambda q: q not in ("OK", "VAZIA")
+
+
+def mesclar_paginas(antigas, novas) -> tuple[list[dict], list[int]]:
+    """Página por página: usa a nova, exceto onde ela PIORA (qualidade boa -> ruim, ou texto que sumiu): ali mantém a antiga.
+    Assim uma página que melhorou não é descartada por causa de outra que piorou na mesma edição."""
+    velhas = {int(p["numero"]): dict(p) for p in antigas or []}
+    saida, mantidas = [], []
+    for p in novas:
+        v = velhas.get(int(p["numero"]))
+        piorou = v is not None and ((not _RUIM(v["qualidade"]) and _RUIM(p["qualidade"]))
+                                    or ((v["texto"] or "").strip() and not (p["texto"] or "").strip()))
+        if piorou:
+            saida.append({k: v.get(k) for k in ("numero", "metodo", "colunas", "texto", "qualidade", "confianca", "palavras")})
+            mantidas.append(int(p["numero"]))
+        else:
+            saida.append(p)
+    return saida, mantidas
+
+
 def reler(dados, inicio: date, fim: date) -> dict:
     from ..leitura import leitor as L
     from ..nucleo.acervo import Acervo
@@ -39,6 +59,9 @@ def reler(dados, inicio: date, fim: date) -> dict:
                 resultado["erros"] += 1
                 banco.registrar_leitura(sha, "ERRO", L.VERSAO, [], None, None, f"{type(e).__name__}: {e}"[:300])
                 continue
+            lido["paginas"], mantidas = mesclar_paginas(banco.paginas(sha), lido["paginas"])
+            if mantidas:
+                resultado["paginas_antigas_mantidas"] = resultado.get("paginas_antigas_mantidas", 0) + len(mantidas)
             inconsistencias = L.conferir_com_a_origem(lido, banco.origens(sha)) + L.avisos_do_arquivo(lido["paginas"])
             pendencia = inconsistencias or any(p["qualidade"] not in ("OK", "VAZIA") for p in lido["paginas"])
             comparacao = banco.registrar_leitura(sha, "LIDA_COM_PENDENCIAS" if pendencia else "LIDA", L.VERSAO, lido["paginas"],

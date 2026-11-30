@@ -38,3 +38,14 @@ class TesteReler(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TesteMesclar(unittest.TestCase):
+    def test_pagina_que_piorou_mantem_a_antiga_e_a_que_melhorou_vale(self):
+        def pg(n, texto, q="OK"):
+            return {"numero": n, "metodo": "TEXTO", "colunas": 1, "texto": texto, "qualidade": q, "confianca": None, "palavras": 5}
+        antigas = [pg(4, "velho quatro", "INCONSISTENTE"), pg(5, "velho cinco", "OK")]
+        novas = [pg(4, "novo quatro", "OK"), pg(5, "novo cinco", "INCONSISTENTE")]
+        merged, mantidas = R.mesclar_paginas(antigas, novas)
+        self.assertEqual([m["texto"] for m in merged], ["novo quatro", "velho cinco"])
+        self.assertEqual(mantidas, [5])

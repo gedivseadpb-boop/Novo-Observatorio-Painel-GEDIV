@@ -1,6 +1,10 @@
 # Checkpoint — último estado verificado
 
-**Data:** 29/11/2026 (BRT) · **Branch:** `claude/loving-goldberg-j5zhoj` (branch padrão do repositório) · **Release:** [`v1.0.0`](https://github.com/gedivseadpb-boop/Novo-Observatorio-Painel-GEDIV/releases/tag/v1.0.0) no commit `ea07564`
+**Data:** 30/11/2026 (BRT) · **Branch:** `claude/loving-goldberg-j5zhoj` (branch padrão do repositório) · **Release:** [`v1.0.0`](https://github.com/gedivseadpb-boop/Novo-Observatorio-Painel-GEDIV/releases/tag/v1.0.0) no commit `ea07564`
+
+## Espelhamento público parcial (D-31, 30/11/2026)
+- Implementado o espelhamento público 100% agregado (`preliminar.py`, `preparar_pacote_oficial_pages.py`, `construir_painel_unificado.py`): leva o período completo e `processos_planilha_total` (sem nenhum dado pessoal), oculta `.right-pane` e `#kpiProcUpload` no modo público, e exibe o cartão `Processos (planilha)` somente com o número total (sem upload). **Nada foi publicado no site** (aguarda autorização expressa da responsável).
+- Testes verificados: `test_preliminar.py`, `test_processos_planilha.py`, `test_integracao_unificada.py`, `test_uiux_perfis_rbac.py` (**27 aprovados, 21 subtestes, 0 falhas**) e `npm test` (**5/5 aprovados**, 240 cores HEX, 0 cores novas).
 
 ## Seção "Processos (planilha)" com importação diária de Excel (D-30, 29/11/2026)
 - Cartão na faixa de indicadores (só gerência autenticada; **corpo do cartão não clicável** e **upload exclusivo pelo pequeno ícone no canto superior direito** para contas admin), janela de confirmação com login/senha + envio do Excel, lista/busca/filtro pós-importação, vínculo com resenhas do Diário Oficial e modelo vazio para baixar. Importação acumulativa e auditada em `processos.sqlite3` (commits `ab7f39e`, `429dc77`, `fefd333`). Testes: 807 aprovados (`pytest`), 5/5 (`npm test`), 0 cores novas; verificado no navegador com base de demonstração. Handoff consolidado em `docs/HANDOFF_CLAUDE_2026-11-29.md`. **Falta:** Excel-modelo real da responsável (30/11), confirmação sobre remover `"extraídos"` dos cartões e sobre retirar o aviso `"só DEREH"` da planilha de dúvidas.

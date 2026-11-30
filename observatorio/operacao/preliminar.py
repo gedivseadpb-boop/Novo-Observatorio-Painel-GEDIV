@@ -66,6 +66,10 @@ def validar(pacote: dict) -> dict:
             raise Recusado(f"decisão fora do período autorizado: {r['date']}")
         if r.get("validation") != "pendente" or r.get("natureza") != "original":
             raise Recusado("só decisões originais em conferência entram no preliminar")
+    if "processos_planilha_total" in pacote:
+        tot = pacote["processos_planilha_total"]
+        if isinstance(tot, bool) or not isinstance(tot, int) or tot < 0:
+            raise Recusado("processos_planilha_total deve ser inteiro não negativo")
     texto = json.dumps(pacote, ensure_ascii=False)
     for padrao, motivo in PROIBIDOS:
         if padrao.search(texto):
@@ -73,14 +77,23 @@ def validar(pacote: dict) -> dict:
     return {"registros": len(pacote["rows"]), "periodo": pacote["periodo"]}
 
 
-def exportar(dados, inicio: date, fim: date, saida) -> dict:
+def exportar(dados, inicio: date | None, fim: date | None, saida) -> dict:
     from ..nucleo.banco import Banco
     from ..painel import adaptador, indicadores
-    banco = Banco(Path(dados) / "observatorio.sqlite3")
+    from ..processos import planilha as proc_planilha
+    pasta = Path(dados)
+    banco = Banco(pasta / "observatorio.sqlite3")
     try:
         linhas = indicadores.painel(banco, {"escopo": "pendente"}, indicadores.GERENCIA_PERFIL)["linhas"]
     finally:
         banco.fechar()
+    arq_proc = pasta / proc_planilha.ARQUIVO_BANCO
+    total_planilha = proc_planilha.Processos(arq_proc).resumo()["total"] if arq_proc.is_file() else 0
+    datas_validas = sorted({(l.get("data") or "")[:10] for l in linhas if (l.get("data") or "")[:10]})
+    if inicio is None:
+        inicio = date.fromisoformat(datas_validas[0]) if datas_validas else date.today()
+    if fim is None:
+        fim = date.fromisoformat(datas_validas[-1]) if datas_validas else date.today()
     rows, pseud = [], {}
     for l in linhas:
         r = adaptador.backend_para_frontend_linha(l)
@@ -97,6 +110,7 @@ def exportar(dados, inicio: date, fim: date, saida) -> dict:
         rows.append(limpa)
     pacote = {"estado": "PRELIMINAR", "versao": VERSAO, "periodo": {"inicio": inicio.isoformat(), "fim": fim.isoformat()},
               "gerado_em": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+              "processos_planilha_total": int(total_planilha),
               "aviso": "Dados PRELIMINARES, em conferência pela GEDIV: extraídos automaticamente do Diário Oficial e "
                        "ainda não conferidos. Podem mudar. Nenhum dado individual é publicado.",
               "autorizacao": "D-16 (responsável pelo projeto, 28/11/2026)", "rows": rows}
@@ -105,6 +119,7 @@ def exportar(dados, inicio: date, fim: date, saida) -> dict:
     destino.parent.mkdir(parents=True, exist_ok=True)
     destino.write_text(json.dumps(pacote, ensure_ascii=False, indent=0) + "\n", encoding="utf-8", newline="\n")
     resumo.update(arquivo=str(destino), processos_distintos=len(pseud),
+                  processos_planilha_total=int(total_planilha),
                   deferidos=sum(r["merit"] == "deferido" for r in rows),
                   indeferidos=sum(r["merit"] == "indeferido" for r in rows))
     return resumo

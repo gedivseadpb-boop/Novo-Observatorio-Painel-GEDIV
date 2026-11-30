@@ -176,7 +176,8 @@ class TesteServidorComLoginESenha(unittest.TestCase):
         self.assertEqual(self._req("/api/admin/processos/importar", self._corpo_importacao("gerente.ficticio", "SenhaGerente#2099"), t)[0], 401)
         self.assertEqual(self._req("/api/processos", token=t)[1]["resumo"]["total"], 0)             # nada entrou
         # senha certa: importa
-        status, r = self._req("/api/admin/processos/importar", self._corpo_importacao("admin.ficticia", "SenhaAdmin#2099"), t)
+        corpo_ok = self._corpo_importacao("admin.ficticia", "SenhaAdmin#2099")
+        status, r = self._req("/api/admin/processos/importar", corpo_ok, t)
         self.assertEqual((status, r["novos"], r["total_acumulado"]), (200, 1, 1))
         j = self._req("/api/processos", token=t)[1]
         self.assertEqual(j["resumo"]["ultima_importacao"]["autor"], "Admin Ficticia (admin.ficticia)")
@@ -186,7 +187,7 @@ class TesteServidorComLoginESenha(unittest.TestCase):
         self.assertIn("IMPORTAR_PROCESSOS", acoes)
         self.assertEqual(acoes.count("IMPORTACAO_PROCESSOS_NEGADA"), 2)
         # reenviar o mesmo arquivo não duplica
-        status, r2 = self._req("/api/admin/processos/importar", self._corpo_importacao("admin.ficticia", "SenhaAdmin#2099"), t)
+        status, r2 = self._req("/api/admin/processos/importar", corpo_ok, t)
         self.assertEqual((status, r2["situacao"]), (200, "JA_IMPORTADO"))
 
     def test_planilha_invalida_volta_422_sem_alterar_nada(self):

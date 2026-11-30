@@ -201,8 +201,8 @@ def main(argv=None) -> int:
         return saida.SUCESSO
     if a.comando == "exportar-preliminar":
         from . import preliminar
-        if not (a.inicio and a.fim and a.saida):
-            ap.error("exportar-preliminar exige --inicio, --fim e --saida")
+        if not a.saida:
+            ap.error("exportar-preliminar exige --saida ARQUIVO.json")
         print(json.dumps(preliminar.exportar(a.dados, a.inicio, a.fim, a.saida), ensure_ascii=False, indent=2))
         return saida.SUCESSO
     if a.comando == "exportar-csv":

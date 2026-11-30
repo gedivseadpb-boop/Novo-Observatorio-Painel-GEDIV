@@ -21,11 +21,15 @@ class TestePacoteOficialVazio(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = Path(tempfile.mkdtemp(prefix="gediv-oficial-"))
+        # O modo "vazio" não pode depender de publicacao/preliminar.json existir no repositório (D-16).
+        cls._preliminar_original = P.PRELIMINAR_JSON
+        P.PRELIMINAR_JSON = cls.tmp / "sem-preliminar.json"
         cls.pacote = P.construir_pacote_oficial(cls.tmp / "site", gerado_em="2026-11-25T00:00:00+00:00")
         cls.html = (cls.pacote / "index.html").read_text(encoding="utf-8")
 
     @classmethod
     def tearDownClass(cls):
+        P.PRELIMINAR_JSON = cls._preliminar_original
         shutil.rmtree(cls.tmp, ignore_errors=True)
 
     def _copia(self) -> Path:

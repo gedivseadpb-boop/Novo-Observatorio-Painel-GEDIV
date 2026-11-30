@@ -118,7 +118,21 @@ def executar(dados: str | Path, *, fontes=("auniao",), dias_recuo: int = 3, reve
             etapa("exportacao_csv", ["exportar-csv", "--dados", str(pasta)])
             etapa("gerar_revisao", ["gerar-revisao", "--dados", str(pasta)])
             if os.environ.get("GEDIV_BACKUP_CHAVE") or os.environ.get("GEDIV_BACKUP_CHAVE_ARQUIVO"):
-                etapa("backup_cifrado", ["backup", "--dados", str(pasta), "--saida", str(backup_dir or pasta.parent / "backups")])
+                destino_bak = Path(backup_dir or pasta.parent / "backups")
+                args_bak = ["backup", "--leve", "--dados", str(pasta), "--saida", str(destino_bak), "--retencao"]
+                drive_dir = (os.environ.get("GEDIV_BACKUP_DRIVE_DIR") or "").strip()
+                if drive_dir:
+                    args_bak += ["--drive-dir", drive_dir]
+                if os.environ.get("GEDIV_BACKUP_RETENCAO_SIMULAR") == "1":
+                    args_bak.append("--simular")
+                etapa("backup_cifrado", args_bak)
+                if os.environ.get("GEDIV_BACKUP_COMPLETO_SEMANAL") == "1":
+                    from . import backup as _bak
+                    if _bak.precisa_completo_semanal(destino_bak):
+                        args_comp = ["backup", "--completo", "--dados", str(pasta), "--saida", str(destino_bak)]
+                        if drive_dir:
+                            args_comp += ["--drive-dir", drive_dir]
+                        etapa("backup_completo_semanal", args_comp)
             else:
                 etapas.append({"etapa": "backup_cifrado", "codigo": None, "situacao": "NAO_CONFIGURADO"})
     finally:

@@ -2,6 +2,14 @@
 
 Formato curto: contexto → decisão → consequência. Decisões novas entram no topo.
 
+## D-33 · Backup cifrado ampliado (diário leve vs completo), cópia para Google Drive, retenção segura e verificação semanal (30/11/2026)
+- **Contexto:** proteger o projeto contra falha do computador local sem custo, mantendo a cifra AES-256-GCM + scrypt e a restauração exclusivamente em pasta nova.
+- **Decisão da responsável:**
+  1. **Backup diário leve (`--leve`, padrão na rotina diária):** inclui `observatorio.sqlite3`, `contas.sqlite3`, `processos.sqlite3`, `treino/`, `revisao/` e `exportacao/`; **não** inclui `acervo/` de PDFs. **Backup completo (`--completo`):** inclui `acervo/` e roda só sob demanda ou no máximo 1 vez por semana (`GEDIV_BACKUP_COMPLETO_SEMANAL=1`). Comando `--estimar` informa o tamanho estimado de cada tipo (somente leitura).
+  2. **Cópia para Drive e retenção segura:** variável `GEDIV_BACKUP_DRIVE_DIR` copia `.gedivbak` e `.sha256` atomicamente para a pasta sincronizada pelo Google Drive; retenção mantém os últimos **14 diários** e **4 semanais**, só toca em `gediv-*.gedivbak`/`.sha256`, nunca apaga o mais recente, **aborta sem apagar nada se o último backup falhar na verificação**, e suporta `--simular` (`GEDIV_BACKUP_RETENCAO_SIMULAR=1`) para mostrar o que seria apagado antes de apagar.
+  3. **Verificação semanal:** comando `verificar-backup` restaura o último backup em pasta temporária, valida SHA-256 + integridade dos bancos e devolve contagens, apagando a pasta temporária ao final.
+  4. **Frase-senha:** fica fora de `C:\GEDIV\dados`, fora da pasta do Drive e fora do repositório Git (documentado em `docs/RECUPERACAO.md`).
+
 ## D-31 · Espelhamento público parcial dos indicadores e gráficos, com `Processos (planilha)` só leitura e sem upload (30/11/2026)
 - **Pedido da responsável:** espelhar no site público os mesmos números agregados do painel privado (abas, filtros à esquerda, cartões e gráficos principais), **sem** a lista nominal da direita e **sem** o ícone de upload no cartão `Processos (planilha)` na tela pública.
 - **Como foi feito:** `observatorio/operacao/preliminar.py` passou a incluir `processos_planilha_total` (inteiro agregado, zero PII) e aceitar período completo quando `--inicio`/`--fim` não forem informados; `scripts/preparar_pacote_oficial_pages.py` injeta `meta.processosPlanilha` no pacote público e oculta `.right-pane` e `#kpiProcUpload` no modo `estado-preliminar`; `scripts/construir_painel_unificado.py` exibe o cartão `Processos (planilha)` em modo público **somente com o número total agregado**, sem ícone de upload e não clicável (0 cores novas). Nada foi publicado no site (segue aguardando autorização expressa).

@@ -8,6 +8,9 @@
   - Ordem dos cartões ajustada para: `Resenhas` → `Processos (planilha)` → `Deferidos` → `Indeferidos` → `Decisões` → `Refeitos` → `Sem efeito` → `Processos`.
 - Testes verificados: `python -m unittest discover -s tests -t .` (**831 executados, 14 pulados, 0 falhas**, incluindo `test_subtitulo_e_ordem_dos_cartoes`) e `npm test` (**5/5 aprovados**). **Nada foi publicado no site oficial.**
 
+## Backup cifrado ampliado, cópia para Drive, retenção segura e `docs/RECUPERACAO.md` (D-33, 30/11/2026)
+- `backup.py`, `rotina.py` e `__main__.py`: backup diário leve (`--leve`: bancos `observatorio.sqlite3`, `contas.sqlite3`, `processos.sqlite3` + pastas `treino/`, `revisao/`, `exportacao/`, sem `acervo/`), backup completo (`--completo`, sob demanda ou no máximo 1x/semana), `--estimar`, cópia para `GEDIV_BACKUP_DRIVE_DIR`, retenção segura (14 diários + 4 semanais, modo `--simular`, aborta se o último falhar na verificação) e comando semanal `verificar-backup`. Guia completo em `docs/RECUPERACAO.md`. Aguardando aprovação da responsável antes do commit.
+
 ## Espelhamento público parcial (D-31, 30/11/2026)
 - Implementado o espelhamento público 100% agregado (`preliminar.py`, `preparar_pacote_oficial_pages.py`, `construir_painel_unificado.py`): leva o período completo e `processos_planilha_total` (sem nenhum dado pessoal), oculta `.right-pane` e `#kpiProcUpload` no modo público, e exibe o cartão `Processos (planilha)` somente com o número total (sem upload). **Nada foi publicado no site** (aguarda autorização expressa da responsável).
 - Testes verificados: `test_preliminar.py`, `test_processos_planilha.py`, `test_integracao_unificada.py`, `test_uiux_perfis_rbac.py` (**27 aprovados, 21 subtestes, 0 falhas**) e `npm test` (**5/5 aprovados**, 240 cores HEX, 0 cores novas).

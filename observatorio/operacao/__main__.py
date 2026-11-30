@@ -22,8 +22,10 @@
         F-04: promove o candidato a snapshot público, com registro na trilha de auditoria
     python -m observatorio.operacao revogar-snapshot-publico --dados PASTA --responsavel NOME --justificativa TEXTO
         F-04: retira o snapshot público na hora (a API pública passa a responder 503), com auditoria
-    python -m observatorio.operacao backup --dados PASTA --saida PASTA_BACKUPS
-        backup CIFRADO (AES-256-GCM; frase-senha em GEDIV_BACKUP_CHAVE ou GEDIV_BACKUP_CHAVE_ARQUIVO) de banco, contas e acervo
+    python -m observatorio.operacao backup --dados PASTA --saida PASTA_BACKUPS [--leve | --completo] [--drive-dir PASTA] [--retencao] [--simular] [--estimar]
+        backup CIFRADO (AES-256-GCM; frase-senha em GEDIV_BACKUP_CHAVE ou GEDIV_BACKUP_CHAVE_ARQUIVO); --leve omite acervo/ de PDFs
+    python -m observatorio.operacao verificar-backup --pasta PASTA_BACKUPS | --arquivo X.gedivbak
+        restaura o último backup em pasta temporária, confere SHA-256 e contagens, e apaga a pasta temporária
     python -m observatorio.operacao restaurar --arquivo X.gedivbak --destino PASTA_NOVA
         restaura só em pasta nova, confere manifesto/SHA-256/integrity_check e encerra as sessões
     python -m observatorio.operacao rotina-diaria --dados PASTA
@@ -104,7 +106,7 @@ from . import fluxo, saida
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="observatorio.operacao", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("comando", choices=["executar", "demonstracao", "publicar-snapshot-publico", "gerar-candidato-snapshot",
-                                        "promover-snapshot-publico", "revogar-snapshot-publico", "backup", "restaurar",
+                                        "promover-snapshot-publico", "revogar-snapshot-publico", "backup", "verificar-backup", "restaurar",
                                         "rotina-diaria", "exportar-csv", "exportar-preliminar", "selecionar-treino", "diagnostico-desconhecidos", "mostrar-ato", "reler-edicoes", "tentativas", "copiar-edicao", "gerar-duvidas", "amostra-auditoria", "medir-precisao", "aplicar-duvidas", "variacoes-tec", "relatorio-republicacao", "ficha-treino", "abrir-treino", "gerar-revisao", "aplicar-revisao", "configurar-revisao", "agendar-windows", "prova-coleta", "validar-real", "ouro", "corpus",
                                         "sonda", "coletar-dia", "coletar-intervalo", "cobertura", "reabrir", "liberar-fonte"])
     ap.add_argument("origem", nargs="?")
@@ -134,6 +136,13 @@ def main(argv=None) -> int:
     ap.add_argument("--autor", help="configurar-revisao / aplicar-revisao / aplicar-duvidas: usuário da revisora (fica na auditoria)")
     ap.add_argument("--confirma-pdf", action="store_true", help="aplicar-duvidas: declara conferência no PDF ao importar CSV sem coluna Consultei_PDF")
     ap.add_argument("--destino", help="restaurar: pasta NOVA de destino")
+    ap.add_argument("--pasta", help="verificar-backup: pasta onde ficam os arquivos gediv-*.gedivbak")
+    ap.add_argument("--leve", action="store_true", help="backup: gera cópia diária leve (sem a pasta acervo/ de PDFs)")
+    ap.add_argument("--completo", action="store_true", help="backup: inclui o acervo/ de PDFs (padrão quando não passa --leve)")
+    ap.add_argument("--drive-dir", help="backup: pasta sincronizada do Google Drive para copiar o .gedivbak e .sha256")
+    ap.add_argument("--retencao", action="store_true", help="backup: aplica retenção (14 diários + 4 semanais) após verificar o mais recente")
+    ap.add_argument("--simular", action="store_true", help="backup --retencao: mostra o que seria apagado sem apagar nada")
+    ap.add_argument("--estimar", action="store_true", help="backup: apenas estima o tamanho do backup diário leve e do completo (somente leitura)")
     ap.add_argument("--gerar", action="store_true", help="promover-snapshot-publico: gera o candidato antes de promover")
     ap.add_argument("--hashes", help="sonda: JSON {url_oficial: sha256} com hashes históricos para comparação")
     ap.add_argument("--guardar", help="sonda: pasta (fora do Git) onde copiar o PDF baixado")
@@ -355,11 +364,30 @@ def main(argv=None) -> int:
                           "script_manual": str(script), "comandos": comandos},
                          ensure_ascii=False, indent=2))
         return saida.SUCESSO
-    if a.comando in ("backup", "restaurar"):
+    if a.comando in ("backup", "verificar-backup", "restaurar"):
+        import os as _os
         from . import backup
         try:
             if a.comando == "backup":
-                r = backup.gerar(a.dados, a.saida or "backups")
+                if a.estimar:
+                    r = backup.estimar_tamanhos(a.dados)
+                else:
+                    destino_bak = a.saida or "backups"
+                    incluir_acervo = not a.leve or a.completo
+                    r = backup.gerar(a.dados, destino_bak, incluir_acervo=incluir_acervo)
+                    drive_dir = (a.drive_dir or _os.environ.get("GEDIV_BACKUP_DRIVE_DIR") or "").strip()
+                    if drive_dir:
+                        r["drive"] = backup.copiar_para_drive(r["arquivo"], drive_dir)
+                    if a.retencao:
+                        r["retencao_local"] = backup.aplicar_retencao(
+                            destino_bak, diarios=14, semanais=4, simular=a.simular, verificar_ultimo=True
+                        )
+                        if drive_dir:
+                            r["retencao_drive"] = backup.aplicar_retencao(
+                                drive_dir, diarios=14, semanais=4, simular=a.simular, verificar_ultimo=True
+                            )
+            elif a.comando == "verificar-backup":
+                r = backup.verificar(a.arquivo or a.pasta or "backups")
             else:
                 if not a.arquivo or not a.destino:
                     print(json.dumps({"resultado": "USO", "erro": "informe --arquivo e --destino"}, ensure_ascii=False))

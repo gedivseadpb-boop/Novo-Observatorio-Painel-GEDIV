@@ -28,6 +28,13 @@ retome de onde parou. Complementa o `docs/CHECKPOINT.md` (último estado verific
 
 ## Registros
 
+### 2026-11-30 — backup cifrado ampliado (leve/completo), cópia para Drive, retenção segura e `docs/RECUPERACAO.md` (D-33)
+
+- **Quem fez:** Agente de IA (Antigravity), a pedido da Responsável pelo projeto.
+- **O que mudou:** `observatorio/operacao/backup.py` ampliado para incluir `processos.sqlite3`, `treino/`, `revisao/` e `exportacao/`, com separação entre backup diário leve (`--leve`, sem `acervo/`) e completo (`--completo`, com `acervo/`), estimativa somente leitura (`--estimar`), cópia atômica para pasta do Drive (`GEDIV_BACKUP_DRIVE_DIR`), retenção segura (14 diários + 4 semanais, só `gediv-*.gedivbak`, nunca apaga o mais recente, aborta se verificação do último falhar, modo `--simular`) e comando semanal `verificar-backup` (restaura em pasta temporária, valida SHA-256 e contagens, e limpa); integrado em `observatorio/operacao/rotina.py` e `observatorio/operacao/__main__.py`; criado guia passo a passo `docs/RECUPERACAO.md` e registrada D-33 em `docs/DECISOES.md`. Nenhuma frase-senha gravada no Git; base privada intocada.
+- **Evidência:** testes fictícios ampliados em `tests/test_backup_cifrado.py`; aguardando revisão dos resultados pela responsável antes do commit.
+- **Próximo passo:** após aprovação da responsável, fazer commit/push e orientar a configuração das variáveis de ambiente no Windows.
+
 ### 2026-11-30 — confiança medida e amostra de auditoria
 
 - **Quem fez:** Agente de IA (Claude), a pedido da Responsável pelo projeto.

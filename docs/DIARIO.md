@@ -28,6 +28,12 @@ retome de onde parou. Complementa o `docs/CHECKPOINT.md` (último estado verific
 
 ## Registros
 
+### 2026-12-01 — D-39: documento correto da amostra
+
+- **Quem fez:** Agente de IA (Claude), a pedido da Responsável pelo projeto.
+- **O que mudou:** decisão registrada em `docs/DECISOES.md` (D-39) e `docs/RETOMADA.md`: a planilha correta da amostra é "amostra-conferencia-2026-12-01-CERTO" (Drive, subpasta Auditorias). Nenhum código alterado.
+- **Próximo passo:** a extensão confere as 30 linhas; depois, `consolidar-gabarito` e `medir-precisao`.
+
 ### 2026-12-01 — amostra com as mesmas colunas da aba "corrigida"
 
 - **Quem fez:** Agente de IA (Claude), a pedido da Responsável pelo projeto.

@@ -2,6 +2,12 @@
 
 Formato curto: contexto → decisão → consequência. Decisões novas entram no topo.
 
+## D-39 · Planilha CORRETA da amostra de conferência (D-15): "amostra-conferencia-2026-12-01-CERTO" (01/12/2026)
+- **Decisão da responsável:** o documento correto da amostra de conferência é a planilha nativa do Google **"amostra-conferencia-2026-12-01-CERTO"**, na subpasta **Auditorias** do Drive do projeto (D-38). Ela tem 30 linhas (sorteio com semente fixa 20261130, confiança ALTA) e 19 colunas: A ID_Decisao, B Resenha_Ano, C Data_Publicacao, D Edicao_DOE, E Pagina_PDF, F Link_PDF_Oficial, G Eixo, H Modalidade, I Condicao, J Resultado, K Grupo_ou_Subcategoria, L Servidor, M Matricula, N Processo, O Cargo, P Nivel_ou_Classe_Lido, Q "Confere? (Sim/Não)", R "Campo errado", S "Observação". A aba "Resultado" calcula a taxa de erro (o limite de erro é dela).
+- **Não usar:** `amostra-conferencia-2026-12-01.xlsx` (mesma amostra, arquivo Office, sem o sufixo "-CERTO") nem `amostra-auditoria-D15-2026-11-30.xlsx` (versão antiga de 17 colunas, sem Cargo e Nível). Ficam como cópia de segurança, sem apagar.
+- **Respostas:** a conferência (pessoa ou extensão do Chrome) escreve só em Q, R e S; a correção vai na Observação no formato `Campo=valor`. `consolidar-gabarito` e `medir-precisao` leem esse formato.
+- **Link:** não é registrado aqui (repositório público). Está no documento consolidado do Drive.
+
 ## D-38 · O Drive padrão de TUDO é a pasta do projeto (01/12/2026)
 - **Ordem da responsável:** "o drive padrão para tudo será sempre o do projeto". Toda planilha, documento ou arquivo criado no Drive por qualquer chat ou agente (Resoluções, Dúvidas, Antigravity, extensão do Chrome) vai para a pasta do projeto no Drive ou numa das suas subpastas, e não em outro lugar.
 - **Subpastas existentes:** `backups`, `documentos`, `Auditorias`, `Planilhas`, `DOCS GERADOS YLENA`. Proposta de uso: `Planilhas` (planilhas e gabaritos), `Auditorias` (amostras e relatórios de conferência), `documentos` (cópias dos docs do projeto, D-34), `backups` (backups cifrados).

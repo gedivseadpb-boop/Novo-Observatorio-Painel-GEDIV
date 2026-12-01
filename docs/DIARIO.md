@@ -28,6 +28,12 @@ retome de onde parou. Complementa o `docs/CHECKPOINT.md` (último estado verific
 
 ## Registros
 
+### 2026-12-01 — D-37: ordem expressa de publicizar os dados, ocultando só parte da matrícula
+
+- **Quem fez:** Agente de IA (Claude), a pedido da Responsável pelo projeto.
+- **O que mudou:** decisão registrada em `docs/DECISOES.md` (D-37) e em `docs/RETOMADA.md`. Nenhum código alterado, nada publicado.
+- **Próximo passo:** quando ela pedir, construir o modo de publicação "com dados" (matrícula mascarada, testes de vazamento) e mostrar a ela o que irá ao ar antes do deploy.
+
 ### 2026-11-30 — comando guardado para amanhã
 
 - **Quem fez:** Agente de IA (Claude), a pedido da Responsável pelo projeto.

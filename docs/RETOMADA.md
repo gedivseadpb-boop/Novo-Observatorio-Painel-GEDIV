@@ -108,3 +108,5 @@ Texto guardado como a responsável enviou (30/11/2026, chegou cortado no fim):
 
 - **Leitura provável:** "…e suba o painel privado" (o texto terminou em "privad"). Ao receber o pedido amanhã, confirmar com ela o que "subir" significa (ligar o painel local em `http://127.0.0.1:8000/painel/` ou colocar o painel privado no ar fora do PC, que ainda está em estudo: Google Drive ou Cloudflare Access) antes de agir.
 - **Não fazer sem autorização dela:** deploy, mudança de DNS ou infraestrutura, e publicar dados no site.
+
+- **01/12/2026 — D-37 (ordem expressa):** publicizar os dados como no DOE, escondendo apenas parte da matrícula (3 primeiros dígitos visíveis, opção B, salvo outro padrão que ela escolha). **Nada foi publicado.** Antes do deploy: mostrar a ela o que irá ao ar e aguardar o "pode publicar" (D-36). O modo de publicação "com dados" ainda não existe no pacote do site (hoje ele recusa nome e matrícula).

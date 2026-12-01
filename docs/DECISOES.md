@@ -2,6 +2,14 @@
 
 Formato curto: contexto → decisão → consequência. Decisões novas entram no topo.
 
+## D-37 · ORDEM EXPRESSA da responsável: PUBLICIZAR os dados, esconder APENAS PARTE DA MATRÍCULA (01/12/2026)
+- **Ordem, nas palavras dela:** "ORDEM EXPRESSA: PUBLICIZAR DADOS, ESCONDER APENAS PARTE DA MATRÍCULA".
+- **Alcance (revisa D-17 e D-36 para o site público):** os dados dos atos, como publicados no Diário Oficial (nome, processo, cargo, grupo, classe/nível, resultado, resenha, data e link do DOE), podem ir ao site público. **A única ocultação é parte da matrícula.** Não há anonimização adicional do nome.
+- **Máscara da matrícula:** padrão já existente, `mascarar_matricula` (opção B, D-12): mostra só os 3 primeiros dígitos (`123.***-*`). Se ela quiser outro padrão (por exemplo, só os 2 últimos dígitos), basta dizer.
+- **O que esta decisão NÃO faz sozinha:** não publica nada. A publicação segue a regra de D-36: antes do deploy, apresentar a ela **exatamente o que irá ao ar** e aguardar o "pode publicar". Nenhuma publicação foi feita por causa desta ordem.
+- **O que ainda não está implementado (trabalho futuro):** hoje o pacote do site (`scripts/preparar_pacote_oficial_pages.py`) e a validação `observatorio/operacao/preliminar.py` **recusam** nome e matrícula, e o CSV público usa só iniciais. Será preciso um modo de publicação "com dados" que mantenha: matrícula mascarada, nada de PDFs e bancos, só decisões conferidas ou marcadas como "em conferência" com aviso visível, e testes que provem que nenhuma matrícula completa vaza.
+- **Recomendação registrada (não é regra):** guardar por escrito a autorização institucional da SEAD/GEDIV para esta publicação.
+
 ## D-36 · Dados dos servidores completos (sem anonimização) nos CSVs, planilhas e painel — revisão da D-17 (30/11/2026)
 - **Decisão da responsável (revisa D-17):** "Os dados dos servidores (nome, matrícula, processo) entram completos nos CSV, planilhas e painel, como foram publicados no Diário Oficial. NÃO anonimizar nada. São dados já públicos."
 - **Regra de higiene preservada:** não escrever nomes, matrículas, processos ou senhas em mensagens de chat, documentação (`docs/`) ou entre sessões. Nos arquivos de dados e no painel eles entram completos, conforme publicados no DOE-PB.

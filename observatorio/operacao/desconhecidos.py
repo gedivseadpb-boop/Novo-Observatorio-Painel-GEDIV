@@ -65,8 +65,12 @@ def gerar(dados) -> dict:
     inc = [l for l in sem_nivel if l["nivel_info"].get("categoria") == "INCONSISTENTE"]
     tec = [l for l in prog if l["grupo_expressao"] == "TEC. ADM"]
     ast = [l for l in prog if l["grupo"] == "AST"]
+    por_sub = Counter((C.SUBCATEGORIA_POR_CODIGO[l["subcategoria"]].nome if l["subcategoria"] in C.SUBCATEGORIA_POR_CODIGO
+                       else "(sem subcategoria)") for l in tempo)
     return {
         "situacao": "GERADO", "total_decisoes_originais": len(todas), "6_outros_publicacoes": _outras(caminho),
+        "7_tempo_de_servico_por_subcategoria": {"total": len(tempo), "decisoes_por_subcategoria": dict(por_sub.most_common()),
+                                                "abaixo_do_limiar_publico_5": sorted(n for n, q in por_sub.items() if q < 5)},
         "1_modalidade_pendente": {"decisoes": len(sem_mod), "motivos": _motivos(sem_mod), "resenhas": _resenhas(sem_mod)},
         "2_subcategoria_pendente": {"decisoes": len(sem_sub), "motivos": _motivos(sem_sub), "resenhas": _resenhas(sem_sub)},
         "3_grupo_nao_informado": {

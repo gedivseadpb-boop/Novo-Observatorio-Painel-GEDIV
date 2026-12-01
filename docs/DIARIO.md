@@ -28,6 +28,14 @@ retome de onde parou. Complementa o `docs/CHECKPOINT.md` (último estado verific
 
 ## Registros
 
+### 2026-12-01 — novos alertas a partir da amostra de conferência (lote 1)
+
+- **Quem fez:** Agente de IA (Claude), a pedido da Responsável pelo projeto.
+- **Resultado do lote 1 (20 de 30 linhas ALTA conferidas pela extensão):** 15 Sim e 5 Não. Dos 5, 1 não é erro (resenha republicada: a data do original vale, D-19), 2 são o mesmo erro de OCR no número da resenha (214 lido no lugar de 204), 1 é cargo e nome errados em tabela de Educação e 1 é cargo vazio com cargo colado ao nome. Erro real nas linhas ALTA: cerca de 4 em 20 (20%), muito acima do aceitável: a confiança ALTA ainda NÃO dispensa conferência.
+- **O que mudou:** `csv_diario.alertas` ganhou "cargo ausente" (progressão sem cargo lido) e "nome contém cargo (possível junção de colunas)"; essas linhas passam a confiança BAIXA. Só alerta do CSV; a classificação não muda (sem nova `VERSAO_REGRAS`).
+- **Pendente:** erro de OCR no número da resenha (0 lido como 1) ainda não gera alerta; lote 2 (linhas 22 a 31) aguarda a extensão.
+- **Evidência:** pytest com 1 falha conhecida (Tesseract).
+
 ### 2026-12-01 — D-40: vacância não é da GEDIV
 
 - **Quem fez:** Agente de IA (Claude), a pedido da Responsável pelo projeto.

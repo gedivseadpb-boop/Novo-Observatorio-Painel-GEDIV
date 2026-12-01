@@ -98,10 +98,14 @@ class TesteExportacao(unittest.TestCase):
         base = {"id": "x", "processo": "SAD-PSE-2026/90301", "matricula": "123.456-7", "servidor": "MARIA SOUZA",
                 "resultado": "DEFERIDO", "eixo": "PROGRESSAO", "modalidade": "VERTICAL", "grupo": "AST",
                 "subcategoria": None, "metodo": "TEXTO", "conflito": 0, "pendencias": "[]",
-                "detalhe": '{"classe_anterior": "A", "classe_posterior": "B"}'}
+                "cargo": "TECNICO ADMINISTRATIVO", "detalhe": '{"classe_anterior": "A", "classe_posterior": "B"}'}
         self.assertEqual(X.alertas(base, set()), [])
         self.assertEqual(X.confianca(base, set()), "ALTA")
         self.assertEqual(X.alertas(dict(base, detalhe="{}"), set()), ["nível/classe não lido"])
+        self.assertEqual(X.alertas(dict(base, cargo=""), set()), ["cargo ausente"])
+        self.assertEqual(X.alertas(dict(base, servidor="MARIA SOUZA ECONOMISTA"), set()),
+                         ["nome contém cargo (possível junção de colunas)"])
+        self.assertEqual(X.confianca(dict(base, cargo=None), set()), "BAIXA")
         self.assertEqual(X.alertas(dict(base, detalhe='{"classe_anterior": "D", "classe_posterior": "B"}'), set()), ["nível/classe incoerente"])
         self.assertEqual(X.confianca(dict(base, detalhe="{}"), set()), "BAIXA")
         self.assertEqual(X.confianca(dict(base, metodo="OCR", pendencias='["há páginas lidas por OCR; conferir página e colunas no PDF"]'), set()), "ALTA")

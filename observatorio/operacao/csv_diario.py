@@ -59,6 +59,18 @@ def mascarar_matricula(matricula: str | None, visiveis: int = 3) -> str:
     return "".join(saida)
 
 
+# Palavras de cargo que não aparecem em nome de pessoa: se estão no campo do nome, a leitura juntou nome e cargo
+# (amostra de conferência de 01/12/2026: "ECONOMISTA" colado ao nome, cargo vazio).
+_CARGO_NO_NOME = re.compile(r"\b(?:PROFESSOR[A]?|ECONOMISTA|ENGENHEIR[OA]|MEDIC[OA]|ENFERMEIR[OA]|POLICIAL|TECNIC[OA]|ASSISTENTE|"
+                            r"AUDITOR[A]?|ANALISTA|AUXILIAR|ADVOGAD[OA]|PSICOLOG[OA]|FARMACEUTIC[OA]|ODONTOLOG[OA]|"
+                            r"NUTRICIONISTA|FISIOTERAPEUTA|ASSESSOR[A]?|ADMINISTRATIV[OA]|ASSISTENTE)\b")
+
+
+def _sem_acento(texto: str) -> str:
+    import unicodedata
+    return unicodedata.normalize("NFKD", texto or "").encode("ascii", "ignore").decode().upper()
+
+
 _PROCESSO_OK = re.compile(r"^[A-Z]{2,6}-(?:PSE|PRC|OFI)-\d{4}[/-]\d{3,9}$|^\d{2,3}\.\d{3}-\d$")
 _MATRICULA_OK = re.compile(r"^\d{2,3}\.?\d{3}-?[\dX]$|^\d{5,8}$")
 
@@ -116,6 +128,10 @@ def alertas(r: dict, duplicadas: set[str]) -> list[str]:
         m.append("nome ausente")
     elif any(ch.isdigit() for ch in r["servidor"]):
         m.append("nome com dígitos (possível erro de OCR)")
+    elif _CARGO_NO_NOME.search(_sem_acento(r["servidor"])):
+        m.append("nome contém cargo (possível junção de colunas)")
+    if r["eixo"] == C.PROGRESSAO and not (r.get("cargo") or "").strip():
+        m.append("cargo ausente")
     if r["resultado"] not in ("DEFERIDO", "INDEFERIDO"):
         m.append("resultado não informado")
     if r["eixo"] == C.PROGRESSAO and not r["modalidade"]:

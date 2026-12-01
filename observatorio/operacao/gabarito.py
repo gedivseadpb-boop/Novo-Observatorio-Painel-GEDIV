@@ -65,11 +65,12 @@ def _linhas_do_arquivo(caminho: Path) -> list[dict]:
             resp = _resposta(g(l, col_resp))
             if not resp or not g(l, "ID_Decisao"):
                 continue
-            corr = P.corrigidos(g(l, "Correcao_se_NAO")) if resp == "NAO" else {}
+            texto_corr = g(l, "Correcao_se_NAO") or (g(l, "Observação", "OBSERVAÇÃO") if "Correcao_se_NAO" not in ix else "")
+            corr = P.corrigidos(texto_corr) if resp == "NAO" else {}
             saida.append({
                 "ID_Decisao": g(l, "ID_Decisao"), "Resenha": g(l, "Resenha", "Resenha_Ano"),
                 "Data_Publicacao": g(l, "Data_Publicacao"), "Pagina_PDF": g(l, "Pagina_PDF"), "Resposta": resp,
-                "Campo_Errado": g(l, "Campo errado"), "Correcao": g(l, "Correcao_se_NAO"),
+                "Campo_Errado": g(l, "Campo errado"), "Correcao": texto_corr,
                 "Observacao": g(l, "OBSERVAÇÃO", "Observação"),
                 "Servidor_Gabarito": corr.get("Servidor", g(l, "Servidor")), "Cargo_Gabarito": corr.get("Cargo", g(l, "Cargo")),
                 "Matricula_Gabarito": corr.get("Matricula", g(l, "Matricula")),

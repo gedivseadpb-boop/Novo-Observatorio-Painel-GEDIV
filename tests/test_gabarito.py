@@ -43,3 +43,16 @@ class TesteGabarito(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TesteAmostraComCorrecaoNaObservacao(unittest.TestCase):
+    def test_correcao_escrita_na_observacao_entra_no_gabarito(self):
+        tmp = tempfile.TemporaryDirectory(); self.addCleanup(tmp.cleanup)
+        pasta = Path(tmp.name); entrada = pasta / "revisao"; entrada.mkdir()
+        cab = ["ID_Decisao", "Resenha_Ano", "Cargo", "Confere? (Sim/Não)", "Campo errado", "Observação"]
+        planilha(entrada / "amostra.xlsx", "Amostra", cab,
+                 [["d1", "Resenha nº 1/2026", "TEC", "Não", "Cargo", "11/04/2026 p.4 | conferido; Cargo=TECNICO ADMINISTRATIVO"]], 1000)
+        r = G.consolidar(pasta)
+        self.assertEqual((r["nao"], r["erros_por_campo"]), (1, {"Cargo": 1}))
+        linhas = ler_xlsx(Path(r["arquivo"]), aba="Gabarito")
+        self.assertEqual(linhas[1][linhas[0].index("Cargo_Gabarito")], "TECNICO ADMINISTRATIVO")

@@ -39,6 +39,8 @@
         o que são modalidade pendente, subcategoria pendente, grupo não informado e "sem nível A–F" (só contagens)
     python -m observatorio.operacao variacoes-tec --dados PASTA
         variações de "TEC. ADM" (cargo e expressão) e planilha só com os cargos lidos apenas como "TEC" (privada)
+    python -m observatorio.operacao consolidar-gabarito [--entrada PASTA] --dados PASTA
+        junta as planilhas de conferência respondidas num gabarito único (treino/gabarito-conferencias.xlsx)
     python -m observatorio.operacao medir-precisao --arquivo PLANILHA.xlsx --dados PASTA
         precisão do leitor por campo contra a conferência humana (aba "corrigida"); só lê o banco
     python -m observatorio.operacao amostra-auditoria --limite 30 --dados PASTA
@@ -107,7 +109,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="observatorio.operacao", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("comando", choices=["executar", "demonstracao", "publicar-snapshot-publico", "gerar-candidato-snapshot",
                                         "promover-snapshot-publico", "revogar-snapshot-publico", "backup", "verificar-backup", "restaurar",
-                                        "rotina-diaria", "exportar-csv", "exportar-preliminar", "selecionar-treino", "diagnostico-desconhecidos", "mostrar-ato", "reler-edicoes", "tentativas", "copiar-edicao", "gerar-duvidas", "amostra-auditoria", "medir-precisao", "aplicar-duvidas", "variacoes-tec", "relatorio-republicacao", "ficha-treino", "abrir-treino", "gerar-revisao", "aplicar-revisao", "configurar-revisao", "agendar-windows", "prova-coleta", "validar-real", "ouro", "corpus",
+                                        "rotina-diaria", "exportar-csv", "exportar-preliminar", "selecionar-treino", "diagnostico-desconhecidos", "mostrar-ato", "reler-edicoes", "tentativas", "copiar-edicao", "gerar-duvidas", "amostra-auditoria", "medir-precisao", "consolidar-gabarito", "aplicar-duvidas", "variacoes-tec", "relatorio-republicacao", "ficha-treino", "abrir-treino", "gerar-revisao", "aplicar-revisao", "configurar-revisao", "agendar-windows", "prova-coleta", "validar-real", "ouro", "corpus",
                                         "sonda", "coletar-dia", "coletar-intervalo", "cobertura", "reabrir", "liberar-fonte"])
     ap.add_argument("origem", nargs="?")
     ap.add_argument("--dados", default="dados")
@@ -132,6 +134,7 @@ def main(argv=None) -> int:
     ap.add_argument("--contingencia", help="aquisição: manifesto JSON de arquivos obtidos por outro meio")
     ap.add_argument("--permitir-longo", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--aplicar", action="store_true", help="agendar-windows: cria as tarefas (somente no Windows)")
+    ap.add_argument("--entrada", help="consolidar-gabarito: pasta com as planilhas respondidas (padrão: <dados>/revisao)")
     ap.add_argument("--arquivo", help="restaurar: arquivo .gedivbak; aplicar-revisao/aplicar-duvidas: planilha preenchida")
     ap.add_argument("--autor", help="configurar-revisao / aplicar-revisao / aplicar-duvidas: usuário da revisora (fica na auditoria)")
     ap.add_argument("--confirma-pdf", action="store_true", help="aplicar-duvidas: declara conferência no PDF ao importar CSV sem coluna Consultei_PDF")
@@ -160,6 +163,10 @@ def main(argv=None) -> int:
     if a.comando == "variacoes-tec":
         from . import duvidas_csv
         print(json.dumps(duvidas_csv.variacoes_tec(a.dados), ensure_ascii=False, indent=2))
+        return saida.SUCESSO
+    if a.comando == "consolidar-gabarito":
+        from . import gabarito
+        print(json.dumps(gabarito.consolidar(a.dados, a.entrada), ensure_ascii=False, indent=2))
         return saida.SUCESSO
     if a.comando == "medir-precisao":
         from . import precisao

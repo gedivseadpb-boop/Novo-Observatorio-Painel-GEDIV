@@ -28,6 +28,14 @@ retome de onde parou. Complementa o `docs/CHECKPOINT.md` (último estado verific
 
 ## Registros
 
+### 2026-12-01 — gabarito único para treinar o leitor (`consolidar-gabarito`)
+
+- **Quem fez:** Agente de IA (Claude), a pedido da Responsável pelo projeto.
+- **O que mudou:** novo comando `consolidar-gabarito [--entrada PASTA] --dados PASTA`: junta as planilhas de conferência respondidas (abas "corrigida" e "Amostra") num único `<dados>/treino/gabarito-conferencias.xlsx` (abas Resumo, Gabarito, Conflitos), sem duplicatas (vale o arquivo mais recente) e com os conflitos Sim x Não apontados. Só lê as planilhas; não altera nada. Privado (tem nomes e matrículas), fora do Git.
+- **Definição:** o material definitivo de treino é (1) este gabarito de conferências, (2) o banco `observatorio.sqlite3` e (3) o acervo de PDFs. Arquivos que um comando refaz (CSVs de exportação, planilhas de dúvidas, divergências) são descartáveis; o que guarda trabalho humano (respostas, homologações, decisões) deve ser guardado.
+- **Evidência:** testado com as planilhas reais (474 respostas, 237 decisões distintas, 155 Sim, 82 Não, 0 conflitos); pytest com 1 falha conhecida (Tesseract).
+- **Próximo passo:** ela escolhe quais arquivos apagar ou arquivar (nada é apagado sem autorização dela).
+
 ### 2026-12-01 — aba Inconsistências atualizada e coluna Resenha_Ano na amostra
 
 - **Quem fez:** Agente de IA (Claude), a pedido da Responsável pelo projeto.

@@ -480,7 +480,7 @@ def amostra_auditoria(dados, quantidade: int = 30, semente: int = SEMENTE_AMOSTR
     linhas = [AMOSTRA_COLUNAS]
     for r in escolhidas:
         cargo, det = extra.get(r["id"], ("", ""))
-        linhas.append([r["id"], f"{r['tipo'].title()} {r['numero']}{r['sufixo'] or ''}", r["data_publicacao"], r["numero_edicao"] or "", r["pagina"], _link(r.get("url"), r["pagina"]),
+        linhas.append([r["id"], f"{r['tipo'].title()} nº {r['numero']}", r["data_publicacao"], r["numero_edicao"] or "", r["pagina"], _link(r.get("url"), r["pagina"]),
                        C.EIXOS.get(r["eixo"], r["eixo"] or ""), C.MODALIDADES.get(r["modalidade"], ""),
                        C.CONDICOES.get(r.get("condicao"), ""), C.RESULTADOS.get(r["resultado"], r["resultado"] or ""),
                        grupos.get(r["grupo"]) or subs.get(r["subcategoria"]) or "", r["servidor"] or "", r["matricula"] or "",

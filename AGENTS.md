@@ -15,6 +15,8 @@ Profissional de gestão pública, **não desenvolvedora**. Responda em portuguê
 6. Sem merge, deploy, exclusão de repositório ou mudança de permissões sem autorização expressa da responsável.
 7. Toda mudança de regra que altere a classificação muda `VERSAO_REGRAS` (ver D-10) e exige teste.
 
+- **Drive padrão (D-38):** tudo que for criado no Google Drive vai para a pasta do projeto ou para uma de suas subpastas (`Planilhas`, `Auditorias`, `documentos`, `backups`), nunca fora dela. Não mova nem apague nada no Drive sem autorização. O link da pasta NÃO está neste repositório (público): peça à responsável se você não o tiver.
+
 ## Portões de qualidade (antes de cada commit)
 ```bash
 python -m unittest discover -s tests -t .                 # 0 falhas

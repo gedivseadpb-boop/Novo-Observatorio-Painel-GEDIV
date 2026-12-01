@@ -28,6 +28,13 @@ retome de onde parou. Complementa o `docs/CHECKPOINT.md` (último estado verific
 
 ## Registros
 
+### 2026-12-01 — amostra com as mesmas colunas da aba "corrigida"
+
+- **Quem fez:** Agente de IA (Claude), a pedido da Responsável pelo projeto.
+- **O que mudou:** `amostra-auditoria` agora gera a amostra com as 24 colunas da aba "corrigida" da planilha de dúvidas (Resenha, Cargo, Lotação, Nível/Classe lido, "O que o sistema entendeu", Concorda (SIM/NAO), Correcao_se_NAO, Conferido_no_PDF, OBSERVAÇÃO, Numero_apos_nome), com respostas SIM/NAO e correções no formato `Campo=valor`. `medir-precisao` aceita a aba "Amostra" e `consolidar-gabarito` já a lê. A versão que o chat de Dúvidas gerou (17 colunas, sem Resenha, Cargo e Nível) fica como cópia de segurança.
+- **Motivo:** quem confere (pessoa ou extensão) precisa saber o que procurar e a medição precisa usar o mesmo formato.
+- **Próximo passo:** ela roda `amostra-auditoria` no PC, sobe a nova amostra para a subpasta Auditorias do Drive e a extensão confere nela.
+
 ### 2026-12-01 — D-38: Drive padrão do projeto
 
 - **Quem fez:** Agente de IA (Claude), a pedido da Responsável pelo projeto.

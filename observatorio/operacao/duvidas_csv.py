@@ -75,6 +75,11 @@ def _detalhe(banco: Path) -> dict:
         return {r[0]: r[1:] for r in con.execute("SELECT id, cargo, detalhe FROM decisao WHERE vigente = 1")}
 
 
+def _lotacoes(banco: Path) -> dict:
+    with closing(sqlite3.connect(f"file:{banco.as_posix()}?mode=ro", uri=True)) as con:
+        return {r[0]: r[1] or "" for r in con.execute("SELECT id, lotacao FROM decisao WHERE vigente = 1")}
+
+
 def _nivel(detalhe_json) -> str:
     try:
         d = json.loads(detalhe_json or "{}")
@@ -436,9 +441,12 @@ def variacoes_tec(dados) -> dict:
             "variacoes_de_cargo": dict(cargos.most_common()), "variacoes_de_expressao_do_grupo": dict(expr.most_common())}
 
 
-AMOSTRA_COLUNAS = ["ID_Decisao", "Resenha_Ano", "Data_Publicacao", "Edicao_DOE", "Pagina_PDF", "Link_PDF_Oficial", "Eixo", "Modalidade",
-                   "Condicao", "Resultado", "Grupo_ou_Subcategoria", "Servidor", "Matricula", "Processo", "Cargo",
-                   "Nivel_ou_Classe_Lido", "Confere? (Sim/Não)", "Campo errado", "Observação"]
+# Mesmas colunas, na mesma ordem, da aba "corrigida" da planilha de dúvidas: quem confere (pessoa ou extensão) sabe o que
+# procurar (resenha, cargo, lotação, nível/classe) e a amostra é medida pelos mesmos comandos (medir-precisao, gabarito).
+AMOSTRA_COLUNAS = ["ID_Decisao", "Resenha", "Data_Publicacao", "Pagina_PDF", "Link_PDF_Oficial", "Tipo_Duvida", "Motivos_da_Duvida",
+                   "Eixo", "Modalidade", "Grupo", "Servico_Tempo", "Resultado", "Processo", "Servidor", "Lotacao", "Matricula",
+                   "Cargo", "Nivel_ou_Classe_Lido", "O_que_o_sistema_entendeu", "Concorda (SIM/NAO)", "Correcao_se_NAO",
+                   "Conferido_no_PDF", "OBSERVAÇÃO", "Numero_apos_nome"]
 SEMENTE_AMOSTRA = 20261130
 
 
@@ -475,19 +483,21 @@ def amostra_auditoria(dados, quantidade: int = 30, semente: int = SEMENTE_AMOSTR
     escolhidas = (escolhidas + restantes)[:quantidade]
     escolhidas.sort(key=lambda r: (str(r["data_publicacao"]), str(r["numero"])))
     extra = _detalhe(banco)
+    lotacoes = _lotacoes(banco)
     grupos = {g.codigo: g.nome for g in C.GRUPOS}
     subs = {x.codigo: x.nome for x in C.SUBCATEGORIAS}
     linhas = [AMOSTRA_COLUNAS]
     for r in escolhidas:
         cargo, det = extra.get(r["id"], ("", ""))
-        linhas.append([r["id"], f"{r['tipo'].title()} nº {r['numero']}", r["data_publicacao"], r["numero_edicao"] or "", r["pagina"], _link(r.get("url"), r["pagina"]),
+        linhas.append([r["id"], f"{r['tipo'].title()} nº {r['numero']}", r["data_publicacao"], r["pagina"],
+                       _link(r.get("url"), r["pagina"]), "Auditoria (confiança ALTA)", "amostra sorteada",
                        C.EIXOS.get(r["eixo"], r["eixo"] or ""), C.MODALIDADES.get(r["modalidade"], ""),
-                       C.CONDICOES.get(r.get("condicao"), ""), C.RESULTADOS.get(r["resultado"], r["resultado"] or ""),
-                       grupos.get(r["grupo"]) or subs.get(r["subcategoria"]) or "", r["servidor"] or "", r["matricula"] or "",
-                       r["processo"] or "", cargo or "", _nivel(det), "", "", ""])
+                       grupos.get(r["grupo"], ""), subs.get(r["subcategoria"], ""),
+                       C.RESULTADOS.get(r["resultado"], r["resultado"] or ""), r["processo"] or "", r["servidor"] or "",
+                       lotacoes.get(r["id"], ""), r["matricula"] or "", cargo or "", _nivel(det), _entendeu(r), "", "", "", "", ""])
     n = len(linhas) - 1
     from ..painel.exportacao import _coluna
-    col = _coluna(AMOSTRA_COLUNAS.index("Confere? (Sim/Não)"))                  # letra da coluna de resposta
+    col = _coluna(AMOSTRA_COLUNAS.index("Concorda (SIM/NAO)"))                  # letra da coluna de resposta
     faixa = f"Amostra!{col}2:{col}{n + 1}"
     resultado = [
         ["Resultado da amostra de conferência (confiança ALTA)", ""],
@@ -495,9 +505,9 @@ def amostra_auditoria(dados, quantidade: int = 30, semente: int = SEMENTE_AMOSTR
         ["Semente do sorteio (fixa; refaz a mesma amostra)", semente],
         ["Linhas ALTA na base", len(altas)],
         ["Linhas na amostra", n],
-        ["Conferidas (Sim + Não)", Formula(f'COUNTIF({faixa},"Sim")+COUNTIF({faixa},"Não")')],
-        ["Sim (confere)", Formula(f'COUNTIF({faixa},"Sim")')],
-        ["Não (erro)", Formula(f'COUNTIF({faixa},"Não")')],
+        ["Conferidas (Sim + Não)", Formula(f'COUNTIF({faixa},"SIM")+COUNTIF({faixa},"NAO")')],
+        ["Sim (confere)", Formula(f'COUNTIF({faixa},"SIM")')],
+        ["Não (erro)", Formula(f'COUNTIF({faixa},"NAO")')],
         ["Taxa de erro", Formula('IF(B6=0,"",B8/B6)')],
         ["Limite de erro aceito (a responsável define; ex.: 0,05 = 5%)", ""],
         ["Decisão", Formula('IF(B6<B5,"Conferir todas as linhas da amostra primeiro",IF(B10="","Defina o limite de erro na célula B10",'
@@ -509,7 +519,7 @@ def amostra_auditoria(dados, quantidade: int = 30, semente: int = SEMENTE_AMOSTR
     destino = pasta / "revisao"
     destino.mkdir(parents=True, exist_ok=True)
     arq = destino / f"amostra-conferencia-{date.today().isoformat()}.xlsx"
-    conteudo = xlsx({"Amostra": linhas, "Resultado": resultado}, {"Amostra": [(f"{col}2:{col}{n + 1}", ["Sim", "Não"])]})
+    conteudo = xlsx({"Amostra": linhas, "Resultado": resultado}, {"Amostra": [(f"{col}2:{col}{n + 1}", ["SIM", "NAO"])]})
     try:
         arq.write_bytes(conteudo)
     except PermissionError:                                                    # arquivo aberto no Excel

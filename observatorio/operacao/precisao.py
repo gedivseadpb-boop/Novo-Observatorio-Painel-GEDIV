@@ -78,6 +78,8 @@ def _numero_resenha(texto: str) -> str:
 def medir(arquivo, dados) -> dict:
     banco = Path(dados) / "observatorio.sqlite3"
     linhas = ler_xlsx(Path(arquivo), aba="corrigida")
+    if not linhas or "Concorda (SIM/NAO)" not in [h.strip() for h in linhas[0]]:     # amostra: mesma estrutura, aba "Amostra"
+        linhas = ler_xlsx(Path(arquivo), aba="Amostra")
     if not linhas:
         return {"situacao": "PLANILHA_VAZIA"}
     cab = [h.strip() for h in linhas[0]]

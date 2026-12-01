@@ -74,10 +74,11 @@ class TesteAmostra(unittest.TestCase):
         from observatorio.operacao.revisao_planilha import ler_xlsx
         linhas = ler_xlsx(Path(r["arquivo"]), aba="Amostra")
         self.assertEqual(linhas[0][0], "ID_Decisao")
-        self.assertIn("Confere? (Sim/Não)", linhas[0])
-        c = linhas[0].index("Confere? (Sim/Não)")
+        self.assertEqual(linhas[0][:2], ["ID_Decisao", "Resenha"])
+        self.assertEqual(linhas[0][19:23], ["Concorda (SIM/NAO)", "Correcao_se_NAO", "Conferido_no_PDF", "OBSERVAÇÃO"])
+        c = linhas[0].index("Concorda (SIM/NAO)")
         for l in linhas[1:]:
-            self.assertEqual(["".join(l[c:c + 3])], [""])                           # colunas de resposta vazias
+            self.assertEqual(["".join(l[c:c + 4])], [""])                           # colunas de resposta vazias
         z = zipfile.ZipFile(r["arquivo"])
         self.assertIn("COUNTIF", z.read("xl/worksheets/sheet2.xml").decode("utf-8"))   # aba Resultado com fórmulas
         self.assertIn('fullCalcOnLoad', z.read("xl/workbook.xml").decode("utf-8"))

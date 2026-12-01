@@ -110,3 +110,5 @@ Texto guardado como a responsável enviou (30/11/2026, chegou cortado no fim):
 - **Não fazer sem autorização dela:** deploy, mudança de DNS ou infraestrutura, e publicar dados no site.
 
 - **01/12/2026 — D-37 (ordem expressa):** publicizar os dados como no DOE, escondendo apenas parte da matrícula (3 primeiros dígitos visíveis, opção B, salvo outro padrão que ela escolha). **Nada foi publicado.** Antes do deploy: mostrar a ela o que irá ao ar e aguardar o "pode publicar" (D-36). O modo de publicação "com dados" ainda não existe no pacote do site (hoje ele recusa nome e matrícula).
+
+- **01/12/2026 — D-38 (Drive padrão):** tudo que for criado no Drive vai para a pasta do projeto (subpastas `backups`, `documentos`, `Auditorias`, `Planilhas`, `DOCS GERADOS YLENA`). O link da pasta não fica no repositório público: está no documento consolidado do Drive (aba "Links"). Pergunte a ela se um chat novo não o tiver.

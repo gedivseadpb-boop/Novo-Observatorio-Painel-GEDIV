@@ -2,6 +2,12 @@
 
 Formato curto: contexto → decisão → consequência. Decisões novas entram no topo.
 
+## D-38 · O Drive padrão de TUDO é a pasta do projeto (01/12/2026)
+- **Ordem da responsável:** "o drive padrão para tudo será sempre o do projeto". Toda planilha, documento ou arquivo criado no Drive por qualquer chat ou agente (Resoluções, Dúvidas, Antigravity, extensão do Chrome) vai para a pasta do projeto no Drive ou numa das suas subpastas, e não em outro lugar.
+- **Subpastas existentes:** `backups`, `documentos`, `Auditorias`, `Planilhas`, `DOCS GERADOS YLENA`. Proposta de uso: `Planilhas` (planilhas e gabaritos), `Auditorias` (amostras e relatórios de conferência), `documentos` (cópias dos docs do projeto, D-34), `backups` (backups cifrados).
+- **Link da pasta:** NÃO é registrado aqui (o repositório é público). Está no documento consolidado do Drive, aba "Links", e ela pode colar de novo quando um chat novo pedir.
+- **Regras que continuam valendo:** dados com nomes e matrículas nunca vão para o repositório; nada é apagado ou movido de lugar no Drive sem autorização dela.
+
 ## D-37 · ORDEM EXPRESSA da responsável: PUBLICIZAR os dados, esconder APENAS PARTE DA MATRÍCULA (01/12/2026)
 - **Ordem, nas palavras dela:** "ORDEM EXPRESSA: PUBLICIZAR DADOS, ESCONDER APENAS PARTE DA MATRÍCULA".
 - **Alcance (revisa D-17 e D-36 para o site público):** os dados dos atos, como publicados no Diário Oficial (nome, processo, cargo, grupo, classe/nível, resultado, resenha, data e link do DOE), podem ir ao site público. **A única ocultação é parte da matrícula.** Não há anonimização adicional do nome.

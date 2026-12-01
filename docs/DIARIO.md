@@ -28,6 +28,12 @@ retome de onde parou. Complementa o `docs/CHECKPOINT.md` (último estado verific
 
 ## Registros
 
+### 2026-12-01 — D-38: Drive padrão do projeto
+
+- **Quem fez:** Agente de IA (Claude), a pedido da Responsável pelo projeto.
+- **O que mudou:** regra registrada em `docs/DECISOES.md` (D-38) e `docs/RETOMADA.md`. O link da pasta foi gravado só no documento consolidado do Drive (aba "Links"), não no repositório público. O consolidado já está na subpasta `Planilhas` do projeto.
+- **Próximo passo:** quando houver arquivo novo no Drive, criá-lo na subpasta certa; os arquivos antigos (por exemplo, a planilha de pesquisa) já estão em `Planilhas`.
+
 ### 2026-12-01 — gabarito único para treinar o leitor (`consolidar-gabarito`)
 
 - **Quem fez:** Agente de IA (Claude), a pedido da Responsável pelo projeto.

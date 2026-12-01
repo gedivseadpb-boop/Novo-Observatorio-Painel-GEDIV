@@ -28,6 +28,14 @@ retome de onde parou. Complementa o `docs/CHECKPOINT.md` (último estado verific
 
 ## Registros
 
+### 2026-12-01 — aba Inconsistências atualizada e coluna Resenha_Ano na amostra
+
+- **Quem fez:** Agente de IA (Claude), a pedido da Responsável pelo projeto.
+- **O que mudou:** na planilha do Drive "GEDIV_tabelas_pesquisa_agregadas", aba "Inconsistências" (só totais, sem dados pessoais): colunas novas "Situação em 01/12/2026" e "Evidência / próximo passo" para I1 a I10, e linhas I11 a I15 (classe em fonte sem mapa; resenhas 212/237/175/238/185/234; linhas falsas; nome e matrícula ausentes; confiança sem prova em amostra). Nenhuma célula existente foi alterada. No código, a amostra de conferência ganhou a coluna `Resenha_Ano`.
+- **Análise da pasta do Drive:** "Base de Dados — Observatório DOE" (modelo antigo, 26 linhas), "GEDIV_tabelas_pesquisa_agregadas" (15 abas) e "duvidas-para-conferir.xlsx". O Excel "Observatorio-GEDIV-Visão-Geral (2).xlsx" (583 KB) não foi lido.
+- **Pendências que dependem dela:** respostas K1, K2 (Educação→MAG e Lei 12.455→GPC), K8 (16 ou 22 grupos), K9, K10 e K11 na aba "Consulta reduzida"; verificar as 4 edições ausentes (31/03, 23/04, 11/09, 23/09) com o comando `cobertura`.
+- **Evidência:** pytest com 1 falha conhecida (Tesseract).
+
 ### 2026-12-01 — D-37: ordem expressa de publicizar os dados, ocultando só parte da matrícula
 
 - **Quem fez:** Agente de IA (Claude), a pedido da Responsável pelo projeto.

@@ -436,7 +436,7 @@ def variacoes_tec(dados) -> dict:
             "variacoes_de_cargo": dict(cargos.most_common()), "variacoes_de_expressao_do_grupo": dict(expr.most_common())}
 
 
-AMOSTRA_COLUNAS = ["ID_Decisao", "Data_Publicacao", "Edicao_DOE", "Pagina_PDF", "Link_PDF_Oficial", "Eixo", "Modalidade",
+AMOSTRA_COLUNAS = ["ID_Decisao", "Resenha_Ano", "Data_Publicacao", "Edicao_DOE", "Pagina_PDF", "Link_PDF_Oficial", "Eixo", "Modalidade",
                    "Condicao", "Resultado", "Grupo_ou_Subcategoria", "Servidor", "Matricula", "Processo", "Cargo",
                    "Nivel_ou_Classe_Lido", "Confere? (Sim/Não)", "Campo errado", "Observação"]
 SEMENTE_AMOSTRA = 20261130
@@ -480,13 +480,14 @@ def amostra_auditoria(dados, quantidade: int = 30, semente: int = SEMENTE_AMOSTR
     linhas = [AMOSTRA_COLUNAS]
     for r in escolhidas:
         cargo, det = extra.get(r["id"], ("", ""))
-        linhas.append([r["id"], r["data_publicacao"], r["numero_edicao"] or "", r["pagina"], _link(r.get("url"), r["pagina"]),
+        linhas.append([r["id"], f"{r['tipo'].title()} {r['numero']}{r['sufixo'] or ''}", r["data_publicacao"], r["numero_edicao"] or "", r["pagina"], _link(r.get("url"), r["pagina"]),
                        C.EIXOS.get(r["eixo"], r["eixo"] or ""), C.MODALIDADES.get(r["modalidade"], ""),
                        C.CONDICOES.get(r.get("condicao"), ""), C.RESULTADOS.get(r["resultado"], r["resultado"] or ""),
                        grupos.get(r["grupo"]) or subs.get(r["subcategoria"]) or "", r["servidor"] or "", r["matricula"] or "",
                        r["processo"] or "", cargo or "", _nivel(det), "", "", ""])
     n = len(linhas) - 1
-    col = "P"                                                                  # "Confere? (Sim/Não)"
+    from ..painel.exportacao import _coluna
+    col = _coluna(AMOSTRA_COLUNAS.index("Confere? (Sim/Não)"))                  # letra da coluna de resposta
     faixa = f"Amostra!{col}2:{col}{n + 1}"
     resultado = [
         ["Resultado da amostra de conferência (confiança ALTA)", ""],

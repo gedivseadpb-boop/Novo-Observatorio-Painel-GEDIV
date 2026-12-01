@@ -114,3 +114,5 @@ Texto guardado como a responsável enviou (30/11/2026, chegou cortado no fim):
 - **01/12/2026 — D-38 (Drive padrão):** tudo que for criado no Drive vai para a pasta do projeto (subpastas `backups`, `documentos`, `Auditorias`, `Planilhas`, `DOCS GERADOS YLENA`). O link da pasta não fica no repositório público: está no documento consolidado do Drive (aba "Links"). Pergunte a ela se um chat novo não o tiver.
 
 - **01/12/2026 — D-39 (documento correto):** a amostra de conferência é a planilha nativa **"amostra-conferencia-2026-12-01-CERTO"** (subpasta Auditorias do Drive). Não use o `.xlsx` sem "-CERTO" nem o `amostra-auditoria-D15-2026-11-30.xlsx`. Respostas só nas colunas Q, R e S. Conferência em andamento pela extensão do Chrome; depois: `consolidar-gabarito` e `medir-precisao`.
+
+- **01/12/2026 — D-40:** vacância NÃO é da GEDIV (fora dos dois eixos, fora de "Outros" e dos indicadores). O classificador já a exclui (`fora_escopo` VACANCIA). Se uma linha de vacância aparecer numa conferência, marcar como erro.

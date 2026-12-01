@@ -28,6 +28,12 @@ retome de onde parou. Complementa o `docs/CHECKPOINT.md` (último estado verific
 
 ## Registros
 
+### 2026-12-01 — D-40: vacância não é da GEDIV
+
+- **Quem fez:** Agente de IA (Claude), a pedido da Responsável pelo projeto.
+- **O que mudou:** decisão registrada em `docs/DECISOES.md` (D-40) e `docs/RETOMADA.md`. Nenhum código alterado: o classificador já excluía a vacância (39 atos em `fora_escopo`).
+- **Próximo passo:** na conferência, tratar qualquer linha de vacância como erro; verificar se existe teste que garanta a exclusão.
+
 ### 2026-12-01 — D-39: documento correto da amostra
 
 - **Quem fez:** Agente de IA (Claude), a pedido da Responsável pelo projeto.

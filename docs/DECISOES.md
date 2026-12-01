@@ -2,6 +2,11 @@
 
 Formato curto: contexto → decisão → consequência. Decisões novas entram no topo.
 
+## D-40 · Vacância NÃO é da GEDIV (01/12/2026)
+- **Decisão da responsável:** atos de **vacância** não pertencem à GEDIV e não entram em nenhum dos dois eixos (Progressão Funcional e Tempo de Serviço/Contribuição).
+- **Situação no sistema:** o classificador já exclui vacância do escopo (`fora_escopo` → `VACANCIA`; na base de 30/11 eram 39 atos). Nada muda nos números; esta decisão **confirma e protege** essa exclusão: um ato de vacância não deve virar decisão, nem ir para "Outros", nem contar nos indicadores, mesmo que a GEDIV seja citada no cabeçalho.
+- **Como garantir:** qualquer mudança futura que reclassifique vacância exige ordem expressa dela e nova `VERSAO_REGRAS` (D-10). Na conferência (planilhas e amostra), uma linha de vacância que apareça como decisão deve ser marcada como erro ("não é GEDIV").
+
 ## D-39 · Planilha CORRETA da amostra de conferência (D-15): "amostra-conferencia-2026-12-01-CERTO" (01/12/2026)
 - **Decisão da responsável:** o documento correto da amostra de conferência é a planilha nativa do Google **"amostra-conferencia-2026-12-01-CERTO"**, na subpasta **Auditorias** do Drive do projeto (D-38). Ela tem 30 linhas (sorteio com semente fixa 20261130, confiança ALTA) e 19 colunas: A ID_Decisao, B Resenha_Ano, C Data_Publicacao, D Edicao_DOE, E Pagina_PDF, F Link_PDF_Oficial, G Eixo, H Modalidade, I Condicao, J Resultado, K Grupo_ou_Subcategoria, L Servidor, M Matricula, N Processo, O Cargo, P Nivel_ou_Classe_Lido, Q "Confere? (Sim/Não)", R "Campo errado", S "Observação". A aba "Resultado" calcula a taxa de erro (o limite de erro é dela).
 - **Não usar:** `amostra-conferencia-2026-12-01.xlsx` (mesma amostra, arquivo Office, sem o sufixo "-CERTO") nem `amostra-auditoria-D15-2026-11-30.xlsx` (versão antiga de 17 colunas, sem Cargo e Nível). Ficam como cópia de segurança, sem apagar.

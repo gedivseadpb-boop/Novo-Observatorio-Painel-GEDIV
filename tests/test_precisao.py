@@ -68,3 +68,51 @@ class TesteEquivalencia(unittest.TestCase):
         self.assertFalse(P._equivale("A → E", "D", "Nivel/Classe"))
         self.assertFalse(P._equivale("A → D", "A → E", "Nivel/Classe"))
         self.assertFalse(P._equivale("A → D", "D", "Cargo"))
+
+
+class TesteAmostraCerto(unittest.TestCase):
+    """Amostra de conferência D-39 ("-CERTO"): aba "Amostra", colunas Resenha_Ano, "Confere? (Sim/Não)",
+    "Campo errado" e "Observação". Antes da correção, medir-precisao devolvia COLUNA_AUSENTE para ela."""
+
+    def _base(self, pasta):
+        banco = Banco(pasta / "observatorio.sqlite3")
+        try:
+            sha = "c" * 64
+            banco.con.execute("INSERT INTO arquivo VALUES (?, 10, 'x', 'agora')", (sha,))
+            banco.registrar_leitura(sha, "LIDA", "t", [{"numero": 3, "metodo": "TEXTO", "colunas": 2, "texto": BLOCO,
+                                                        "palavras": 60, "qualidade": "OK"}], "1890", "2026-11-10", None)
+            PROC.classificar_pendentes(banco)
+            return banco.con.execute("SELECT id, processo, servidor FROM decisao ORDER BY rowid").fetchall()
+        finally:
+            banco.fechar()
+
+    def test_le_a_amostra_certo(self):
+        tmp = tempfile.TemporaryDirectory(); self.addCleanup(tmp.cleanup)
+        pasta = Path(tmp.name)
+        d = self._base(pasta)
+        cab = ["ID_Decisao", "Resenha_Ano", "Data_Publicacao", "Servidor", "Processo", "Confere? (Sim/Não)",
+               "Campo errado", "Observação"]
+        linhas = [cab,
+                  [d[0][0], "301/2026", "2026-11-10", d[0][2], d[0][1], "Sim", "", ""],
+                  [d[1][0], "301/2026", "2026-11-10", "NOME ERRADO", d[1][1], "Não", "Servidor", f"Servidor={d[1][2]}"]]
+        arq = pasta / "amostra-conferencia-2026-12-01-CERTO.xlsx"
+        arq.write_bytes(xlsx({"Amostra": linhas, "Resultado": [["x"]]}))
+        r = P.medir(arq, pasta)
+        self.assertEqual(r["situacao"], "MEDIDO")
+        self.assertEqual(r["respostas"], {"SIM": 1, "NAO": 1})
+        s = r["precisao_por_campo"]["Servidor"]
+        self.assertEqual((s["campos_conferidos"], s["acerto_antes_%"], s["acerto_agora_%"]), (2, 50.0, 100.0))
+        self.assertEqual(r["nao_sem_valor_correto_por_campo"], {})
+
+    def test_nao_sem_valor_correto_nao_some(self):
+        tmp = tempfile.TemporaryDirectory(); self.addCleanup(tmp.cleanup)
+        pasta = Path(tmp.name)
+        d = self._base(pasta)
+        cab = ["ID_Decisao", "Resenha_Ano", "Processo", "Confere? (Sim/Não)", "Campo errado", "Observação"]
+        arq = pasta / "a.xlsx"
+        arq.write_bytes(xlsx({"Amostra": [cab, [d[0][0], "301/2026", d[0][1], "Não", "Processo", ""]]}))
+        r = P.medir(arq, pasta)
+        self.assertEqual(r["respostas"], {"NAO": 1})
+        self.assertEqual(r["nao_sem_valor_correto_por_campo"], {"Processo": 1})
+        self.assertEqual(sum(v["linhas_conferidas"] for v in r["linhas_100pct_corretas_por_confianca"].values()), 1)
+        self.assertEqual(sum(v["100%_corretas_%"] or 0 for v in r["linhas_100pct_corretas_por_confianca"].values()), 0)

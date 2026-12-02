@@ -75,6 +75,11 @@ def _numero_resenha(texto: str) -> str:
     return f"{int(m.group(1))}/{m.group(2)}" if m else ""
 
 
+# Nomes das colunas na amostra de conferência (D-39) equivalentes aos da planilha de dúvidas.
+_SINONIMOS = {"Resenha": ("Resenha_Ano",), "Concorda (SIM/NAO)": ("Confere? (Sim/Não)", "Confere? (Sim/Nao)"),
+              "Correcao_se_NAO": ("Observação", "OBSERVAÇÃO", "Observacao")}
+
+
 def medir(arquivo, dados) -> dict:
     banco = Path(dados) / "observatorio.sqlite3"
     linhas = ler_xlsx(Path(arquivo), aba="corrigida")
@@ -84,7 +89,12 @@ def medir(arquivo, dados) -> dict:
         return {"situacao": "PLANILHA_VAZIA"}
     cab = [h.strip() for h in linhas[0]]
     ix = {c: i for i, c in enumerate(cab) if c}
-    for exigida in ("ID_Decisao", "Resenha", "Concorda (SIM/NAO)", "Correcao_se_NAO"):
+    for nome, sinonimos in _SINONIMOS.items():       # amostra D-39 ("-CERTO"): Resenha_Ano, Confere? (Sim/Não), Observação
+        if nome not in ix:
+            achado = next((s for s in sinonimos if s in ix), None)
+            if achado is not None:
+                ix[nome] = ix[achado]
+    for exigida in ("ID_Decisao", "Resenha", "Concorda (SIM/NAO)"):
         if exigida not in ix:
             return {"situacao": "COLUNA_AUSENTE", "coluna": exigida}
     with closing(sqlite3.connect(f"file:{banco.as_posix()}?mode=ro", uri=True)) as con:
@@ -107,6 +117,7 @@ def medir(arquivo, dados) -> dict:
     respostas = Counter()
     sem_correspondencia = regressoes = 0
     falsas = Counter()
+    sem_valor = Counter()
     divergencias = []
     for l in linhas[1:]:
         resp = pegar(l, "Concorda (SIM/NAO)").upper()
@@ -126,6 +137,12 @@ def medir(arquivo, dados) -> dict:
             sem_correspondencia += 1
             continue
         corr = corrigidos(pegar(l, "Correcao_se_NAO")) if resp == "NAO" else {}
+        if resp == "NAO" and not corr:
+            # "Não" sem o valor certo no formato Campo=valor: sabemos QUE havia erro, não QUAL o valor correto.
+            # Não entra no acerto por campo (não há gabarito); fica contado à parte para não esconder o erro.
+            sem_valor[pegar(l, "Campo errado") or "(campo não informado)"] += 1
+            por_confianca[nivel_de.get(reg[0], "BAIXA")].append(False)
+            continue
         linha_ok = True
         valores_atuais = {"Servidor": reg[2], "Cargo": reg[4], "Matricula": reg[3], "Processo": reg[1], "Nivel/Classe": _nivel(reg[5])}
         for campo in CAMPOS:
@@ -163,6 +180,7 @@ def medir(arquivo, dados) -> dict:
             "linhas_falsas_nao_e_servidor": {"conferidas": falsas["conferidas"], "ainda_na_base": falsas["ainda_na_base"]},
             "precisao_por_campo": {c: {"campos_conferidos": total[c], "acerto_antes_%": pct(ok_antes[c], total[c]),
                                        "acerto_agora_%": pct(ok_agora[c], total[c])} for c in CAMPOS},
+            "nao_sem_valor_correto_por_campo": dict(sem_valor),
             "divergencias_ainda_abertas": len(divergencias), "detalhes_privados": str(arq),
             "linhas_100pct_corretas_por_confianca": {
                 n: {"linhas_conferidas": len(v), "100%_corretas_%": pct(sum(v), len(v))} for n, v in por_confianca.items()},

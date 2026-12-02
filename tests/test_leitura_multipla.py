@@ -123,6 +123,13 @@ class TesteConferencia(Base):
         self.assertIn(self.ids[1], sim)
         self.assertNotIn(self.ids[1], K.confirmadas(banco))
         self.assertNotIn(errada, sim)
+        self.assertIn(self.ids[1], K.confirmadas_simuladas(banco, {"servidor": ("ocr_psm6",)}))
+        self.assertNotIn(self.ids[1], K.confirmadas_simuladas(banco, {"processo": ("ocr_psm6",)}))
+        from observatorio.operacao import precisao as P
+        diag = P._diagnostico_resenha(banco, [self.ids[1]])
+        self.assertEqual(len(diag), 1)
+        self.assertTrue(diag[0]["processo_achado_na_pagina"])
+        self.assertNotIn("PESSOA", json.dumps(diag, ensure_ascii=False))     # só números de resenha e página
 
     def test_tres_leitores_confirmam_e_erro_de_digito_fica_fora_do_painel(self):
         self.assertGreaterEqual(len(self.ids), 2)

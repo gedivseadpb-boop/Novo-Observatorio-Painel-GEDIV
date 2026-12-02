@@ -80,6 +80,39 @@ _SINONIMOS = {"Resenha": ("Resenha_Ano",), "Concorda (SIM/NAO)": ("Confere? (Sim
               "Correcao_se_NAO": ("Observação", "OBSERVAÇÃO", "Observacao")}
 
 
+_PAT_REF_RESENHA = re.compile(r"RESENHA\s*(?:N[O°.]*)?\s*:?\s*(\d{1,5})\s*/\s*(20\d{2})")
+
+
+def _diagnostico_resenha(banco: Path, ids: list[str]) -> list[dict]:
+    """Para a linha errada só no nº da resenha: onde estão os cabeçalhos de resenha na página, em relação ao processo.
+    Só números de resenha e de página; nenhum dado pessoal."""
+    from .concordancia import _codigo, _maiusculo
+    saida = []
+    with closing(sqlite3.connect(f"file:{banco.as_posix()}?mode=ro", uri=True)) as con:
+        for i in sorted(ids):
+            r = con.execute("SELECT a.numero, a.tipo, a.natureza, a.pagina, a.pagina_final, d.pagina, d.processo, "
+                            "g.texto, g.metodo FROM decisao d JOIN ato a ON a.id = d.ato_id "
+                            "LEFT JOIN pagina g ON g.sha256 = d.sha256 AND g.numero = d.pagina WHERE d.id = ?", (i,)).fetchone()
+            if not r:
+                continue
+            texto = _maiusculo(r[7] or "")
+            alvo = _codigo(r[6] or "")
+            compacto, mapa = [], []
+            for pos, c in enumerate(texto):
+                if c.isalnum():
+                    compacto.append(c); mapa.append(pos)
+            k = "".join(compacto).find(alvo) if alvo else -1
+            pos_proc = mapa[k] if k >= 0 else None
+            cab = [(f"{int(m.group(1))}/{m.group(2)}", m.start()) for m in _PAT_REF_RESENHA.finditer(texto)]
+            saida.append({
+                "resenha_gravada": _numero_resenha(r[0]), "tipo_ato": r[1], "natureza": r[2],
+                "pagina_do_ato": f"{r[3]}-{r[4]}", "pagina_da_linha": r[5], "leitura_da_pagina": r[8],
+                "processo_achado_na_pagina": pos_proc is not None,
+                "resenhas_citadas_antes_do_processo": [n for n, p in cab if pos_proc is not None and p < pos_proc],
+                "resenhas_citadas_depois_do_processo": [n for n, p in cab if pos_proc is None or p > pos_proc]})
+    return saida
+
+
 def medir(arquivo, dados) -> dict:
     banco = Path(dados) / "observatorio.sqlite3"
     linhas = ler_xlsx(Path(arquivo), aba="corrigida")
@@ -190,6 +223,15 @@ def medir(arquivo, dados) -> dict:
         trava["simulacao_sem_ocr_psm6"] = {
             "confirmadas_na_base_hoje": len(confirmadas), "confirmadas_na_base_simulado": len(simuladas),
             "iriam_ao_painel": len(passariam_sim), "iriam_ao_painel_onde": dict(sorted(onde_sim.items()))}
+        so_nome = concordancia.confirmadas_simuladas(banco, {"servidor": ("ocr_psm6",)})
+        passariam_nome = ids_errados & so_nome
+        onde_nome = Counter(f"{_numero_resenha(d[0])} · {d[3]}" for d in divergencias if d[7] in passariam_nome)
+        for i in passariam_nome:
+            onde_nome.update(onde_sem_valor.get(i, ()))
+        trava["simulacao_psm6_so_nao_vota_no_nome"] = {
+            "confirmadas_na_base_simulado": len(so_nome), "iriam_ao_painel": len(passariam_nome),
+            "iriam_ao_painel_onde": dict(sorted(onde_nome.items()))}
+        trava["diagnostico_resenha"] = _diagnostico_resenha(banco, [i for i in ids_sem_valor if i in so_nome | simuladas | confirmadas])
     por_resenha = Counter(f"{_numero_resenha(d[0])} · {d[3]}" for d in divergencias)
     padroes = Counter(f"lido: {d[4] or '(vazio)'} | certo: {d[5]}" for d in divergencias if d[3] == "Nivel/Classe")
     pct = lambda a, t: round(100 * a / t, 1) if t else None

@@ -294,7 +294,8 @@ def _resumo_divergencias(con) -> tuple[dict, dict]:
     return dict(por_campo.most_common()), dict(por_leitor.most_common())
 
 
-def confirmadas_simuladas(banco_caminho: str | Path, ignorar: tuple[str, ...] = ("ocr_psm6",)) -> set[str] | None:
+def confirmadas_simuladas(banco_caminho: str | Path, ignorar: tuple[str, ...] | dict[str, tuple[str, ...]] = ("ocr_psm6",)
+                          ) -> set[str] | None:
     """SIMULAÇÃO (não muda nada no banco nem no painel): quais decisões seriam confirmadas se os leitores em
     ``ignorar`` não votassem. Continua exigindo MINIMO_LEITURAS, todos os outros leitores achando os 3 campos e
     nenhum alerta de regra. Serve só para medir, com a amostra, se a troca manteria o erro 0."""
@@ -314,9 +315,11 @@ def confirmadas_simuladas(banco_caminho: str | Path, ignorar: tuple[str, ...] = 
                 continue
             if any(c not in CAMPOS for c in div):
                 continue
-            if any(n not in ignorar for falhas in div.values() for n in falhas):
+            por_campo = ignorar if isinstance(ignorar, dict) else {c: ignorar for c in CAMPOS}
+            if any(n not in por_campo.get(campo, ()) for campo, falhas in div.items() for n in falhas):
                 continue
-            if len([n for n in nomes if n not in ignorar]) < MINIMO_LEITURAS:
+            sempre = set.intersection(*(set(por_campo.get(c, ())) for c in CAMPOS))   # leitor que não vota em nada
+            if len([n for n in nomes if n not in sempre]) < MINIMO_LEITURAS:
                 continue
             resultado.add(decisao_id)
     return resultado

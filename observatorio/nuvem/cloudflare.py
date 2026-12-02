@@ -35,7 +35,7 @@ import sys
 import tempfile
 import urllib.error
 import urllib.request
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]
@@ -170,23 +170,32 @@ BOTAO_SAIR = ('<style>#delicateAcctBtn,#delicateAcctMenu{display:none!important}
               'o.observe(document.documentElement,{childList:true,subtree:true})}})();</script>')
 
 
-def montar_painel(preliminar: dict, html_aprovado: str | None = None) -> tuple[str, str]:
-    """Painel aprovado + dados confirmados, pela mesma montagem e validação do pacote oficial (D-44)."""
+def montar_painel(pacote: dict, html_aprovado: str | None = None) -> tuple[str, str]:
+    """Painel aprovado + dados confirmados, pela mesma montagem e validação do pacote oficial.
+
+    ``pacote`` é o preliminar (sem nomes, D-44) ou o completo (estado PUBLICO: nome, processo e matrícula parcial,
+    D-37), que mostra também a coluna "Publicações e processos" e os detalhes de cada publicação."""
     sys.path.insert(0, str(RAIZ))
     from scripts import preparar_pacote_oficial_pages as PK
     from observatorio.operacao import preliminar as P
-    P.validar(preliminar)
+    from observatorio.operacao import publico as PUB
+    completo = pacote.get("estado") == PUB.ESTADO
+    (PUB.validar if completo else P.validar)(pacote)
     html_aprovado = html_aprovado if html_aprovado is not None else HTML_APROVADO.read_text(encoding="utf-8")
-    html = PK.adaptar_html_oficial_vazio(html_aprovado, preliminar)
-    estado = PK.estado_publicacao(None, preliminar)
+    if completo:
+        html = PK.adaptar_html_oficial_vazio(html_aprovado, None, pacote)
+        estado = PK.estado_publicacao(None, None, pacote)
+    else:
+        html = PK.adaptar_html_oficial_vazio(html_aprovado, pacote)
+        estado = PK.estado_publicacao(None, pacote)
     with tempfile.TemporaryDirectory() as t:       # validação fechada do pacote, a mesma do site anterior
         pasta = Path(t)
         (pasta / ".nojekyll").write_text("", encoding="utf-8")
         (pasta / "index.html").write_text(html, encoding="utf-8", newline="\n")
         (pasta / PK.ESTADO_ARQUIVO).write_text(json.dumps(estado, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
         r = PK.validar_pacote_oficial(pasta)
-        assert r["estado"] == "PRELIMINAR" and r["registros"] == len(preliminar["rows"])
-    eixos = {row.get("axis") for row in preliminar["rows"]}
+        assert r["estado"] == ("PUBLICO" if completo else "PRELIMINAR") and r["registros"] == len(pacote["rows"])
+    eixos = {row.get("axis") for row in pacote["rows"]}
     if not eixos <= set(P.EIXOS_NO_AR):
         raise ErroNuvem(f"eixo fora do painel: {sorted(eixos - set(P.EIXOS_NO_AR))}")
     assert html.count("</body>") == 1
@@ -396,31 +405,50 @@ def usuario_listar(dados) -> dict:
     return {"usuarios": [k.split(":", 1)[1] for k in _kv_listar(cfg, "usuario:")]}
 
 
-def enviar(dados, liberar: bool = False) -> dict:
-    """Envia o painel com as decisões confirmadas, a partir do preliminar.json que o exportar-painel acabou de gerar.
+ARQUIVO_COMPLETO = "publico.json"
 
-    O primeiro envio é manual (liberar=True, comando "enviar" no PowerShell, depois do "pode publicar"); a partir
-    dele a rotina envia sozinha após cada coleta."""
+
+def gerar_completo(dados) -> dict:
+    """Gera exportacao/publico.json: decisões confirmadas dos 2 eixos, com nome, processo e matrícula parcial (D-37)."""
+    from ..operacao import publico as PUB
+    destino = Path(dados) / "exportacao" / ARQUIVO_COMPLETO
+    PUB.exportar(dados, date(2026, 1, 1), None, destino)
+    return json.loads(destino.read_text(encoding="utf-8"))
+
+
+def enviar(dados, liberar: bool = False, completo: bool | None = None) -> dict:
+    """Envia o painel com as decisões confirmadas.
+
+    O primeiro envio é manual (liberar=True, depois do PUBLICAR dela); a partir dele a rotina envia sozinha após cada
+    coleta. A tela completa (com nomes, D-37) tem a sua própria liberação: enquanto ela não digitar PUBLICAR para a
+    tela completa, a rotina continua enviando a versão sem nomes."""
     cfg = _exigir(dados)
     if not (liberar or cfg.get("envio_liberado")):
-        raise ErroNuvem("o primeiro envio do painel é manual: python -m observatorio.nuvem enviar")
-    arq = Path(dados) / "exportacao" / "preliminar.json"
-    if not arq.is_file():
-        raise ErroNuvem("preliminar.json ainda não foi gerado (rode exportar-painel)")
-    preliminar = json.loads(arq.read_text(encoding="utf-8"))
-    html, estado = montar_painel(preliminar)
+        raise ErroNuvem("o primeiro envio do painel é manual: python -m observatorio.nuvem concluir")
+    if completo is None:
+        completo = bool(cfg.get("completo_liberado"))
+    if completo:
+        pacote = gerar_completo(dados)
+    else:
+        arq = Path(dados) / "exportacao" / "preliminar.json"
+        if not arq.is_file():
+            raise ErroNuvem("preliminar.json ainda não foi gerado (rode exportar-painel)")
+        pacote = json.loads(arq.read_text(encoding="utf-8"))
+    html, estado = montar_painel(pacote)
     impressao = hashlib.sha256(html.encode()).hexdigest()
     if cfg.get("ultimo_envio_sha256") == impressao and cfg.get("envio_liberado"):
-        return {"situacao": "SEM_MUDANCA", "decisoes": len(preliminar["rows"])}
+        return {"situacao": "SEM_MUDANCA", "decisoes": len(pacote["rows"])}
     _kv_gravar(cfg, "painel:estado.json", estado)
     _kv_gravar(cfg, "painel:index.html", html)
     cfg["ultimo_envio_sha256"] = impressao
     cfg["envio_liberado"] = True
+    if completo:
+        cfg["completo_liberado"] = True
     cfg["ultimo_envio_em"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
     _gravar_config(dados, cfg)
-    return {"situacao": "ENVIADO", "decisoes": len(preliminar["rows"]), "periodo": preliminar["periodo"],
-            "deferidos": sum(r.get("merit") == "deferido" for r in preliminar["rows"]),
-            "indeferidos": sum(r.get("merit") == "indeferido" for r in preliminar["rows"])}
+    return {"situacao": "ENVIADO", "decisoes": len(pacote["rows"]), "periodo": pacote["periodo"], "completo": completo,
+            "deferidos": sum(r.get("merit") == "deferido" for r in pacote["rows"]),
+            "indeferidos": sum(r.get("merit") == "indeferido" for r in pacote["rows"])}
 
 
 def _exigir(dados) -> dict:

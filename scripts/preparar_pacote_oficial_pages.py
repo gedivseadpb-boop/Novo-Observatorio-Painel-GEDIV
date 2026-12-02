@@ -206,8 +206,10 @@ window.GEDIV_READY=(async()=>{
                             f"if(window.GEDIV_PRELIMINAR)$('#bannerText').textContent={json.dumps(texto, ensure_ascii=False)}", 1)
         estilo = ('<style id="estado-preliminar">#banner,.banner{background:#fff7e9!important;border-color:#f8e6c9!important}'
                   '.banner strong{color:#99744a!important}.banner span{color:#99744a!important}'
-                  'body.estado-preliminar .right-pane,body.estado-preliminar #kpiProcUpload{display:none!important}'
-                  'body.estado-preliminar .workgrid{grid-template-columns:1fr!important}</style>')
+                  'body.estado-preliminar #kpiProcUpload{display:none!important}'
+                  # Com dados (D-37, atrás do login): a coluna "Publicações e processos" e os detalhes aparecem.
+                  'body.estado-preliminar:not(.estado-publico) .right-pane{display:none!important}'
+                  'body.estado-preliminar:not(.estado-publico) .workgrid{grid-template-columns:1fr!important}</style>')
         html = _substituir(html, "</head>", estilo + "</head>", "</head>")
         html = _substituir(html, "<body>", '<body class="estado-preliminar estado-publico">' if publico
                            else '<body class="estado-preliminar">', "<body>")

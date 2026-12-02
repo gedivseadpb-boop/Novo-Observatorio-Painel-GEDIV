@@ -9,6 +9,7 @@ from unittest import mock
 
 from observatorio.nuvem import assistente as A
 from observatorio.nuvem import cloudflare as CF
+from tests.test_nuvem_completo import completo
 
 RAIZ = Path(__file__).resolve().parent.parent
 PRELIMINAR = RAIZ / "publicacao" / "preliminar.json"
@@ -32,7 +33,9 @@ class TestConcluir(unittest.TestCase):
         entradas = iter(respostas)
         with mock.patch.object(CF, "_kv_gravar", lambda cfg, k, c: gravados.append(k)), \
              mock.patch.object(CF, "_kv_listar", lambda cfg, p: list(usuarios)), \
+             mock.patch.object(CF, "gerar_completo", lambda d: completo()), \
              mock.patch.object(A, "atalhos", lambda d: None), \
+             mock.patch.object(A, "_abrir", lambda c: None), \
              mock.patch.object(CF, "implantar", lambda d: {}), \
              mock.patch.object(CF, "dominio", lambda d: {"dominio": CF.DOMINIO_PADRAO}):
             r = A.concluir(pasta, entrada=lambda _: next(entradas), senha_fn=lambda _: "senha-boa-12345",

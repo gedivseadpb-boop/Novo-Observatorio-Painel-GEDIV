@@ -94,7 +94,7 @@ class TestePreliminar(unittest.TestCase):
         self.assertIs(estado["dados_conferidos"], False)
         self.assertIn("processosPlanilha:0", html)
         self.assertIn("semBaseCarregada:false", html)
-        self.assertIn("body.estado-preliminar .right-pane,body.estado-preliminar #kpiProcUpload{display:none!important}", html)
+        self.assertIn("body.estado-preliminar:not(.estado-publico) .right-pane{display:none!important}", html)
         self.assertNotIn("Registros extraídos</span>", html)
         self.assertNotIn("Deferidos · extraídos", html)
         self.assertNotIn("Indeferidos · extraídos", html)

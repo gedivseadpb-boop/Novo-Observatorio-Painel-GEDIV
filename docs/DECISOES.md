@@ -298,3 +298,5 @@ Princípio do classificador: **o que está ausente ou ambíguo fica "não inform
 
 ## D-01 · Repositório-mãe: `gedivseadpb-boop/Novo-Observatorio-Painel-GEDIV`
 - **Fonte:** objetivo definido pela responsável pelo projeto em 24/11/2026. Substitui a recomendação anterior de consolidar em `Observat-rio-GEDIV-CLAUDE`.
+
+**02/12/2026 (noite) — tela completa atrás do login (D-37 + D-47):** a responsável indicou que o painel certo é o completo (filtros, coluna "Publicações e processos" por resenha, detalhes com nome, matrícula parcial e processo), que ela só via no servidor local. O site da Cloudflare passa a receber `publico.json` (só decisões confirmadas pelas leituras, só os 2 eixos, sem repetição; matrícula só com os 2 últimos dígitos). O comando `concluir` abre antes uma prévia só no PC dela e só envia a tela completa depois de ela digitar PUBLICAR; até lá a rotina continua enviando a versão sem nomes. A tela local (servidor) mistura rejeitadas, outras gerências e o que não foi confirmado, por isso os números diferem. Níveis de acesso (master): decidir depois.

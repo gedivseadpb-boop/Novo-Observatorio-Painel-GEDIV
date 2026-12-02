@@ -10,6 +10,7 @@ Depois do primeiro envio a rotina das 09h04 e 14h04 atualiza o painel sozinha.
 from __future__ import annotations
 
 import getpass
+import json
 import os
 from datetime import date
 from pathlib import Path
@@ -77,9 +78,30 @@ def menu_usuarios(dados, entrada=input, senha_fn=getpass.getpass, mostrar=print)
         mostrar("Nada foi feito.")
 
 
-def concluir(dados, entrada=input, senha_fn=getpass.getpass, mostrar=print, exportar=None) -> dict:
+def previa_local(dados, html: str, abrir=None) -> Path:
+    """Grava a tela exatamente como irá ao ar e abre no navegador deste PC. Nada é enviado."""
+    nome = json.dumps("Prévia neste computador")
+    destino = Path(dados) / "nuvem" / "previa-painel.html"
+    destino.write_text(html.replace(CF.USUARIO_MARCA, nome, 1), encoding="utf-8", newline="\n")
+    try:
+        (abrir or _abrir)(destino)
+    except Exception:                                # sem navegador: o caminho aparece na tela para abrir à mão
+        pass
+    return destino
+
+
+def _abrir(caminho: Path) -> None:
+    if os.name == "nt":
+        os.startfile(str(caminho))                   # navegador padrão do Windows
+    else:
+        import webbrowser
+        webbrowser.open(caminho.resolve().as_uri())
+
+
+def concluir(dados, entrada=input, senha_fn=getpass.getpass, mostrar=print, exportar=None, gerar=None) -> dict:
+    """Atualiza o site, gera a tela COMPLETA (nomes, processo, matrícula parcial; só decisões confirmadas dos 2 eixos),
+    mostra os números e só envia a tela completa depois que ela digitar PUBLICAR uma vez (D-37/D-47)."""
     from ..operacao import painel_drive
-    import json
     dados = Path(dados)
     CF._exigir(dados)
     resultado: dict = {}
@@ -96,25 +118,31 @@ def concluir(dados, entrada=input, senha_fn=getpass.getpass, mostrar=print, expo
         mostrar("1) Criar o seu usuário do painel")
         resultado["usuario"] = _perguntar_usuario(dados, entrada, senha_fn)["usuario"]
         mostrar(f"   Usuário {resultado['usuario']} criado.")
-    mostrar("2) Gerando e conferindo o painel (pode levar alguns minutos)...")
-    (exportar or painel_drive.exportar)(dados, dados / "painel", date(2026, 1, 1), None)
-    preliminar = json.loads((dados / "exportacao" / "preliminar.json").read_text(encoding="utf-8"))
-    CF.montar_painel(preliminar)                     # mesma validação do envio: se falhar, nada vai ao ar
-    for linha in resumo(preliminar):
+    mostrar("2) Gerando e conferindo o painel completo (pode levar alguns minutos)...")
+    (exportar or painel_drive.exportar)(dados, dados / "painel", date(2026, 1, 1), None)   # planilha do Drive, sem nomes
+    pacote = (gerar or CF.gerar_completo)(dados)
+    html, _ = CF.montar_painel(pacote)               # mesma validação do envio: se falhar, nada vai ao ar
+    previa = previa_local(dados, html)               # a mesma tela, aberta só no navegador deste PC
+    resultado["previa"] = str(previa)
+    mostrar(f"   Prévia aberta no navegador (só neste computador): {previa}")
+    for linha in resumo(pacote):
         mostrar("   " + linha)
-    resultado["decisoes"] = len(preliminar["rows"])
+    mostrar(f"   Fora por falta de confirmação das leituras: {pacote.get('retidas_sem_consenso', 0)}")
+    resultado["decisoes"] = len(pacote["rows"])
     caminho = atalhos(dados)
     if caminho:
         mostrar(f"   Atalho para criar/remover usuários: {caminho}")
-    if CF.configurado(dados):                        # ela já disse PUBLICAR antes: segue como a rotina automática
-        resultado.update(CF.enviar(dados))
+    cfg = json.loads((dados / "nuvem" / "cloudflare.json").read_text(encoding="utf-8"))
+    if cfg.get("completo_liberado"):                 # ela já disse PUBLICAR para a tela completa: segue como a rotina
+        resultado.update(CF.enviar(dados, completo=True))
         mostrar("   Painel atualizado no ar.")
         return resultado
-    mostrar("3) Para colocar ESTE painel no ar agora, digite PUBLICAR. Qualquer outra coisa: nada é enviado.")
+    mostrar("3) Para colocar ESTA tela completa no ar (com nomes e matrícula parcial, só para quem tem login),")
+    mostrar("   digite PUBLICAR. Qualquer outra coisa: nada é enviado e o site continua como está.")
     if entrada("> ").strip().upper() != "PUBLICAR":
         resultado["situacao"] = "NAO_ENVIADO"
         mostrar("   Nada foi enviado.")
         return resultado
-    resultado.update(CF.enviar(dados, liberar=True))
+    resultado.update(CF.enviar(dados, liberar=True, completo=True))
     mostrar("   No ar. A partir de agora o painel se atualiza sozinho depois de cada coleta (09h04 e 14h04).")
     return resultado

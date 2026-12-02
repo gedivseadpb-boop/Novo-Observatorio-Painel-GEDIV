@@ -35,6 +35,8 @@
         revisão pela planilha PASTA/revisao/revisao-pendente.xlsx (Excel ou Drive), aplicada com auditoria
     python -m observatorio.operacao exportar-preliminar --inicio AAAA-MM-DD --fim AAAA-MM-DD --dados PASTA --saida ARQ.json
         agregados PRELIMINARES (em conferência, sem dado individual) para o site público, só com autorização (D-16)
+    python -m observatorio.operacao exportar-publico --inicio AAAA-MM-DD --dados PASTA --saida ARQ.json
+        site COM DADOS (D-37): nome, processo e cargo; matrícula só com os 2 últimos dígitos; só decisões confirmadas
     python -m observatorio.operacao diagnostico-desconhecidos --dados PASTA
         o que são modalidade pendente, subcategoria pendente, grupo não informado e "sem nível A–F" (só contagens)
     python -m observatorio.operacao variacoes-tec --dados PASTA
@@ -109,7 +111,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="observatorio.operacao", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("comando", choices=["executar", "demonstracao", "publicar-snapshot-publico", "gerar-candidato-snapshot",
                                         "promover-snapshot-publico", "revogar-snapshot-publico", "backup", "verificar-backup", "restaurar",
-                                        "rotina-diaria", "exportar-csv", "exportar-preliminar", "exportar-painel", "descartar-pdfs", "diagnostico", "conferir-planilha", "conferir-leituras", "reanalisar", "triagem", "selecionar-treino", "diagnostico-desconhecidos", "mostrar-ato", "reler-edicoes", "tentativas", "copiar-edicao", "gerar-duvidas", "amostra-auditoria", "medir-precisao", "consolidar-gabarito", "aplicar-duvidas", "variacoes-tec", "relatorio-republicacao", "ficha-treino", "abrir-treino", "gerar-revisao", "aplicar-revisao", "configurar-revisao", "agendar-windows", "prova-coleta", "validar-real", "ouro", "corpus",
+                                        "rotina-diaria", "exportar-csv", "exportar-preliminar", "exportar-painel", "exportar-publico", "descartar-pdfs", "diagnostico", "conferir-planilha", "conferir-leituras", "reanalisar", "triagem", "selecionar-treino", "diagnostico-desconhecidos", "mostrar-ato", "reler-edicoes", "tentativas", "copiar-edicao", "gerar-duvidas", "amostra-auditoria", "medir-precisao", "consolidar-gabarito", "aplicar-duvidas", "variacoes-tec", "relatorio-republicacao", "ficha-treino", "abrir-treino", "gerar-revisao", "aplicar-revisao", "configurar-revisao", "agendar-windows", "prova-coleta", "validar-real", "ouro", "corpus",
                                         "sonda", "coletar-dia", "coletar-intervalo", "cobertura", "reabrir", "liberar-fonte"])
     ap.add_argument("origem", nargs="?")
     ap.add_argument("--dados", default="dados")
@@ -249,6 +251,16 @@ def main(argv=None) -> int:
     if a.comando == "exportar-csv":
         from . import csv_diario
         print(json.dumps(csv_diario.exportar(a.dados), ensure_ascii=False, indent=2))
+        return saida.SUCESSO
+    if a.comando == "exportar-publico":
+        from . import publico
+        if not a.saida:
+            ap.error("exportar-publico exige --saida ARQUIVO.json")
+        try:
+            print(json.dumps(publico.exportar(a.dados, a.inicio, a.fim, a.saida), ensure_ascii=False, indent=2))
+        except ValueError as erro:                 # dado proibido ou conferência ausente: nada é gravado
+            print(json.dumps({"situacao": "RECUSADO", "resultado": {"motivos": [str(erro)]}}, ensure_ascii=False, indent=2))
+            return saida.FALHA
         return saida.SUCESSO
     if a.comando == "exportar-painel":
         from . import painel_drive

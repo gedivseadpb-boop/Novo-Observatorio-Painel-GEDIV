@@ -30,6 +30,9 @@ HTML_ORIGEM = RAIZ / "observatorio" / "web" / "unificado" / "index.html"
 PALETA_JSON = RAIZ / "observatorio" / "web" / "unificado" / "paleta-aprovada.json"
 # Dados PRELIMINARES autorizados (D-16): se o arquivo existir, o site mostra os agregados com aviso visível.
 PRELIMINAR_JSON = RAIZ / "publicacao" / "preliminar.json"
+# Dados PÚBLICOS com nome e parte da matrícula (D-37): só entra no repositório depois do "pode publicar" da responsável.
+# Se existir, tem precedência sobre o preliminar.
+PUBLICO_JSON = RAIZ / "publicacao" / "publico.json"
 sys.path.insert(0, str(RAIZ))
 
 ESTADO_ARQUIVO = "estado-publicacao.json"
@@ -88,7 +91,7 @@ def _substituir(html: str, antigo: str, novo: str, rotulo: str) -> str:
     return html.replace(antigo, novo, 1)
 
 
-def adaptar_html_oficial_vazio(html_orig: str, preliminar: dict | None = None) -> str:
+def adaptar_html_oficial_vazio(html_orig: str, preliminar: dict | None = None, publico: dict | None = None) -> str:
     """Aplica à interface aprovada o estado 'Dados oficiais em validação', sem tocar no arquivo de origem."""
     html = html_orig
 
@@ -161,25 +164,42 @@ window.GEDIV_READY=(async()=>{
                        " if(bx)bx.textContent=isOficialVazio()?'Cobertura das edições ainda não validada. Nenhum número é exibido até a aprovação dos dados.':isAuth?'Registros extraídos sujeitos a conferência documental.':'Dados públicos agregados (sujeitos a conferência); registros individuais protegidos.';",
                        "texto da faixa de cobertura")
 
+    if publico:
+        preliminar = publico
     if preliminar:
         per = preliminar["periodo"]
         rot = f"{per['inicio'][8:10]}/{per['inicio'][5:7]} a {per['fim'][8:10]}/{per['fim'][5:7]}/{per['fim'][:4]}"
         titulo = f"Dados PRELIMINARES · em conferência ({rot})"
         texto = ("Extraídos automaticamente do Diário Oficial e ainda não conferidos pela GEDIV; podem mudar. "
                  "Somente números agregados: nenhum dado individual é publicado.")
+        rotulo_conta = "Preliminar · em conferência"
+        bandeira = "window.GEDIV_PRELIMINAR=true;"
+        if publico:
+            titulo = f"Dados do Diário Oficial ({rot})"
+            texto = ("Lidos automaticamente do Diário Oficial do Estado da Paraíba e confirmados por leituras "
+                     "independentes. Só parte da matrícula é exibida; o documento oficial é sempre o Diário Oficial.")
+            rotulo_conta = "Consulta pública"
+            bandeira = "window.GEDIV_PRELIMINAR=true;window.GEDIV_PUBLICO=true;"
+            # O dado já chega mascarado (publico.mascarar); a interface só exibe o que recebeu.
+            html = _substituir(html, " const raw=String(v||'').trim();if(!raw)return NAO_EXTRAIDO;",
+                               " const raw=String(v||'').trim();if(!raw)return NAO_EXTRAIDO;if(window.GEDIV_PUBLICO)return raw;",
+                               "máscara da matrícula")
+            html = html.replace("personal:'Nenhum dado individual é publicado neste endereço.'",
+                                "personal:'Nome, processo e cargo como publicados no Diário Oficial; matrícula parcial.'", 1)
         html = html.replace("isOficialVazio()?'Dados oficiais em validação':edC?", f"isOficialVazio()?{json.dumps(titulo, ensure_ascii=False)}:edC?", 1)
         html = html.replace("isOficialVazio()?'Cobertura das edições ainda não validada. Nenhum número é exibido até a aprovação dos dados.':",
                             f"isOficialVazio()?{json.dumps(texto, ensure_ascii=False)}:", 1)
-        html = html.replace("isOficialVazio()?'Dados oficiais em validação':isAuth?", "isOficialVazio()?" + json.dumps("Preliminar · em conferência", ensure_ascii=False) + ":isAuth?", 1)
+        html = html.replace("isOficialVazio()?'Dados oficiais em validação':isAuth?", "isOficialVazio()?" + json.dumps(rotulo_conta, ensure_ascii=False) + ":isAuth?", 1)
         linhas = json.dumps(preliminar["rows"], ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
         eventos = json.dumps(preliminar.get("events") or [], ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
         proc_tot = int(preliminar.get("processos_planilha_total") or 0)
         extra = (f"d.events={eventos};d.dashboard=Object.assign({{}},d.dashboard,{{defaultScope:'pendente'}});"
-                 f"d.meta=Object.assign({{}},d.meta,{{semBaseCarregada:false,verifiedAt:{json.dumps(preliminar['gerado_em'])},version:'Preliminar · em conferência',processosPlanilha:{proc_tot}}});")
-        html = html.replace("d.rows=__ROWS__;", f"window.GEDIV_PRELIMINAR=true;d.rows={linhas};" + "__EXTRA__", 1)
+                 f"d.meta=Object.assign({{}},d.meta,{{semBaseCarregada:false,verifiedAt:{json.dumps(preliminar['gerado_em'])},version:{json.dumps(rotulo_conta, ensure_ascii=False)},processosPlanilha:{proc_tot}}});")
+        html = html.replace("d.rows=__ROWS__;", f"{bandeira}d.rows={linhas};" + "__EXTRA__", 1)
         html = html.replace(" window.GEDIV_DATA=d;\n return d;\n})();", " window.GEDIV_DATA=d;\n return d;\n})();", 1)
         html = html.replace("__EXTRA__", "", 1)
-        i = html.index("personal:'Nenhum dado individual é publicado neste endereço.'});") + len("personal:'Nenhum dado individual é publicado neste endereço.'});")
+        fim_meta = re.search(r"personal:'[^']*'\}\);", html)
+        i = fim_meta.end()
         html = html[:i] + extra + html[i:]
         html = html.replace("if(!meta.verifiedAt)$('#bannerText').textContent='Nenhuma edição carregada nesta cópia; consulte a cobertura.'",
                             "if(!meta.verifiedAt)$('#bannerText').textContent='Nenhuma edição carregada nesta cópia; consulte a cobertura.';"
@@ -189,7 +209,8 @@ window.GEDIV_READY=(async()=>{
                   'body.estado-preliminar .right-pane,body.estado-preliminar #kpiProcUpload{display:none!important}'
                   'body.estado-preliminar .workgrid{grid-template-columns:1fr!important}</style>')
         html = _substituir(html, "</head>", estilo + "</head>", "</head>")
-        html = _substituir(html, "<body>", '<body class="estado-preliminar">', "<body>")
+        html = _substituir(html, "<body>", '<body class="estado-preliminar estado-publico">' if publico
+                           else '<body class="estado-preliminar">', "<body>")
     else:
         html = html.replace("d.rows=__ROWS__;", "d.rows=[];", 1)
         html = _substituir(html, "</head>", ESTILO + "</head>", "</head>")
@@ -201,7 +222,12 @@ window.GEDIV_READY=(async()=>{
     return html
 
 
-def estado_publicacao(gerado_em: str | None = None, preliminar: dict | None = None) -> dict:
+def estado_publicacao(gerado_em: str | None = None, preliminar: dict | None = None, publico: dict | None = None) -> dict:
+    if publico:
+        return {"estado": "PUBLICO", "titulo": "Dados do Diário Oficial", "mensagem": publico["aviso"],
+                "dados_publicados": True, "dados_individuais": True, "matricula": "parcial (2 últimos dígitos)",
+                "periodo": publico["periodo"], "registros": len(publico["rows"]), "autorizacao": publico.get("autorizacao"),
+                "gerado_em": gerado_em or datetime.now(timezone.utc).isoformat(timespec="seconds")}
     if preliminar:
         return {"estado": "PRELIMINAR", "titulo": "Dados preliminares em conferência", "mensagem": preliminar["aviso"],
                 "dados_publicados": True, "dados_conferidos": False, "cobertura_validada": False,
@@ -244,16 +270,30 @@ def validar_pacote_oficial(pasta: Path, permitir_cname: bool = False) -> dict:
     estado_txt = (pasta / ESTADO_ARQUIVO).read_text(encoding="utf-8")
     estado = json.loads(estado_txt)
 
+    eh_publico = estado.get("estado") == "PUBLICO"
     for rotulo, texto in (("index.html", html), (ESTADO_ARQUIVO, estado_txt)):
         for padrao, motivo in MARCAS_FICTICIAS:
             assert not padrao.search(texto), f"Carga fictícia recusada ({motivo}) em {rotulo}"
         for padrao, motivo in MARCAS_PRIVADAS:
             if rotulo == "index.html" and padrao.pattern == "/api/pdf/":
                 continue  # o código da interface aprovada cita a rota do servidor; o que importa são os DADOS (abaixo)
+            if eh_publico and motivo == "número de processo":
+                continue  # D-37: o processo vai ao site como publicado no DOE; a matrícula continua proibida
             assert not padrao.search(texto), f"Dado privado recusado ({motivo}) em {rotulo}"
 
     boot = _bootstrap(html)
     assert "/api/pdf/" not in json.dumps(boot, ensure_ascii=False), "Rota de PDF privado nos dados embutidos"
+    if eh_publico:
+        from observatorio.operacao import publico as PUB
+        m = re.search(r"window\.GEDIV_PRELIMINAR=true;window\.GEDIV_PUBLICO=true;d\.rows=", html)
+        assert m and html.count("window.GEDIV_PUBLICO=true") == 1, "Linhas públicas ausentes"
+        rows, _ = json.JSONDecoder().raw_decode(html, m.end())
+        PUB.validar({"estado": "PUBLICO", "periodo": estado["periodo"], "rows": rows})
+        assert estado.get("registros") == len(rows) and estado.get("dados_individuais") is True
+        assert '<body class="estado-preliminar estado-publico">' in html, "Estado público não ativado no <body>"
+        assert 'id="avisoValidacao"' not in html
+        assert html.count('data-view="') >= 7 and html.count("\r\n") == 0
+        return {"arquivos": arquivos, "registros": len(rows), "estado": "PUBLICO"}
     if estado.get("estado") == "PRELIMINAR":
         from observatorio.operacao import preliminar as P
         m = re.search(r"window\.GEDIV_PRELIMINAR=true;d\.rows=", html)
@@ -289,18 +329,25 @@ def construir_pacote_oficial(saida: Path, gerado_em: str | None = None) -> Path:
     if saida.exists():
         shutil.rmtree(saida)
     saida.mkdir(parents=True)
-    preliminar = json.loads(PRELIMINAR_JSON.read_text(encoding="utf-8")) if PRELIMINAR_JSON.is_file() else None
+    publico = json.loads(PUBLICO_JSON.read_text(encoding="utf-8")) if PUBLICO_JSON.is_file() else None
+    preliminar = None
+    if publico:
+        from observatorio.operacao import publico as PUB
+        PUB.validar(publico)
+    else:
+        preliminar = json.loads(PRELIMINAR_JSON.read_text(encoding="utf-8")) if PRELIMINAR_JSON.is_file() else None
     if preliminar:
         from observatorio.operacao import preliminar as P
         P.validar(preliminar)
-    html = adaptar_html_oficial_vazio(HTML_ORIGEM.read_text(encoding="utf-8"), preliminar)
+    html = adaptar_html_oficial_vazio(HTML_ORIGEM.read_text(encoding="utf-8"), preliminar, publico)
     (saida / ".nojekyll").write_text("", encoding="utf-8", newline="\n")
     (saida / "index.html").write_text(html, encoding="utf-8", newline="\n")
-    (saida / ESTADO_ARQUIVO).write_text(json.dumps(estado_publicacao(gerado_em, preliminar), ensure_ascii=False, indent=1) + "\n",
+    (saida / ESTADO_ARQUIVO).write_text(json.dumps(estado_publicacao(gerado_em, preliminar, publico), ensure_ascii=False, indent=1) + "\n",
                                         encoding="utf-8", newline="\n")
     validar_pacote_oficial(saida)
     r = validar_pacote_oficial(saida)
-    print(f"Pacote oficial validado em: {saida} (estado: {r['estado']}; {r['registros']} registros agregados; sem dados individuais)")
+    detalhe = "nome e matrícula parcial (D-37)" if r["estado"] == "PUBLICO" else "sem dados individuais"
+    print(f"Pacote oficial validado em: {saida} (estado: {r['estado']}; {r['registros']} registros; {detalhe})")
     return saida
 
 

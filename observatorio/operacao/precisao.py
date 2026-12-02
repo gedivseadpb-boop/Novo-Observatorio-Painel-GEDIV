@@ -182,6 +182,14 @@ def medir(arquivo, dados) -> dict:
         trava = {"linhas_com_erro": len(ids_errados), "iriam_ao_painel": len(passariam),
                  "barradas_pela_trava": len(ids_errados - confirmadas),
                  "iriam_ao_painel_onde": dict(sorted(onde.items()))}
+        simuladas = concordancia.confirmadas_simuladas(banco)
+        passariam_sim = ids_errados & simuladas
+        onde_sim = Counter(f"{_numero_resenha(d[0])} · {d[3]}" for d in divergencias if d[7] in passariam_sim)
+        for i in passariam_sim:
+            onde_sim.update(onde_sem_valor.get(i, ()))
+        trava["simulacao_sem_ocr_psm6"] = {
+            "confirmadas_na_base_hoje": len(confirmadas), "confirmadas_na_base_simulado": len(simuladas),
+            "iriam_ao_painel": len(passariam_sim), "iriam_ao_painel_onde": dict(sorted(onde_sim.items()))}
     por_resenha = Counter(f"{_numero_resenha(d[0])} · {d[3]}" for d in divergencias)
     padroes = Counter(f"lido: {d[4] or '(vazio)'} | certo: {d[5]}" for d in divergencias if d[3] == "Nivel/Classe")
     pct = lambda a, t: round(100 * a / t, 1) if t else None

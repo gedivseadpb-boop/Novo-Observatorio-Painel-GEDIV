@@ -105,6 +105,25 @@ class Base(unittest.TestCase):
 
 
 class TesteConferencia(Base):
+    def _simulacao(self, errada):
+        """Ignorar o OCR psm6 só solta quem falhou APENAS nele; o erro de dígito continua fora."""
+        banco = self.dados / "observatorio.sqlite3"
+        base = K.confirmadas(banco)
+        self.assertEqual(K.confirmadas_simuladas(banco), base)
+        b = Banco(banco)
+        try:
+            with b.con:
+                outra = self.ids[1]
+                b.con.execute("UPDATE consenso SET situacao = 'DIVERGENTE', divergencias = ?, leitores = ? WHERE decisao_id = ?",
+                              (json.dumps({"servidor": ["ocr_psm6"]}),
+                               json.dumps(["leitor_principal", "pypdf", "pdfium", "ocr", "ocr_psm6"]), outra))
+        finally:
+            b.fechar()
+        sim = K.confirmadas_simuladas(banco)
+        self.assertIn(self.ids[1], sim)
+        self.assertNotIn(self.ids[1], K.confirmadas(banco))
+        self.assertNotIn(errada, sim)
+
     def test_tres_leitores_confirmam_e_erro_de_digito_fica_fora_do_painel(self):
         self.assertGreaterEqual(len(self.ids), 2)
         errada = self.ids[0]
@@ -130,6 +149,7 @@ class TesteConferencia(Base):
         texto = json.dumps(r, ensure_ascii=False) + json.dumps(self.situacoes(), ensure_ascii=False)
         for proibido in ("PESSOA FICTICIA", "9000305", "9000350"):
             self.assertNotIn(proibido, texto)
+        self._simulacao(errada)
 
     def test_sem_conferencia_o_painel_nao_publica_nada(self):
         p = painel_drive.exportar(self.dados, self.dados.parent / "painel")

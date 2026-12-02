@@ -142,10 +142,14 @@ class TesteTravaDoPainel(TesteAmostraCerto):
 
     def test_linha_errada_confirmada_iria_ao_painel(self):
         r = self._medir(lambda d: {d[0][0]})
+        sim = r.pop("simulacao_sem_ocr_psm6")
         self.assertEqual(r, {"linhas_com_erro": 1, "iriam_ao_painel": 1, "barradas_pela_trava": 0,
                              "iriam_ao_painel_onde": {"301/2026 · Servidor": 1}})
+        self.assertEqual(sim["iriam_ao_painel"], 1)             # a simulação nunca solta menos que a regra atual
 
     def test_linha_errada_sem_consenso_e_barrada(self):
         r = self._medir(set())
+        sim = r.pop("simulacao_sem_ocr_psm6")
         self.assertEqual(r, {"linhas_com_erro": 1, "iriam_ao_painel": 0, "barradas_pela_trava": 1,
                              "iriam_ao_painel_onde": {}})
+        self.assertEqual(sim["confirmadas_na_base_simulado"], 0)

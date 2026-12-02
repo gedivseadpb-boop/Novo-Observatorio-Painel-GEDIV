@@ -294,6 +294,34 @@ def _resumo_divergencias(con) -> tuple[dict, dict]:
     return dict(por_campo.most_common()), dict(por_leitor.most_common())
 
 
+def confirmadas_simuladas(banco_caminho: str | Path, ignorar: tuple[str, ...] = ("ocr_psm6",)) -> set[str] | None:
+    """SIMULAÇÃO (não muda nada no banco nem no painel): quais decisões seriam confirmadas se os leitores em
+    ``ignorar`` não votassem. Continua exigindo MINIMO_LEITURAS, todos os outros leitores achando os 3 campos e
+    nenhum alerta de regra. Serve só para medir, com a amostra, se a troca manteria o erro 0."""
+    base = confirmadas(banco_caminho)
+    if base is None:
+        return None
+    resultado = set(base)
+    with closing(sqlite3.connect(f"file:{Path(banco_caminho).as_posix()}?mode=ro", uri=True)) as con:
+        if not con.execute("SELECT 1 FROM sqlite_master WHERE name = 'consenso'").fetchone():
+            return resultado
+        for decisao_id, leitores, bruto in con.execute(
+                "SELECT decisao_id, leitores, divergencias FROM consenso WHERE versao = ? AND situacao = 'DIVERGENTE'",
+                (VERSAO,)):
+            try:
+                div, nomes = json.loads(bruto or "{}"), json.loads(leitores or "[]")
+            except ValueError:
+                continue
+            if any(c not in CAMPOS for c in div):
+                continue
+            if any(n not in ignorar for falhas in div.values() for n in falhas):
+                continue
+            if len([n for n in nomes if n not in ignorar]) < MINIMO_LEITURAS:
+                continue
+            resultado.add(decisao_id)
+    return resultado
+
+
 def confirmadas(banco_caminho: str | Path) -> set[str] | None:
     """Ids das decisões com consenso (das leituras ou da reanálise). None se a conferência nunca rodou."""
     with closing(sqlite3.connect(f"file:{Path(banco_caminho).as_posix()}?mode=ro", uri=True)) as con:

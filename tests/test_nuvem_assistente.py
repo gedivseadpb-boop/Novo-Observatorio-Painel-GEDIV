@@ -53,10 +53,10 @@ class TestConcluir(unittest.TestCase):
 
 class TestNome(unittest.TestCase):
     def test_nome_escolhido_no_login_e_no_painel(self):
-        self.assertIn("<h1>Observatório de dados da GEDIV</h1>", CF.pagina_login())
+        self.assertIn("<h1>Observatório de Dados da GEDIV</h1>", CF.pagina_login())
         if PRELIMINAR.is_file():
             html, _ = CF.montar_painel(json.loads(PRELIMINAR.read_text(encoding="utf-8")))
-            self.assertIn("<title>Observatório de dados da GEDIV</title>", html)
+            self.assertIn("<title>Observatório de Dados da GEDIV</title>", html)
             self.assertNotIn("Observatório DOE", html)
             self.assertNotIn("Observatório de Dados GEDIV", html)
 

@@ -41,7 +41,7 @@ HTML_APROVADO = RAIZ / "observatorio" / "web" / "unificado" / "index.html"
 WRANGLER = "wrangler@4.170.0"                 # versão fixa: o mesmo programa em toda execução
 PROJETO_PADRAO = "observatorio-gediv-pb"
 NAMESPACE_TITULO = "observatorio-gediv-painel"
-NOME = "Observatório de dados da GEDIV"            # nome escolhido pela responsável (02/12/2026)
+NOME = "Observatório de Dados da GEDIV"            # nome escolhido pela responsável (02/12/2026)
 TROCAS_DE_NOME = (("OBSERVATÓRIO DOE · GEDIV", "OBSERVATÓRIO DE DADOS DA GEDIV"),
                   ("Observatório DOE · GEDIV", NOME),
                   ("OBSERVATÓRIO DOE", "OBSERVATÓRIO DE DADOS DA GEDIV"),

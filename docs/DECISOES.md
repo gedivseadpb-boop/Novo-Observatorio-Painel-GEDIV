@@ -7,7 +7,7 @@ Formato curto: contexto → decisão → consequência. Decisões novas entram n
 - **Como foi feito:** Cloudflare Pages (plano gratuito, sem cartão) com `_worker.js` e Workers KV. O painel aprovado (mesmo HTML e logo) só é servido com sessão válida; sem sessão aparece a tela de login. Senhas com PBKDF2-SHA256 (20.000 iterações) sobre HMAC com uma "pimenta" que fica só no PC dela e na Cloudflare. Sessão de 12 h; remover o usuário ou trocar a senha derruba a sessão na hora.
 - **Comandos:** `python -m observatorio.nuvem configurar|implantar|enviar|usuario criar/remover/listar --dados C:\GEDIV\dados`.
 - **Trava de publicação:** a rotina só envia dados depois do primeiro `enviar` manual, feito após o "pode publicar" dela. Depois disso, cada coleta (09h04 e 14h04) exporta e envia sozinha; se nada mudou, não envia (SHA-256).
-- **Nome (02/12):** "Observatório de dados da GEDIV", escolhido por ela; aparece no login e no título do painel na nuvem (só o texto muda).
+- **Nome (02/12):** "Observatório de Dados da GEDIV", escolhido por ela; aparece no login e no título do painel na nuvem (só o texto muda).
 - **Limite gratuito:** 100 mil acessos/dia e 1 mil gravações/dia no KV; acima disso dá erro, nunca cobrança.
 
 ## D-46 · Primeira subida só com os 2 eixos (02/12/2026)

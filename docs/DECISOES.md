@@ -2,6 +2,13 @@
 
 Formato curto: contexto → decisão → consequência. Decisões novas entram no topo.
 
+## D-44 · Primeira publicação do site: SEM nomes, de jan/2026 até a última edição lida (02/12/2026)
+- **Escolha da responsável (opção 1):** o site sobe primeiro no formato já validado da D-16 (só números, gráficos e classificação; nome, matrícula, cargo e lotação vazios; processo trocado por código P-0001), agora com o período de 01/01/2026 até a última edição lida e **só com as decisões confirmadas por todas as leituras** (trava da D-42, aplicada por `exportar-painel`).
+- **Nomes e parte da matrícula (D-37)** ficam para uma segunda publicação, depois de construído e testado o modo "com dados".
+- **Como o arquivo chega:** o PC gera `preliminar.json` com `exportar-painel --inicio 2026-01-01`; ela o coloca na subpasta Planilhas do Drive do projeto; ele é conferido e copiado para `publicacao/preliminar.json`.
+- **Publicação:** continua só por disparo manual do workflow "Painel no GitHub Pages" com `publicar`, depois de mostrar a ela exatamente o que vai ao ar e do "pode publicar" dela (D-36). Esta decisão não publica nada sozinha.
+- **Amostra D-39:** 30 linhas conferidas, 5 com erro (16,7%), limite dela 0: as linhas de confiança ALTA não entram sozinhas; só entra o que as várias leituras confirmam.
+
 ## D-43 — Os 17 grupos do PCCR e matrícula não é pessoa (02/12/2026)
 
 Respostas da responsável às perguntas K8 a K11 da planilha de pesquisa (aba Consulta reduzida).

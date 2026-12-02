@@ -148,7 +148,7 @@ def exportar(dados, inicio: date | None, fim: date | None, saida) -> dict:
               "processos_planilha_total": int(total_planilha),
               "aviso": "Dados PRELIMINARES, em conferência pela GEDIV: extraídos automaticamente do Diário Oficial e "
                        "ainda não conferidos. Podem mudar. Nenhum dado individual é publicado.",
-              "autorizacao": "D-16 (responsável pelo projeto, 28/11/2026)", "rows": rows, "events": events}
+              "autorizacao": "D-16 (28/11/2026) e D-44 (02/12/2026), responsável pelo projeto", "rows": rows, "events": events}
     resumo = validar(pacote)
     destino = Path(saida)
     destino.parent.mkdir(parents=True, exist_ok=True)

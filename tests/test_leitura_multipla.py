@@ -153,7 +153,11 @@ class TesteReanalise(Base):
         casos = (self.dados / reanalise.PASTA_CASOS / reanalise.ARQUIVO_CASOS).read_text(encoding="utf-8-sig")
         self.assertIn("matrícula", casos)
         self.assertIn("https://exemplo.invalid/doe-2026-11-10.pdf", casos)
-        self.assertEqual(sem_acervo.candidatos(Banco(self.dados / "observatorio.sqlite3")), [])  # PDF fica no PC
+        banco = Banco(self.dados / "observatorio.sqlite3")
+        try:
+            self.assertEqual(sem_acervo.candidatos(banco), [])  # PDF fica no PC
+        finally:
+            banco.fechar()  # no Windows, banco aberto impede apagar a pasta temporária
 
     def test_sem_ia_aguarda_e_nao_apaga_o_pdf(self):
         self.estragar_matricula(self.ids[0], "9000350")

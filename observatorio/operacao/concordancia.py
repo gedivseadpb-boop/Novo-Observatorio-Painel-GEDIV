@@ -268,11 +268,30 @@ def conferir(dados: str | Path, limite: int | None = None) -> dict:
                      VERSAO, B.agora()))
         totais = dict(banco.con.execute("SELECT COALESCE(ia_situacao, situacao), COUNT(*) FROM consenso "
                                         "GROUP BY 1").fetchall())
+        por_campo, por_leitor = _resumo_divergencias(banco.con)
     finally:
         banco.fechar()
     return {"conferidas_agora": sum(contagem.values()), "resultado_agora": dict(contagem),
             "ocr_na_conferencia": usar_ocr, "leituras_por_leitor": dict(leitores_usados),
-            "leitores_com_falha": dict(falhas), "situacao_na_base": totais}
+            "leitores_com_falha": dict(falhas), "situacao_na_base": totais,
+            "divergentes_por_campo": por_campo, "divergentes_por_leitor_que_nao_achou": por_leitor}
+
+
+def _resumo_divergencias(con) -> tuple[dict, dict]:
+    """Onde as leituras discordam (só nome do campo e do leitor; nenhum dado pessoal)."""
+    por_campo: Counter = Counter()
+    por_leitor: Counter = Counter()
+    for (bruto,) in con.execute("SELECT divergencias FROM consenso WHERE COALESCE(ia_situacao, situacao) = 'DIVERGENTE' "
+                                "AND versao = ?", (VERSAO,)):
+        try:
+            div = json.loads(bruto or "{}")
+        except ValueError:
+            continue
+        for campo, leitores in div.items():
+            por_campo[campo] += 1
+            if campo in CAMPOS:
+                por_leitor.update(f"{campo} · {n}" for n in leitores)
+    return dict(por_campo.most_common()), dict(por_leitor.most_common())
 
 
 def confirmadas(banco_caminho: str | Path) -> set[str] | None:

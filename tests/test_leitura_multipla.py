@@ -115,6 +115,8 @@ class TesteConferencia(Base):
         sit = self.situacoes()
         self.assertEqual(sit[errada][0], "DIVERGENTE")
         self.assertTrue(all(sit[i][0] == "CONFIRMADA" for i in self.ids[1:]), sit)
+        self.assertEqual(r["divergentes_por_campo"]["matricula"], 1)        # onde discordam, sem dado pessoal
+        self.assertTrue(all(k.startswith("matricula · ") for k in r["divergentes_por_leitor_que_nao_achou"]))
         self.assertEqual(K.conferir(self.dados)["conferidas_agora"], 0)          # idempotente
 
         drive = self.dados.parent / "Meu Drive" / "painel"

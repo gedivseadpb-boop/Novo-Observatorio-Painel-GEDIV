@@ -119,6 +119,7 @@ def medir(arquivo, dados) -> dict:
     falsas = Counter()
     sem_valor = Counter()
     ids_sem_valor: set[str] = set()
+    onde_sem_valor: dict[str, set[str]] = {}
     divergencias = []
     for l in linhas[1:]:
         resp = pegar(l, "Concorda (SIM/NAO)").upper()
@@ -143,6 +144,8 @@ def medir(arquivo, dados) -> dict:
             # Não entra no acerto por campo (não há gabarito); fica contado à parte para não esconder o erro.
             sem_valor[pegar(l, "Campo errado") or "(campo não informado)"] += 1
             ids_sem_valor.add(reg[0])
+            onde_sem_valor.setdefault(reg[0], set()).add(
+                f"{_numero_resenha(pegar(l, 'Resenha'))} · {pegar(l, 'Campo errado') or '(campo não informado)'}")
             por_confianca[nivel_de.get(reg[0], "BAIXA")].append(False)
             continue
         linha_ok = True
@@ -171,8 +174,14 @@ def medir(arquivo, dados) -> dict:
     if confirmadas is None:
         trava = {"situacao": "CONFERENCIA_DAS_LEITURAS_AINDA_NAO_RODOU"}
     else:
-        trava = {"linhas_com_erro": len(ids_errados), "iriam_ao_painel": len(ids_errados & confirmadas),
-                 "barradas_pela_trava": len(ids_errados - confirmadas)}
+        passariam = ids_errados & confirmadas
+        # Onde está o erro que passaria (só nº da resenha e nome do campo; nenhum dado pessoal).
+        onde = Counter(f"{_numero_resenha(d[0])} · {d[3]}" for d in divergencias if d[7] in passariam)
+        for i in passariam:
+            onde.update(onde_sem_valor.get(i, ()))
+        trava = {"linhas_com_erro": len(ids_errados), "iriam_ao_painel": len(passariam),
+                 "barradas_pela_trava": len(ids_errados - confirmadas),
+                 "iriam_ao_painel_onde": dict(sorted(onde.items()))}
     por_resenha = Counter(f"{_numero_resenha(d[0])} · {d[3]}" for d in divergencias)
     padroes = Counter(f"lido: {d[4] or '(vazio)'} | certo: {d[5]}" for d in divergencias if d[3] == "Nivel/Classe")
     pct = lambda a, t: round(100 * a / t, 1) if t else None

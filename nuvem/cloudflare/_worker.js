@@ -101,7 +101,7 @@ function escapar(t) {
   return String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
-const LOGIN_RESERVA = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Observatório de Dados da GEDIV</title></head><body style="font-family:system-ui,sans-serif;max-width:360px;margin:12vh auto;padding:0 16px"><h1 style="font-size:20px">Observatório de Dados da GEDIV</h1><form method="post" action="/entrar"><p><label>Usuário<br><input name="usuario" autocomplete="username" required style="width:100%"></label></p><p><label>Senha<br><input name="senha" type="password" autocomplete="current-password" required style="width:100%"></label></p>{{ERRO}}<p><button type="submit">Entrar</button></p></form></body></html>`;
+const LOGIN_RESERVA = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Observatório de Dados da GEDIV</title></head><body style="font-family:system-ui,sans-serif;max-width:360px;margin:12vh auto;padding:0 16px"><h1 style="font-size:20px">Observatório de Dados da GEDIV</h1><form method="post" action="/login"><p><label>Usuário<br><input name="usuario" autocomplete="username" required style="width:100%"></label></p><p><label>Senha<br><input name="senha" type="password" autocomplete="current-password" required style="width:100%"></label></p>{{ERRO}}<p><button type="submit">Entrar</button></p></form></body></html>`;
 
 async function paginaLogin(env, erro = "", status = 200) {
   const modelo = (await env.GEDIV.get("pagina:login.html")) || LOGIN_RESERVA;
@@ -136,7 +136,7 @@ async function entrar(request, env) {
 function sair() {
   return new Response(null, {
     status: 303,
-    headers: { ...CABECALHOS, Location: "/", "Set-Cookie": `${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0` },
+    headers: { ...CABECALHOS, Location: "/login", "Set-Cookie": `${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0` },
   });
 }
 
@@ -147,20 +147,22 @@ export default {
     }
     const url = new URL(request.url);
     const rota = url.pathname;
-    if (rota === "/entrar") {
-      return request.method === "POST" ? entrar(request, env) : Response.redirect(url.origin + "/", 303);
-    }
+    if ((rota === "/login" || rota === "/entrar") && request.method === "POST") return entrar(request, env);
+    if (rota === "/entrar") return Response.redirect(url.origin + "/login", 303);
     if (rota === "/sair") return sair();
     if (rota === "/favicon.ico") return new Response(null, { status: 204, headers: CABECALHOS });
     const quem = await sessao(request, env);
     if (!quem) {
-      if (rota === "/" || rota === "/index.html") return paginaLogin(env);
-      return Response.redirect(url.origin + "/", 303);
+      if (rota === "/login") return paginaLogin(env);
+      return Response.redirect(url.origin + "/login", 303);   // sem sessão, tudo leva ao /login
     }
+    if (rota === "/login") return Response.redirect(url.origin + "/", 303);
     if (rota === "/" || rota === "/index.html") {
       const painel = await env.GEDIV.get("painel:index.html");
       if (!painel) return resposta("<p>Painel ainda não enviado pelo computador da GEDIV.</p><p><a href=\"/sair\">Sair</a></p>", 503);
-      return resposta(painel);
+      // nome de quem entrou no lugar do botão "Acesso gerencial" (texto JSON; "<" escapado para não fechar o script)
+      const nome = JSON.stringify(String(quem.nome || quem.login)).replace(/</g, "\\u003c");
+      return resposta(painel.replace('"__GEDIV_USUARIO_NOME__"', nome));
     }
     if (rota === "/estado-publicacao.json") {
       const estado = await env.GEDIV.get("painel:estado.json");

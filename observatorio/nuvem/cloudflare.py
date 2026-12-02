@@ -26,12 +26,15 @@ import getpass
 import hashlib
 import hmac
 import json
+import os
 import re
 import secrets
 import shutil
 import subprocess
 import sys
 import tempfile
+import urllib.error
+import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -40,6 +43,7 @@ WORKER = RAIZ / "nuvem" / "cloudflare" / "_worker.js"
 HTML_APROVADO = RAIZ / "observatorio" / "web" / "unificado" / "index.html"
 WRANGLER = "wrangler@4.170.0"                 # versão fixa: o mesmo programa em toda execução
 PROJETO_PADRAO = "observatorio-gediv-pb"
+DOMINIO_PADRAO = "paineldoepb.centralgestaopublica.com.br"   # endereço dela (Registro.br), autorizado em 02/12/2026
 NAMESPACE_TITULO = "observatorio-gediv-painel"
 NOME = "Observatório de Dados da GEDIV"            # nome escolhido pela responsável (02/12/2026)
 TROCAS_DE_NOME = (("OBSERVATÓRIO DOE · GEDIV", "OBSERVATÓRIO DE DADOS DA GEDIV"),
@@ -144,15 +148,26 @@ def pagina_login(html_aprovado: str | None = None) -> str:
             "</style></head><body><main>"
             f"<div class=\"logo\">{logo}</div>"
             "<h1>" + NOME + "</h1><p class=\"sub\">Acesso restrito</p>"
-            "<form method=\"post\" action=\"/entrar\">"
+            "<form method=\"post\" action=\"/login\">"
             "<label for=\"u\">Usuário</label><input id=\"u\" name=\"usuario\" autocomplete=\"username\" autocapitalize=\"none\" required>"
             "<label for=\"s\">Senha</label><input id=\"s\" name=\"senha\" type=\"password\" autocomplete=\"current-password\" required>"
             "{{ERRO}}<button type=\"submit\">Entrar</button></form></main></body></html>")
 
 
-BOTAO_SAIR = ('<a href="/sair" id="sairNuvem" style="position:fixed;right:16px;bottom:16px;z-index:9999;'
-              'background:var(--navy);color:var(--white);padding:8px 14px;border-radius:8px;font:600 14px system-ui,sans-serif;'
-              'text-decoration:none">Sair</a>')
+# O site da nuvem já tem login próprio: no lugar do botão "Acesso gerencial / Público" do painel aparece o nome de
+# quem entrou e "Sair". O _worker.js troca USUARIO_MARCA pelo nome da sessão (texto JSON, sem HTML).
+USUARIO_MARCA = '"__GEDIV_USUARIO_NOME__"'
+BOTAO_SAIR = ('<style>#delicateAcctBtn,#delicateAcctMenu{display:none!important}'
+              '#sairNuvem{text-decoration:none}</style>'
+              '<script>(function(){var nome=' + USUARIO_MARCA + ';'
+              'function por(){var c=document.getElementById("delicateHdrControls");if(!c)return false;'
+              'if(document.getElementById("sairNuvem"))return true;'
+              'var a=document.createElement("a");a.id="sairNuvem";a.href="/sair";a.className="delicate-glass-btn";'
+              'a.title="Sair do painel";var d=document.createElement("span");d.className="delicate-dot";'
+              'var n=document.createElement("span");n.textContent=nome;var t=document.createElement("span");'
+              't.className="delicate-role-tag";t.textContent="Sair";a.append(d,n,t);c.insertBefore(a,c.firstChild);return true}'
+              'if(!por()){var o=new MutationObserver(function(){if(por())o.disconnect()});'
+              'o.observe(document.documentElement,{childList:true,subtree:true})}})();</script>')
 
 
 def montar_painel(preliminar: dict, html_aprovado: str | None = None) -> tuple[str, str]:
@@ -295,6 +310,63 @@ def implantar(dados, cfg: dict | None = None) -> dict:
     cfg["implantado_em"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
     _gravar_config(dados, cfg)
     return {"situacao": "IMPLANTADO", "endereco": f"https://{cfg['projeto']}.pages.dev"}
+
+
+# ---------------------------------------------------------------- endereço próprio (domínio personalizado)
+
+def _token_wrangler() -> str:
+    """Lê a credencial que o próprio "wrangler login" guardou neste computador (nunca é mostrada nem copiada)."""
+    _wrangler(["whoami"])                             # renova a credencial, se tiver vencido
+    casa = Path.home()
+    candidatos = []
+    for base in filter(None, [os.environ.get("APPDATA"), os.environ.get("XDG_CONFIG_HOME"), str(casa / ".config"),
+                              str(casa / "Library" / "Preferences")]):
+        candidatos += [Path(base) / "xdg.config" / ".wrangler" / "config" / "default.toml",
+                       Path(base) / ".wrangler" / "config" / "default.toml"]
+    candidatos.append(casa / ".wrangler" / "config" / "default.toml")
+    existentes = sorted((c for c in candidatos if c.is_file()), key=lambda c: c.stat().st_mtime, reverse=True)
+    for arq in existentes:
+        m = re.search(r'^oauth_token\s*=\s*"([^"]+)"', arq.read_text(encoding="utf-8", errors="replace"), re.M)
+        if m:
+            return m.group(1)
+    raise ErroNuvem("não achei o login do wrangler neste computador (rode: npx.cmd --yes wrangler@4.170.0 login)")
+
+
+def _api(token: str, metodo: str, caminho: str, corpo: dict | None = None) -> dict:
+    req = urllib.request.Request("https://api.cloudflare.com/client/v4" + caminho, method=metodo,
+                                 data=json.dumps(corpo).encode() if corpo is not None else None,
+                                 headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return json.loads(r.read().decode())
+    except urllib.error.HTTPError as erro:
+        try:
+            return json.loads(erro.read().decode())
+        except ValueError:
+            return {"success": False, "errors": [{"message": f"HTTP {erro.code}"}]}
+
+
+def dominio(dados, nome: str = DOMINIO_PADRAO) -> dict:
+    """Liga o endereço próprio ao site (passo da Cloudflare). Tem de vir ANTES da troca do CNAME no Registro.br."""
+    cfg = _exigir(dados)
+    token = _token_wrangler()
+    contas = _api(token, "GET", "/accounts").get("result") or []
+    if not contas:
+        raise ErroNuvem("a Cloudflare não mostrou a conta (login do wrangler sem acesso)")
+    conta = contas[0]["id"]
+    base = f"/accounts/{conta}/pages/projects/{cfg['projeto']}/domains"
+    r = _api(token, "POST", base, {"name": nome})
+    if not r.get("success"):
+        ja = _api(token, "GET", f"{base}/{nome}")
+        if not ja.get("success"):
+            msgs = "; ".join(e.get("message", "") for e in r.get("errors", []))
+            raise ErroNuvem("a Cloudflare não aceitou o endereço: " + msgs)
+        r = ja
+    cfg["dominio"] = nome
+    _gravar_config(dados, cfg)
+    res = r.get("result") or {}
+    return {"situacao": "ENDERECO_LIGADO", "dominio": nome, "estado": res.get("status", ""),
+            "cname_no_registro_br": f"{cfg['projeto']}.pages.dev"}
 
 
 def usuario_criar(dados, login: str, nome: str, senha: str | None = None) -> dict:

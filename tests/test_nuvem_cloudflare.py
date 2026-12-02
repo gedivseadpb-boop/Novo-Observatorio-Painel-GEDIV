@@ -49,7 +49,7 @@ class TestPaginas(unittest.TestCase):
         logo = re.search(r'<img src="data:image/png;base64,[^"]+" alt="Governo da Para[ií]ba">', aprovado).group(0)
         self.assertIn(logo, html)
         self.assertEqual(html.count("{{ERRO}}"), 1)
-        self.assertIn('action="/entrar"', html)
+        self.assertIn('action="/login"', html)
 
     @unittest.skipUnless(PRELIMINAR.is_file(), "sem publicacao/preliminar.json")
     def test_painel_validado_com_botao_sair(self):

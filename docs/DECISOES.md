@@ -8,6 +8,7 @@ Formato curto: contexto → decisão → consequência. Decisões novas entram n
 - **Comandos:** `python -m observatorio.nuvem configurar|implantar|enviar|usuario criar/remover/listar --dados C:\GEDIV\dados`.
 - **Trava de publicação:** a rotina só envia dados depois do primeiro `enviar` manual, feito após o "pode publicar" dela. Depois disso, cada coleta (09h04 e 14h04) exporta e envia sozinha; se nada mudou, não envia (SHA-256).
 - **Nome (02/12):** "Observatório de Dados da GEDIV", escolhido por ela; aparece no login e no título do painel na nuvem (só o texto muda).
+- **Endereço e tela (02/12):** login em `paineldoepb.centralgestaopublica.com.br/login` (sem sessão, qualquer página leva ao /login); depois do login abre direto o painel completo, com o nome de quem entrou e "Sair" no lugar do botão "Acesso gerencial". Domínio ligado no Pages antes do CNAME no Registro.br.
 - **Limite gratuito:** 100 mil acessos/dia e 1 mil gravações/dia no KV; acima disso dá erro, nunca cobrança.
 
 ## D-46 · Primeira subida só com os 2 eixos (02/12/2026)

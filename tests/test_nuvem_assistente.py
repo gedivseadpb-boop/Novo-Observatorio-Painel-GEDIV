@@ -32,7 +32,9 @@ class TestConcluir(unittest.TestCase):
         entradas = iter(respostas)
         with mock.patch.object(CF, "_kv_gravar", lambda cfg, k, c: gravados.append(k)), \
              mock.patch.object(CF, "_kv_listar", lambda cfg, p: list(usuarios)), \
-             mock.patch.object(A, "atalhos", lambda d: None):
+             mock.patch.object(A, "atalhos", lambda d: None), \
+             mock.patch.object(CF, "implantar", lambda d: {}), \
+             mock.patch.object(CF, "dominio", lambda d: {"dominio": CF.DOMINIO_PADRAO}):
             r = A.concluir(pasta, entrada=lambda _: next(entradas), senha_fn=lambda _: "senha-boa-12345",
                            mostrar=ditos.append, exportar=exportar)
         return r, gravados, "\n".join(ditos), pasta
@@ -48,6 +50,14 @@ class TestConcluir(unittest.TestCase):
         r, gravados, _, pasta = self._rodar(["PUBLICAR"], usuarios=["usuario:ylena"])
         self.assertEqual(r["situacao"], "ENVIADO")
         self.assertEqual(sorted(gravados), ["pagina:login.html", "painel:estado.json", "painel:index.html"])
+        self.assertTrue(CF.configurado(pasta))
+
+
+    def test_depois_do_primeiro_envio_nao_pergunta_de_novo(self):
+        r, gravados, _, pasta = self._rodar(["PUBLICAR"], usuarios=["usuario:ylena"])
+        cfg = json.loads((pasta / "nuvem" / "cloudflare.json").read_text())
+        cfg["ultimo_envio_sha256"] = "outro"
+        (pasta / "nuvem" / "cloudflare.json").write_text(json.dumps(cfg))
         self.assertTrue(CF.configurado(pasta))
 
 

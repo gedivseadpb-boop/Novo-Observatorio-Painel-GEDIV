@@ -83,7 +83,15 @@ def concluir(dados, entrada=input, senha_fn=getpass.getpass, mostrar=print, expo
     dados = Path(dados)
     CF._exigir(dados)
     resultado: dict = {}
+    CF.implantar(dados)                              # programa do site atualizado (/login, nome de quem entrou + Sair)
     CF.atualizar_login(dados)                        # tela de login com o nome atual
+    try:                                             # endereço próprio: tem de existir na Cloudflare ANTES do Registro.br
+        d = CF.dominio(dados)
+        resultado["dominio"] = d["dominio"]
+        mostrar(f"   Endereço {d['dominio']} ligado na Cloudflare.")
+    except CF.ErroNuvem as erro:
+        resultado["dominio_erro"] = str(erro)
+        mostrar(f"   Não consegui ligar o endereço próprio agora ({erro}). Cole esta tela para o Claude.")
     if not CF.usuario_listar(dados)["usuarios"]:
         mostrar("1) Criar o seu usuário do painel")
         resultado["usuario"] = _perguntar_usuario(dados, entrada, senha_fn)["usuario"]
@@ -98,6 +106,10 @@ def concluir(dados, entrada=input, senha_fn=getpass.getpass, mostrar=print, expo
     caminho = atalhos(dados)
     if caminho:
         mostrar(f"   Atalho para criar/remover usuários: {caminho}")
+    if CF.configurado(dados):                        # ela já disse PUBLICAR antes: segue como a rotina automática
+        resultado.update(CF.enviar(dados))
+        mostrar("   Painel atualizado no ar.")
+        return resultado
     mostrar("3) Para colocar ESTE painel no ar agora, digite PUBLICAR. Qualquer outra coisa: nada é enviado.")
     if entrada("> ").strip().upper() != "PUBLICAR":
         resultado["situacao"] = "NAO_ENVIADO"

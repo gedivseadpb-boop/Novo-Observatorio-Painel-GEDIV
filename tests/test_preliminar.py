@@ -58,6 +58,13 @@ class TestePreliminar(unittest.TestCase):
         with self.assertRaises(P.Recusado):
             P.validar(ruim)
 
+    def test_so_os_2_eixos_vao_ao_ar(self):
+        pacote = json.loads(self.saida.read_text(encoding="utf-8"))
+        self.assertTrue(all(r["axis"] in P.EIXOS_NO_AR for r in pacote["rows"]))
+        ruim = json.loads(json.dumps(pacote)); ruim["rows"][0]["axis"] = "outros"
+        with self.assertRaises(P.Recusado):
+            P.validar(ruim)
+
     def test_detalhe_leva_so_nivel_e_classe(self):
         det = {"nivel_anterior": "I", "nivel_atual": "NIVEL 4", "classe_posterior": "E", "classe_anterior_nao_lida": True,
                "observacoes": ["texto livre"], "lotacao": "SEC", "classe_anterior": "ALGUEM"}

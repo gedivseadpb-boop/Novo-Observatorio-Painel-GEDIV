@@ -2,6 +2,10 @@
 
 Formato curto: contexto → decisão → consequência. Decisões novas entram no topo.
 
+## D-46 · Primeira subida só com os 2 eixos (02/12/2026)
+- **Decisão da responsável:** "para subir logo, não vamos usar ato normativo ou coisas de outras gerências, vacância, licença saúde. Tudo isso vai ser feito depois, em uma etapa seguinte. Então, não precisa excluir os dados [...] a partir de agora, qualquer publicação que não seja referente aos 2 eixos" fica fora.
+- **Como foi feito:** `preliminar.exportar` só leva linhas dos eixos Progressão Funcional e Tempo de Serviço/Contribuição (`EIXOS_NO_AR`), e `preliminar.validar` recusa o pacote se aparecer outro. Nada é apagado do banco.
+
 ## D-45 · Trava do painel, regra 1.1: OCR psm6 não vota no nome e nº da resenha conferido na página (02/12/2026)
 - **Pedido da responsável:** erro 0 e resolver, não só medir.
 - **O que a medida mostrou (amostra CERTO, 30 linhas):** a trava deixava passar 1 linha com o nº da resenha errado (214/2026), numa página lida por texto+OCR com 4 resenhas fora de ordem. Só 31% das decisões confirmavam, porque o OCR "bloco único" (psm6) quase nunca acha o nome inteiro (falhou em ~2.100 casos). Tirar o psm6 de tudo soltaria um erro de processo (132/2026), então ele continua votando em processo e matrícula.

@@ -145,6 +145,7 @@ class TesteTravaDoPainel(TesteAmostraCerto):
         sim = r.pop("simulacao_sem_ocr_psm6")
         nome = r.pop("simulacao_psm6_so_nao_vota_no_nome")
         self.assertEqual(r.pop("diagnostico_resenha"), [])
+        r.pop("confirmadas_na_base_que_vao_ao_painel")
         self.assertEqual(r, {"linhas_com_erro": 1, "iriam_ao_painel": 1, "barradas_pela_trava": 0,
                              "iriam_ao_painel_onde": {"301/2026 · Servidor": 1}})
         self.assertEqual(sim["iriam_ao_painel"], 1)             # a simulação nunca solta menos que a regra atual
@@ -155,6 +156,7 @@ class TesteTravaDoPainel(TesteAmostraCerto):
         sim = r.pop("simulacao_sem_ocr_psm6")
         nome = r.pop("simulacao_psm6_so_nao_vota_no_nome")
         self.assertEqual(r.pop("diagnostico_resenha"), [])
+        r.pop("confirmadas_na_base_que_vao_ao_painel")
         self.assertEqual(r, {"linhas_com_erro": 1, "iriam_ao_painel": 0, "barradas_pela_trava": 1,
                              "iriam_ao_painel_onde": {}})
         self.assertEqual(sim["confirmadas_na_base_simulado"], 0)

@@ -212,7 +212,8 @@ def medir(arquivo, dados) -> dict:
         onde = Counter(f"{_numero_resenha(d[0])} · {d[3]}" for d in divergencias if d[7] in passariam)
         for i in passariam:
             onde.update(onde_sem_valor.get(i, ()))
-        trava = {"linhas_com_erro": len(ids_errados), "iriam_ao_painel": len(passariam),
+        trava = {"confirmadas_na_base_que_vao_ao_painel": len(confirmadas),
+                 "linhas_com_erro": len(ids_errados), "iriam_ao_painel": len(passariam),
                  "barradas_pela_trava": len(ids_errados - confirmadas),
                  "iriam_ao_painel_onde": dict(sorted(onde.items()))}
         simuladas = concordancia.confirmadas_simuladas(banco)

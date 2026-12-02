@@ -322,16 +322,85 @@ def confirmadas_simuladas(banco_caminho: str | Path, ignorar: tuple[str, ...] | 
             if len([n for n in nomes if n not in sempre]) < MINIMO_LEITURAS:
                 continue
             resultado.add(decisao_id)
-    return resultado
+        return resultado - _barradas_pela_resenha(con, resultado)
+
+
+# Regra 1.1 (D-45, 02/12/2026): o OCR com segmentação "bloco único" (psm6) parte as linhas da tabela e quase nunca
+# acha o NOME inteiro; ele deixa de votar só no nome e continua votando em processo e matrícula (onde pega erro).
+NAO_VOTA_EM = {"servidor": ("ocr_psm6",)}
+_PAT_REF_RESENHA = re.compile(r"RESENHA\s*(?:N[O°.]*)?\s*:?\s*(\d{1,5})\s*/\s*(20\d{2})")
+
+
+def _num_resenha(texto: str | None) -> str:
+    m = re.search(r"(\d{1,5})\s*/\s*(20\d{2})", texto or "")
+    return f"{int(m.group(1))}/{m.group(2)}" if m else ""
+
+
+def resenhas_na_pagina(texto: str, processo: str) -> tuple[list[str], list[str], bool]:
+    """(resenhas citadas antes do processo, depois dele, processo achado) no texto da página."""
+    t = _maiusculo(texto or "")
+    alvo = _codigo(processo or "")
+    compacto, mapa = [], []
+    for pos, c in enumerate(t):
+        if c.isalnum():
+            compacto.append(c)
+            mapa.append(pos)
+    k = "".join(compacto).find(alvo) if alvo else -1
+    pos_proc = mapa[k] if k >= 0 else None
+    cab = [(f"{int(m.group(1))}/{m.group(2)}", m.start()) for m in _PAT_REF_RESENHA.finditer(t)]
+    if pos_proc is None:
+        return [], [n for n, _ in cab], False
+    return [n for n, p in cab if p < pos_proc], [n for n, p in cab if p > pos_proc], True
+
+
+def resenha_coerente(numero_ato: str, pagina_ato: int, pagina_linha: int, metodo: str | None, texto: str,
+                     processo: str) -> bool:
+    """Trava do nº da resenha (D-45). A linha só vai ao painel se a página mostrar, sem ambiguidade, que ela está
+    dentro da resenha gravada:
+    - o processo é achado no texto da página;
+    - a última resenha citada ANTES do processo é a gravada (ou, numa página de continuação, nenhuma outra aparece antes);
+    - em página lida por OCR (ordem das colunas incerta), não pode haver outra resenha na mesma página."""
+    alvo = _num_resenha(numero_ato)
+    antes, depois, achado = resenhas_na_pagina(texto, processo)
+    if not achado or not alvo:
+        return False
+    if "OCR" in (metodo or "").upper() and set(antes + depois) - {alvo}:
+        return False
+    if antes:
+        return antes[-1] == alvo
+    return int(pagina_linha) > int(pagina_ato)
+
+
+def _barradas_pela_resenha(con, ids: set[str]) -> set[str]:
+    barradas = set()
+    for i, numero, pag_ato, pag, metodo, texto, processo in con.execute(
+            "SELECT d.id, a.numero, a.pagina, d.pagina, g.metodo, g.texto, d.processo FROM decisao d "
+            "JOIN ato a ON a.id = d.ato_id LEFT JOIN pagina g ON g.sha256 = d.sha256 AND g.numero = d.pagina "
+            "WHERE d.vigente = 1"):
+        if i in ids and not resenha_coerente(numero or "", pag_ato or 0, pag or 0, metodo, texto or "", processo or ""):
+            barradas.add(i)
+    return barradas
 
 
 def confirmadas(banco_caminho: str | Path) -> set[str] | None:
-    """Ids das decisões com consenso (das leituras ou da reanálise). None se a conferência nunca rodou."""
+    """Ids das decisões que vão ao painel: consenso das leituras (regra 1.1) ou da reanálise, e nº da resenha
+    coerente com a página. None se a conferência nunca rodou."""
     with closing(sqlite3.connect(f"file:{Path(banco_caminho).as_posix()}?mode=ro", uri=True)) as con:
         if not con.execute("SELECT 1 FROM sqlite_master WHERE name = 'consenso'").fetchone():
             return None
         if not con.execute("SELECT 1 FROM consenso LIMIT 1").fetchone():
             return None
-        return {r[0] for r in con.execute(
+        ids = {r[0] for r in con.execute(
             "SELECT decisao_id FROM consenso WHERE versao = ? AND (situacao = 'CONFIRMADA' OR ia_situacao = 'CONFIRMADA_REANALISE')",
             (VERSAO,))}
+        for decisao_id, leitores, bruto in con.execute(
+                "SELECT decisao_id, leitores, divergencias FROM consenso WHERE versao = ? AND situacao = 'DIVERGENTE' "
+                "AND ia_situacao IS NULL", (VERSAO,)):
+            try:
+                div, nomes = json.loads(bruto or "{}"), json.loads(leitores or "[]")
+            except ValueError:
+                continue
+            if div and all(c in NAO_VOTA_EM and all(n in NAO_VOTA_EM[c] for n in falhas) for c, falhas in div.items()) \
+                    and len(nomes) >= MINIMO_LEITURAS:
+                ids.add(decisao_id)
+        return ids - _barradas_pela_resenha(con, ids)

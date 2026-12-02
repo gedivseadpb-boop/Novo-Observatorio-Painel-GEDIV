@@ -106,25 +106,28 @@ class Base(unittest.TestCase):
 
 class TesteConferencia(Base):
     def _simulacao(self, errada):
-        """Ignorar o OCR psm6 só solta quem falhou APENAS nele; o erro de dígito continua fora."""
+        """Regra 1.1: o OCR psm6 não vota no nome (solta), mas segue votando no processo (barra)."""
         banco = self.dados / "observatorio.sqlite3"
         base = K.confirmadas(banco)
         self.assertEqual(K.confirmadas_simuladas(banco), base)
-        b = Banco(banco)
-        try:
-            with b.con:
-                outra = self.ids[1]
-                b.con.execute("UPDATE consenso SET situacao = 'DIVERGENTE', divergencias = ?, leitores = ? WHERE decisao_id = ?",
-                              (json.dumps({"servidor": ["ocr_psm6"]}),
-                               json.dumps(["leitor_principal", "pypdf", "pdfium", "ocr", "ocr_psm6"]), outra))
-        finally:
-            b.fechar()
-        sim = K.confirmadas_simuladas(banco)
-        self.assertIn(self.ids[1], sim)
-        self.assertNotIn(self.ids[1], K.confirmadas(banco))
-        self.assertNotIn(errada, sim)
-        self.assertIn(self.ids[1], K.confirmadas_simuladas(banco, {"servidor": ("ocr_psm6",)}))
-        self.assertNotIn(self.ids[1], K.confirmadas_simuladas(banco, {"processo": ("ocr_psm6",)}))
+        outra = self.ids[1]
+
+        def marcar(div):
+            b = Banco(banco)
+            try:
+                with b.con:
+                    b.con.execute("UPDATE consenso SET situacao = 'DIVERGENTE', divergencias = ?, leitores = ? "
+                                  "WHERE decisao_id = ?", (json.dumps(div),
+                                  json.dumps(["leitor_principal", "pypdf", "pdfium", "ocr", "ocr_psm6"]), outra))
+            finally:
+                b.fechar()
+
+        marcar({"servidor": ["ocr_psm6"]})
+        self.assertIn(outra, K.confirmadas(banco))                 # nome: psm6 não vota
+        marcar({"processo": ["ocr_psm6"]})
+        self.assertNotIn(outra, K.confirmadas(banco))              # processo: psm6 vota e barra
+        self.assertIn(outra, K.confirmadas_simuladas(banco))       # só a simulação "sem psm6" soltaria
+        self.assertNotIn(errada, K.confirmadas_simuladas(banco))
         from observatorio.operacao import precisao as P
         diag = P._diagnostico_resenha(banco, [self.ids[1]])
         self.assertEqual(len(diag), 1)
@@ -235,3 +238,26 @@ class TesteTriagem(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TesteTravaDaResenha(unittest.TestCase):
+    """D-45: a linha só vai ao painel se a página mostrar, sem ambiguidade, que ela está na resenha gravada."""
+    P = "SAD-PSE-2026/90301"
+
+    def texto(self, *cabecalhos):
+        return " ".join(f"RESENHA Nº {c}" for c in cabecalhos) + f" {self.P} PESSOA FICTICIA DEFERIDO"
+
+    def test_ultima_resenha_antes_do_processo_tem_de_ser_a_gravada(self):
+        self.assertTrue(K.resenha_coerente("214/2026", 3, 3, "TEXTO", self.texto("204/2026", "214/2026"), self.P))
+        self.assertFalse(K.resenha_coerente("214/2026", 3, 3, "TEXTO", self.texto("214/2026", "204/2026"), self.P))
+
+    def test_pagina_de_ocr_com_outra_resenha_fica_fora(self):
+        # caso real (214/2026): página TEXTO+OCR com 232, 175, 204 e 214 fora de ordem antes do processo
+        texto = self.texto("232/2026", "175/2026", "204/2026", "214/2026")
+        self.assertFalse(K.resenha_coerente("214/2026", 3, 3, "TEXTO+OCR", texto, self.P))
+        self.assertTrue(K.resenha_coerente("214/2026", 3, 3, "TEXTO+OCR", self.texto("214/2026"), self.P))
+
+    def test_continuacao_e_processo_ausente(self):
+        self.assertTrue(K.resenha_coerente("214/2026", 3, 4, "TEXTO", self.texto(), self.P))     # página seguinte
+        self.assertFalse(K.resenha_coerente("214/2026", 3, 3, "TEXTO", self.texto(), self.P))    # sem cabeçalho
+        self.assertFalse(K.resenha_coerente("214/2026", 3, 3, "TEXTO", "RESENHA Nº 214/2026 nada", self.P))

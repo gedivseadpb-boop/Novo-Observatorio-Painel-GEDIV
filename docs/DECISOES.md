@@ -2,6 +2,12 @@
 
 Formato curto: contexto → decisão → consequência. Decisões novas entram no topo.
 
+## D-45 · Trava do painel, regra 1.1: OCR psm6 não vota no nome e nº da resenha conferido na página (02/12/2026)
+- **Pedido da responsável:** erro 0 e resolver, não só medir.
+- **O que a medida mostrou (amostra CERTO, 30 linhas):** a trava deixava passar 1 linha com o nº da resenha errado (214/2026), numa página lida por texto+OCR com 4 resenhas fora de ordem. Só 31% das decisões confirmavam, porque o OCR "bloco único" (psm6) quase nunca acha o nome inteiro (falhou em ~2.100 casos). Tirar o psm6 de tudo soltaria um erro de processo (132/2026), então ele continua votando em processo e matrícula.
+- **Regra 1.1 (`concordancia.confirmadas`):** (1) o psm6 não vota no nome; (2) a linha só vai ao painel se a última resenha citada antes do processo na página for a gravada (ou, em página de continuação, nenhuma outra aparecer antes) e, em página lida por OCR, se não houver outra resenha na mesma página. O resto continua fora do painel. Nada é apagado do banco.
+- **Limite honesto:** a amostra tem 30 linhas; erro 0 nela não prova erro 0 na base inteira. Cada nova amostra conferida pela GEDIV é medida com `medir-precisao` antes de publicar.
+
 ## D-44 · Primeira publicação do site: SEM nomes, de jan/2026 até a última edição lida (02/12/2026)
 - **Escolha da responsável (opção 1):** o site sobe primeiro no formato já validado da D-16 (só números, gráficos e classificação; nome, matrícula, cargo e lotação vazios; processo trocado por código P-0001), agora com o período de 01/01/2026 até a última edição lida e **só com as decisões confirmadas por todas as leituras** (trava da D-42, aplicada por `exportar-painel`).
 - **Nomes e parte da matrícula (D-37)** ficam para uma segunda publicação, depois de construído e testado o modo "com dados".

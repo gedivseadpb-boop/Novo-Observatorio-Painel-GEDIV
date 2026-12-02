@@ -94,3 +94,14 @@ No computador no Brasil (pasta do repositório clonado, com as dependências ins
 python -m observatorio.operacao prova-coleta --dados C:\GEDIV\dados --saida C:\GEDIV\prova-p0-1.json
 ```
 O comando roda a sonda, a coleta do dia da edição mais recente, a leitura e a classificação, a cobertura do dia e a reexecução (que não pode trazer arquivo novo). Código 0 = APROVADO; 3 = aprovado com pendências (ex.: páginas sem OCR); 4 = fonte inacessível; 1 = reprovado. O arquivo `prova-p0-1.json` não tem nomes, matrículas nem processos: é ele que volta para a auditoria. PDFs e banco ficam só em `C:\GEDIV\dados`.
+
+### 9.2 Conferência sem revisão manual: leitura múltipla, reanálise e trava do painel (D-42)
+A rotina diária, depois de gerar a revisão, roda dois passos novos:
+```bat
+python -m observatorio.operacao conferir-leituras --dados C:\GEDIV\dados
+python -m observatorio.operacao reanalisar --dados C:\GEDIV\dados
+```
+- `conferir-leituras` relê cada página com decisão por `pypdf`, `pdfium`, `pdftotext` e OCR e só confirma o que todas as leituras dão igual. Rodar de novo não refaz o que já foi conferido.
+- `reanalisar` relê o que não confirmou, compara com a planilha interna e, se houver assistente de IA configurado, pede 2 leituras independentes. Opções: `--arquivo Base_BI.xlsx` (ou a variável `GEDIV_PLANILHA_BI`), `--ia "claude -p"` (ou `GEDIV_IA_COMANDO`) e `--votos 2`.
+- O painel (`exportar-painel`) só leva o que foi confirmado. Casos sem consenso ficam em `C:\GEDIV\dados\casos-dificeis\casos-dificeis-PRIVADO.csv`, que nunca sai do computador.
+- Programas opcionais e gratuitos que aumentam o número de leituras: Poppler (`pdftotext`) e Tesseract com português. Sem eles a votação usa as leituras que houver, e decisão com menos de 3 leituras não entra no painel.

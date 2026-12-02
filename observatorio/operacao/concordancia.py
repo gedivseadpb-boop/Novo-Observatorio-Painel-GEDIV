@@ -1,0 +1,287 @@
+"""Leitura múltipla com votação: só entra no painel o que todas as leituras derem igual.
+
+Decisão da responsável (02/12/2026): não haverá revisão humana manual. Cada página que tem decisão é lida de novo,
+no computador dela e só com ferramentas gratuitas, por leitores INDEPENDENTES do leitor principal (pdfplumber):
+
+- ``pypdf``      : outra biblioteca de texto do PDF;
+- ``pdfium``     : o motor de PDF do Chrome (pypdfium2);
+- ``pdftotext``  : o programa do Poppler, quando instalado;
+- ``ocr``        : Tesseract sobre a imagem da página (não usa a camada de texto, então pega erro de fonte/mapa);
+- ``ocr_psm6``   : Tesseract com outra segmentação, só em página que já era imagem (OCR) no leitor principal.
+
+Para cada decisão, cada valor extraído (processo, matrícula, nome) precisa aparecer em TODAS as leituras que
+devolveram texto da página, e no próprio texto do leitor principal. Resultado por decisão:
+
+- ``CONFIRMADA``       : todos os campos achados por todos os leitores (mínimo de 3 leituras com texto);
+- ``DIVERGENTE``       : algum leitor não achou algum valor (ex.: nome colado, dígito trocado, coluna misturada);
+- ``INCOMPLETA``       : falta valor (ex.: decisão sem matrícula), que precisa ser procurado na página;
+- ``POUCAS_LEITURAS``  : menos de 3 leituras com texto (ex.: página-imagem sem OCR instalado);
+- ``ALERTA``           : as leituras concordam, mas uma regra de consistência disparou (ex.: nome com lotação);
+- ``SEM_PDF``          : o PDF não está no computador para reler.
+
+Tudo o que não for CONFIRMADA segue para a reanálise (``reanalise_ia``) e fica fora do painel enquanto não houver
+consenso. A tabela ``consenso`` guarda só nomes de campos e de leitores, nunca os valores lidos.
+
+    python -m observatorio.operacao conferir-leituras --dados C:\\GEDIV\\dados
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import sqlite3
+import subprocess
+import unicodedata
+from collections import Counter
+from contextlib import closing
+from pathlib import Path
+
+from ..nucleo import banco as B
+from ..nucleo.acervo import Acervo
+
+VERSAO = "1.0"
+MINIMO_LEITURAS = 3
+CAMPOS = ("processo", "matricula", "servidor")
+CONFIRMADAS = ("CONFIRMADA", "CONFIRMADA_REANALISE")
+_MIN_TEXTO = 30
+
+
+# --- normalização --------------------------------------------------------------------------------------------------
+def _maiusculo(texto: str | None) -> str:
+    t = unicodedata.normalize("NFKD", texto or "")
+    return "".join(c for c in t if not unicodedata.combining(c)).upper()
+
+
+def _codigo(valor: str) -> str:
+    """Processo/matrícula sem pontuação: 123.456-7 -> 1234567; SEAD-PRC-2026/12 -> SEADPRC202612."""
+    return re.sub(r"[^0-9A-Z]", "", _maiusculo(valor))
+
+
+def _textos_de_codigo(texto: str) -> tuple[str, str]:
+    t = _maiusculo(texto)
+    junto = re.sub(r"(?<=[0-9A-Z])[.\-/–](?=[0-9A-Z])", "", t)              # tira pontuação dentro do número
+    solto = re.sub(r"(?<=\d)\s*[.\-/–]\s*(?=\d)", "", junto)                   # tolera "123.456 - 7" do OCR
+    return junto, solto
+
+
+def _acha_codigo(valor: str, texto: str) -> bool:
+    alvo = _codigo(valor)
+    if not alvo:
+        return False
+    padrao = re.compile(rf"(?<![0-9A-Z]){re.escape(alvo)}(?![0-9A-Z])")
+    return any(padrao.search(re.sub(r"[^0-9A-Z]+", " ", t)) or padrao.search(t) for t in _textos_de_codigo(texto))
+
+
+def _palavras(texto: str) -> str:
+    return " ".join(re.sub(r"[^A-Z]+", " ", _maiusculo(texto)).split())
+
+
+def _acha_nome(nome: str, texto: str) -> bool:
+    """O nome inteiro, na ordem; ou, quando a tabela quebra a linha no meio do nome, cada palavra inteira na página.
+    Nome colado ("MARIADA SILVA") ou com pedaço de outra coluna não passa, porque a palavra não existe na página."""
+    alvo, pagina = _palavras(nome), _palavras(texto)
+    if not alvo:
+        return False
+    if f" {alvo} " in f" {pagina} ":
+        return True
+    existentes = set(pagina.split())
+    return all(p in existentes for p in alvo.split())
+
+
+def achar(campo: str, valor: str, texto: str) -> bool:
+    return _acha_nome(valor, texto) if campo == "servidor" else _acha_codigo(valor, texto)
+
+
+# --- leitores independentes ----------------------------------------------------------------------------------------
+def _pypdf(caminho: Path, numero: int) -> str:
+    from pypdf import PdfReader
+    return PdfReader(str(caminho)).pages[numero - 1].extract_text() or ""
+
+
+def _pdfium(caminho: Path, numero: int) -> str:
+    import pypdfium2 as pdfium
+    documento = pdfium.PdfDocument(str(caminho))
+    try:
+        pagina = documento[numero - 1]
+        return pagina.get_textpage().get_text_range() or ""
+    finally:
+        documento.close()
+
+
+def _pdftotext(caminho: Path, numero: int) -> str:
+    programa = shutil.which("pdftotext")
+    if not programa:
+        raise FileNotFoundError("pdftotext")
+    r = subprocess.run([programa, "-f", str(numero), "-l", str(numero), "-layout", str(caminho), "-"],
+                       capture_output=True, timeout=120, check=True)
+    return r.stdout.decode("utf-8", "replace")
+
+
+def _imagem(caminho: Path, numero: int):
+    import pypdfium2 as pdfium
+    documento = pdfium.PdfDocument(str(caminho))
+    try:
+        return documento[numero - 1].render(scale=300 / 72).to_pil()
+    finally:
+        documento.close()
+
+
+def ocr_pagina(imagem, config: str = "") -> str:
+    """OCR pelo módulo central (mesmos limites de tempo do leitor); cada página da conferência tem orçamento próprio."""
+    from ..leitura import ocr
+    ocr.iniciar_arquivo()
+    ocr.iniciar_pagina()
+    return ocr.texto(imagem, config) or ""
+
+
+def _ocr(caminho: Path, numero: int, config: str = "") -> str:
+    return ocr_pagina(_imagem(caminho, numero), config)
+
+
+def ocr_disponivel() -> bool:
+    if os.environ.get("GEDIV_OCR_CONFERENCIA", "1") == "0":
+        return False
+    try:
+        import pytesseract
+        pytesseract.get_tesseract_version()
+        return True
+    except Exception:
+        return False
+
+
+LEITORES_TEXTO = {"pypdf": _pypdf, "pdfium": _pdfium, "pdftotext": _pdftotext}
+
+
+def ler_independente(caminho: Path, numero: int, pagina_ocr: bool, usar_ocr: bool) -> tuple[dict[str, str], dict[str, str]]:
+    """Devolve ({leitor: texto}, {leitor: erro}). Leitor que falha não vota (nem a favor nem contra)."""
+    textos, erros = {}, {}
+    leitores = dict(LEITORES_TEXTO)
+    if usar_ocr:
+        leitores["ocr"] = _ocr
+        if pagina_ocr:
+            leitores["ocr_psm6"] = lambda c, n: _ocr(c, n, "--psm 6")
+    for nome, funcao in leitores.items():
+        try:
+            texto = funcao(caminho, numero)
+        except Exception as e:                       # biblioteca ausente, página corrompida, tempo esgotado
+            erros[nome] = type(e).__name__
+            continue
+        if len(texto.strip()) >= _MIN_TEXTO:
+            textos[nome] = texto
+    return textos, erros
+
+
+# --- votação -------------------------------------------------------------------------------------------------------
+def votar(decisao: dict, texto_principal: str, independentes: dict[str, str]) -> tuple[str, dict[str, list[str]]]:
+    divergencias: dict[str, list[str]] = {}
+    ausentes = [c for c in CAMPOS if not (decisao.get(c) or "").strip()]
+    for campo in CAMPOS:
+        valor = (decisao.get(campo) or "").strip()
+        if not valor:
+            continue
+        faltou = [n for n, t in independentes.items() if not achar(campo, valor, t)]
+        if not achar(campo, valor, texto_principal):
+            faltou.insert(0, "leitor_principal")
+        if faltou:
+            divergencias[campo] = faltou
+    if divergencias:
+        situacao = "DIVERGENTE"
+    elif ausentes:
+        situacao = "INCOMPLETA"
+    elif len(independentes) + 1 < MINIMO_LEITURAS:
+        situacao = "POUCAS_LEITURAS"
+    else:
+        situacao = "CONFIRMADA"
+    for campo in ausentes:
+        divergencias[campo] = ["ausente"]
+    return situacao, divergencias
+
+
+def alertas_por_decisao(banco_caminho: Path) -> dict[str, list[str]]:
+    """Regras de consistência (csv_diario) que pegam erro de ESTRUTURA que as leituras não pegam: todas as leituras
+    acham "SECRETARIA" na página, mas o nome da pessoa não pode conter a lotação. Só nomes de regras, sem valores."""
+    from . import csv_diario
+    linhas = csv_diario._linhas(banco_caminho)
+    dup = csv_diario._duplicadas(linhas)
+    saida = {}
+    for r in linhas:
+        if csv_diario.confianca(r, dup) == "BAIXA":
+            motivos = [m for m in csv_diario.alertas(r, dup) if m not in csv_diario._INFORMATIVOS]
+            saida[r["id"]] = motivos or ["pendência do classificador"]
+    return saida
+
+
+def _decisoes(con) -> list[dict]:
+    return [dict(r) for r in con.execute(
+        "SELECT d.id, d.sha256, d.pagina, d.processo, d.matricula, d.servidor, g.texto AS texto_principal, g.metodo "
+        "FROM decisao d JOIN ato a ON a.id = d.ato_id "
+        "LEFT JOIN pagina g ON g.sha256 = d.sha256 AND g.numero = d.pagina "
+        "LEFT JOIN consenso c ON c.decisao_id = d.id "
+        "WHERE a.gerencia = 'GEDIV' AND d.vigente = 1 AND (c.decisao_id IS NULL OR c.versao <> ?) "
+        "ORDER BY d.sha256, d.pagina", (VERSAO,))]
+
+
+def conferir(dados: str | Path, limite: int | None = None) -> dict:
+    """Confere as decisões ainda sem consenso (ou de versão anterior). Rodar de novo não refaz o que já foi feito."""
+    pasta = Path(dados)
+    banco = B.Banco(pasta / "observatorio.sqlite3")
+    acervo = Acervo(pasta / "acervo")
+    usar_ocr = ocr_disponivel()
+    contagem: Counter = Counter()
+    leitores_usados: Counter = Counter()
+    falhas: Counter = Counter()
+    try:
+        banco.con.row_factory = sqlite3.Row
+        pendentes = _decisoes(banco.con)
+        if limite:
+            pendentes = pendentes[:limite]
+        regras = alertas_por_decisao(pasta / "observatorio.sqlite3") if pendentes else {}
+        cache: dict[tuple[str, int], tuple[dict, dict]] = {}
+        for d in pendentes:
+            caminho = acervo.caminho(d["sha256"])
+            if not caminho.is_file():
+                situacao, div, nomes = "SEM_PDF", {}, []
+            else:
+                chave = (d["sha256"], int(d["pagina"]))
+                if chave not in cache:
+                    cache = {chave: ler_independente(caminho, chave[1], "OCR" in (d["metodo"] or ""), usar_ocr)}
+                    for nome in cache[chave][1].values():
+                        falhas[nome] += 1
+                textos = cache[chave][0]
+                situacao, div = votar(d, d["texto_principal"] or "", textos)
+                if d["id"] in regras:
+                    div["regras"] = regras[d["id"]]
+                    if situacao == "CONFIRMADA":
+                        situacao = "ALERTA"
+                nomes = ["leitor_principal", *textos]
+                leitores_usados.update(textos.keys())
+            contagem[situacao] += 1
+            with banco.con:
+                banco.con.execute(
+                    "INSERT INTO consenso (decisao_id, sha256, situacao, leitores, divergencias, versao, conferido_em) "
+                    "VALUES (?,?,?,?,?,?,?) ON CONFLICT (decisao_id) DO UPDATE SET sha256 = excluded.sha256, "
+                    "situacao = excluded.situacao, leitores = excluded.leitores, divergencias = excluded.divergencias, "
+                    "versao = excluded.versao, conferido_em = excluded.conferido_em, "
+                    "ia_situacao = NULL, ia_votos = NULL, ia_em = NULL",
+                    (d["id"], d["sha256"], situacao, json.dumps(nomes), json.dumps(div, ensure_ascii=False),
+                     VERSAO, B.agora()))
+        totais = dict(banco.con.execute("SELECT COALESCE(ia_situacao, situacao), COUNT(*) FROM consenso "
+                                        "GROUP BY 1").fetchall())
+    finally:
+        banco.fechar()
+    return {"conferidas_agora": sum(contagem.values()), "resultado_agora": dict(contagem),
+            "ocr_na_conferencia": usar_ocr, "leituras_por_leitor": dict(leitores_usados),
+            "leitores_com_falha": dict(falhas), "situacao_na_base": totais}
+
+
+def confirmadas(banco_caminho: str | Path) -> set[str] | None:
+    """Ids das decisões com consenso (das leituras ou da reanálise). None se a conferência nunca rodou."""
+    with closing(sqlite3.connect(f"file:{Path(banco_caminho).as_posix()}?mode=ro", uri=True)) as con:
+        if not con.execute("SELECT 1 FROM sqlite_master WHERE name = 'consenso'").fetchone():
+            return None
+        if not con.execute("SELECT 1 FROM consenso LIMIT 1").fetchone():
+            return None
+        return {r[0] for r in con.execute(
+            "SELECT decisao_id FROM consenso WHERE versao = ? AND (situacao = 'CONFIRMADA' OR ia_situacao = 'CONFIRMADA_REANALISE')",
+            (VERSAO,))}

@@ -119,3 +119,27 @@ class FonteLocal:
 
     def enderecos_download(self, url):
         return self.real.enderecos_download(url)
+
+
+def pdf_com_texto(linhas: list[str]) -> bytes:
+    """PDF de uma página com camada de texto real (Helvetica), para testar leitores independentes sem rede."""
+    def esc(t: str) -> str:
+        return t.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+    fluxo = "BT /F1 9 Tf 30 800 Td 12 TL " + " ".join(f"({esc(l)}) Tj T*" for l in linhas) + " ET"
+    dados_fluxo = fluxo.encode("latin-1")
+    objetos = [b"<< /Type /Catalog /Pages 2 0 R >>",
+               b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+               b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> "
+               b"/Contents 4 0 R >>",
+               f"<< /Length {len(dados_fluxo)} >>\nstream\n".encode() + dados_fluxo + b"\nendstream",
+               b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"]
+    saida = bytearray(b"%PDF-1.4\n")
+    deslocamentos = []
+    for numero, objeto in enumerate(objetos, start=1):
+        deslocamentos.append(len(saida))
+        saida += f"{numero} 0 obj\n".encode() + objeto + b"\nendobj\n"
+    inicio_xref = len(saida)
+    saida += f"xref\n0 {len(objetos) + 1}\n0000000000 65535 f \n".encode()
+    saida += b"".join(f"{d:010d} 00000 n \n".encode() for d in deslocamentos)
+    saida += f"trailer\n<< /Size {len(objetos) + 1} /Root 1 0 R >>\nstartxref\n{inicio_xref}\n%%EOF\n".encode()
+    return bytes(saida)

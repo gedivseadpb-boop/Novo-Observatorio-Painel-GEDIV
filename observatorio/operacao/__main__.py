@@ -109,7 +109,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="observatorio.operacao", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("comando", choices=["executar", "demonstracao", "publicar-snapshot-publico", "gerar-candidato-snapshot",
                                         "promover-snapshot-publico", "revogar-snapshot-publico", "backup", "verificar-backup", "restaurar",
-                                        "rotina-diaria", "exportar-csv", "exportar-preliminar", "selecionar-treino", "diagnostico-desconhecidos", "mostrar-ato", "reler-edicoes", "tentativas", "copiar-edicao", "gerar-duvidas", "amostra-auditoria", "medir-precisao", "consolidar-gabarito", "aplicar-duvidas", "variacoes-tec", "relatorio-republicacao", "ficha-treino", "abrir-treino", "gerar-revisao", "aplicar-revisao", "configurar-revisao", "agendar-windows", "prova-coleta", "validar-real", "ouro", "corpus",
+                                        "rotina-diaria", "exportar-csv", "exportar-preliminar", "exportar-painel", "descartar-pdfs", "diagnostico", "conferir-planilha", "conferir-leituras", "reanalisar", "triagem", "selecionar-treino", "diagnostico-desconhecidos", "mostrar-ato", "reler-edicoes", "tentativas", "copiar-edicao", "gerar-duvidas", "amostra-auditoria", "medir-precisao", "consolidar-gabarito", "aplicar-duvidas", "variacoes-tec", "relatorio-republicacao", "ficha-treino", "abrir-treino", "gerar-revisao", "aplicar-revisao", "configurar-revisao", "agendar-windows", "prova-coleta", "validar-real", "ouro", "corpus",
                                         "sonda", "coletar-dia", "coletar-intervalo", "cobertura", "reabrir", "liberar-fonte"])
     ap.add_argument("origem", nargs="?")
     ap.add_argument("--dados", default="dados")
@@ -129,6 +129,9 @@ def main(argv=None) -> int:
     ap.add_argument("--inicio", type=date.fromisoformat)
     ap.add_argument("--fim", type=date.fromisoformat)
     ap.add_argument("--limite", type=int, help="aquisição: máximo de downloads nesta execução")
+    ap.add_argument("--ia", help="reanalisar: comando do assistente de IA no computador (ex.: \"claude -p\"); "
+                                 "padrão: variável GEDIV_IA_COMANDO")
+    ap.add_argument("--votos", type=int, default=2, help="reanalisar: leituras independentes por IA de cada caso")
     ap.add_argument("--dry-run", action="store_true", help="aquisição: só descobre e lista o que seria baixado")
     ap.add_argument("--reverificar", action="store_true", help="aquisição: consulta de novo publicações já baixadas")
     ap.add_argument("--contingencia", help="aquisição: manifesto JSON de arquivos obtidos por outro meio")
@@ -246,6 +249,49 @@ def main(argv=None) -> int:
     if a.comando == "exportar-csv":
         from . import csv_diario
         print(json.dumps(csv_diario.exportar(a.dados), ensure_ascii=False, indent=2))
+        return saida.SUCESSO
+    if a.comando == "exportar-painel":
+        from . import painel_drive
+        if not a.saida:
+            ap.error("exportar-painel exige --saida PASTA_DO_DRIVE")
+        try:
+            print(json.dumps(painel_drive.exportar(a.dados, a.saida, a.inicio, a.fim), ensure_ascii=False, indent=2))
+        except ValueError as erro:                 # dado proibido ou duplicidade: nada é gravado
+            print(json.dumps({"situacao": "RECUSADO", "resultado": {"motivos": [str(erro)]}}, ensure_ascii=False, indent=2))
+            return saida.FALHA
+        return saida.SUCESSO
+    if a.comando == "descartar-pdfs":
+        from . import sem_acervo
+        r = sem_acervo.descartar(a.dados, simular=a.simular)
+        print(json.dumps(r, ensure_ascii=False, indent=2))
+        return saida.CONCLUIDO_COM_PENDENCIAS if r["recusados_sha_divergente"] else saida.SUCESSO
+    if a.comando == "triagem":
+        from . import triagem
+        print(json.dumps(triagem.triar(a.dados), ensure_ascii=False, indent=1))
+        return saida.SUCESSO
+    if a.comando == "conferir-leituras":
+        from . import concordancia
+        print(json.dumps(concordancia.conferir(a.dados), ensure_ascii=False, indent=1))
+        return saida.SUCESSO
+    if a.comando == "reanalisar":
+        from . import reanalise
+        r = reanalise.reanalisar(a.dados, a.arquivo, a.ia, a.votos)
+        dificeis = r["resultado"].get("CASO_DIFICIL", 0)
+        if dificeis:
+            r["motivos"] = [f"{dificeis} decisão(ões) sem consenso depois da reanálise: fora do painel, "
+                            f"listadas em {reanalise.PASTA_CASOS}/{reanalise.ARQUIVO_CASOS}"]
+        print(json.dumps({"situacao": "REANALISADO", "resultado": r}, ensure_ascii=False, indent=1))
+        return saida.CONCLUIDO_COM_PENDENCIAS if dificeis else saida.SUCESSO
+    if a.comando == "conferir-planilha":
+        from . import conferencia_planilha
+        if not a.arquivo:
+            ap.error("conferir-planilha exige --arquivo PLANILHA.xlsx (baixada do Drive)")
+        print(json.dumps(conferencia_planilha.conferir(a.dados, a.arquivo), ensure_ascii=False, indent=1))
+        return saida.SUCESSO
+    if a.comando == "diagnostico":
+        from . import diagnostico
+        print(json.dumps(diagnostico.diagnosticar(a.dados, a.inicio or date(2026, 11, 26), a.fim),
+                         ensure_ascii=False, indent=1))
         return saida.SUCESSO
     if a.comando == "corpus":
         from . import corpus

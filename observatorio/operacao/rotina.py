@@ -216,8 +216,17 @@ def executar(dados: str | Path, *, fontes=("auniao",), dias_recuo: int = 3, reve
             etapa("leitura_multipla", ["conferir-leituras", "--dados", str(pasta)])
             etapa("reanalise", ["reanalisar", "--dados", str(pasta)])
             painel_dir = (os.environ.get("GEDIV_PAINEL_DRIVE_DIR") or "").strip()
-            if painel_dir:                                  # planilha do painel na pasta do Drive institucional
-                etapa("planilha_do_painel", ["exportar-painel", "--dados", str(pasta), "--saida", painel_dir])
+            from ..nuvem import cloudflare as _nuvem
+            na_nuvem = _nuvem.configurado(pasta)           # D-47: painel com login na Cloudflare
+            if painel_dir or na_nuvem:                      # planilha do painel (Drive institucional e/ou nuvem)
+                rc_painel = etapa("planilha_do_painel", ["exportar-painel", "--dados", str(pasta),
+                                                         "--saida", painel_dir or str(pasta / "painel")])
+                if na_nuvem:
+                    if rc_painel == saida.SUCESSO:          # só envia o que passou pela trava; senão o painel anterior fica
+                        etapa("painel_na_nuvem", ["enviar-nuvem", "--dados", str(pasta)])
+                    else:
+                        etapas.append({"etapa": "painel_na_nuvem", "codigo": None, "situacao": "NAO_ENVIADO",
+                                       "motivos": ["planilha do painel não foi gerada; o painel anterior continua no ar"]})
             if os.environ.get("GEDIV_SEM_ACERVO") == "1":   # não guardar os diários: apaga o PDF já lido e classificado
                 etapa("descartar_pdfs", ["descartar-pdfs", "--dados", str(pasta)])
             if os.environ.get("GEDIV_BACKUP_CHAVE") or os.environ.get("GEDIV_BACKUP_CHAVE_ARQUIVO"):

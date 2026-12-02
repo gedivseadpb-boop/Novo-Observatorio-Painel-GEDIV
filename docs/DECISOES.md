@@ -2,6 +2,13 @@
 
 Formato curto: contexto → decisão → consequência. Decisões novas entram no topo.
 
+## D-47 · Painel com login na Cloudflare, fora do GitHub (02/12/2026)
+- **Pedido da responsável:** "eu queria um sistema simples de login, que eu crie o login e a senha através do PowerShell. Eu não quero nada de SSO, de recuperação de senha, de nada." Tirar o site do GitHub; sem hospedagem própria; "tudo tem que rodar só"; custo zero para sempre.
+- **Como foi feito:** Cloudflare Pages (plano gratuito, sem cartão) com `_worker.js` e Workers KV. O painel aprovado (mesmo HTML e logo) só é servido com sessão válida; sem sessão aparece a tela de login. Senhas com PBKDF2-SHA256 (20.000 iterações) sobre HMAC com uma "pimenta" que fica só no PC dela e na Cloudflare. Sessão de 12 h; remover o usuário ou trocar a senha derruba a sessão na hora.
+- **Comandos:** `python -m observatorio.nuvem configurar|implantar|enviar|usuario criar/remover/listar --dados C:\GEDIV\dados`.
+- **Trava de publicação:** a rotina só envia dados depois do primeiro `enviar` manual, feito após o "pode publicar" dela. Depois disso, cada coleta (09h04 e 14h04) exporta e envia sozinha; se nada mudou, não envia (SHA-256).
+- **Limite gratuito:** 100 mil acessos/dia e 1 mil gravações/dia no KV; acima disso dá erro, nunca cobrança.
+
 ## D-46 · Primeira subida só com os 2 eixos (02/12/2026)
 - **Decisão da responsável:** "para subir logo, não vamos usar ato normativo ou coisas de outras gerências, vacância, licença saúde. Tudo isso vai ser feito depois, em uma etapa seguinte. Então, não precisa excluir os dados [...] a partir de agora, qualquer publicação que não seja referente aos 2 eixos" fica fora.
 - **Como foi feito:** `preliminar.exportar` só leva linhas dos eixos Progressão Funcional e Tempo de Serviço/Contribuição (`EIXOS_NO_AR`), e `preliminar.validar` recusa o pacote se aparecer outro. Nada é apagado do banco.

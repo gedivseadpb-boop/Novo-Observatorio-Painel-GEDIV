@@ -105,3 +105,16 @@ python -m observatorio.operacao reanalisar --dados C:\GEDIV\dados
 - `reanalisar` relê o que não confirmou, compara com a planilha interna e, se houver assistente de IA configurado, pede 2 leituras independentes. Opções: `--arquivo Base_BI.xlsx` (ou a variável `GEDIV_PLANILHA_BI`), `--ia "claude -p"` (ou `GEDIV_IA_COMANDO`) e `--votos 2`.
 - O painel (`exportar-painel`) só leva o que foi confirmado. Casos sem consenso ficam em `C:\GEDIV\dados\casos-dificeis\casos-dificeis-PRIVADO.csv`, que nunca sai do computador.
 - Programas opcionais e gratuitos que aumentam o número de leituras: Poppler (`pdftotext`) e Tesseract com português. Sem eles a votação usa as leituras que houver, e decisão com menos de 3 leituras não entra no painel.
+
+## 10. Painel na nuvem com login (Cloudflare, gratuito) — D-47
+No PowerShell, dentro de `C:\GEDIV\repo`:
+```bat
+git pull
+npx.cmd --yes wrangler@4.170.0 login
+python -m observatorio.nuvem configurar --dados C:\GEDIV\dados
+python -m observatorio.nuvem usuario criar maria.silva --nome "Maria Silva" --dados C:\GEDIV\dados
+```
+- `configurar` cria o espaço de dados (KV), o projeto `observatorio-gediv-pb` e a tela de login. Não envia dados.
+- `usuario criar` pede a senha duas vezes (mínimo 10 caracteres); nada é mostrado na tela. `usuario remover LOGIN` derruba o acesso na hora; `usuario listar` mostra quem tem acesso.
+- `enviar` manda o painel validado (só decisões confirmadas, só os 2 eixos). O primeiro envio é manual, depois do "pode publicar"; a partir daí a rotina envia sozinha depois de cada coleta.
+- Endereço provisório: `https://observatorio-gediv-pb.pages.dev`. O endereço `paineldoepb.centralgestaopublica.com.br` só muda depois de autorizado: primeiro domínio personalizado no Pages, depois o CNAME no Registro.br.

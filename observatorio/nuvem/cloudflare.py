@@ -1,0 +1,341 @@
+"""Observatório na Cloudflare, plano gratuito, sem cartão (D-47, 02/12/2026).
+
+O site fica sempre no ar na Cloudflare, abre numa tela de login e só depois mostra o painel. A senha é conferida
+no servidor da Cloudflare. Tudo é feito daqui do PC, pelo PowerShell:
+
+    python -m observatorio.nuvem configurar --dados C:\\GEDIV\\dados          (uma vez, depois do "npx wrangler login")
+    python -m observatorio.nuvem usuario criar maria.silva --nome "Maria da Silva" --dados C:\\GEDIV\\dados
+    python -m observatorio.nuvem usuario remover maria.silva --dados C:\\GEDIV\\dados
+    python -m observatorio.nuvem usuario listar --dados C:\\GEDIV\\dados
+    python -m observatorio.nuvem enviar --dados C:\\GEDIV\\dados               (a rotina faz sozinha após cada coleta)
+    python -m observatorio.nuvem implantar --dados C:\\GEDIV\\dados            (só quando o programa do site mudar)
+
+Sem SSO, sem recuperação de senha, sem cadastro pela página. Esqueceu a senha: crie de novo com "usuario criar".
+
+O que sai do PC: o painel aprovado com as decisões CONFIRMADAS dos 2 eixos (mesmo conteúdo validado de
+`publicacao/preliminar.json`, D-44/D-46), a tela de login e o hash das senhas. Nunca sai: banco, PDFs, CSV,
+casos difíceis, senhas em texto.
+
+A conversa com a Cloudflare usa o programa oficial `wrangler` (via `npx`, gratuito), com o login que a
+responsável faz uma vez no navegador (`npx wrangler login`). Nenhuma chave é copiada ou colada.
+"""
+from __future__ import annotations
+
+import base64
+import getpass
+import hashlib
+import hmac
+import json
+import re
+import secrets
+import shutil
+import subprocess
+import sys
+import tempfile
+from datetime import datetime, timezone
+from pathlib import Path
+
+RAIZ = Path(__file__).resolve().parents[2]
+WORKER = RAIZ / "nuvem" / "cloudflare" / "_worker.js"
+HTML_APROVADO = RAIZ / "observatorio" / "web" / "unificado" / "index.html"
+WRANGLER = "wrangler@4.170.0"                 # versão fixa: o mesmo programa em toda execução
+PROJETO_PADRAO = "observatorio-gediv-pb"
+NAMESPACE_TITULO = "observatorio-gediv-painel"
+ITERACOES = 20000                             # cabe nos 10 ms de CPU do plano gratuito; a "pimenta" fica só no servidor e no PC
+LOGIN_RE = re.compile(r"^[a-z0-9._-]{3,40}$")
+SENHA_MINIMA = 10
+
+
+class ErroNuvem(RuntimeError):
+    pass
+
+
+# ---------------------------------------------------------------- configuração local (fica só no PC)
+
+def pasta_nuvem(dados: str | Path) -> Path:
+    return Path(dados) / "nuvem"
+
+
+def _arquivo_config(dados) -> Path:
+    return pasta_nuvem(dados) / "cloudflare.json"
+
+
+def ler_config(dados) -> dict | None:
+    arq = _arquivo_config(dados)
+    return json.loads(arq.read_text(encoding="utf-8")) if arq.is_file() else None
+
+
+def configurado(dados) -> bool:
+    """A rotina só envia sozinha depois do primeiro envio manual, feito com o "pode publicar" da responsável."""
+    cfg = ler_config(dados)
+    return bool(cfg and cfg.get("kv_id") and cfg.get("projeto") and cfg.get("implantado_em") and cfg.get("envio_liberado"))
+
+
+def _gravar_config(dados, cfg: dict) -> None:
+    arq = _arquivo_config(dados)
+    arq.parent.mkdir(parents=True, exist_ok=True)
+    tmp = arq.with_suffix(".tmp")
+    tmp.write_text(json.dumps(cfg, ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp.replace(arq)
+
+
+def _pimenta(dados) -> str:
+    """Segredo que entra no cálculo das senhas. Fica no PC e como variável cifrada na Cloudflare; nunca no Git."""
+    arq = pasta_nuvem(dados) / "pimenta-senha.txt"
+    if not arq.is_file():
+        arq.parent.mkdir(parents=True, exist_ok=True)
+        arq.write_text(secrets.token_urlsafe(32), encoding="utf-8")
+    return arq.read_text(encoding="utf-8").strip()
+
+
+# ---------------------------------------------------------------- senhas (mesma conta que o _worker.js faz)
+
+def hash_senha(pimenta: str, senha: str, sal: bytes, iteracoes: int = ITERACOES) -> str:
+    material = hmac.new(pimenta.encode(), senha.encode(), hashlib.sha256).digest()
+    return base64.b64encode(hashlib.pbkdf2_hmac("sha256", material, sal, iteracoes, 32)).decode()
+
+
+def registro_usuario(pimenta: str, nome: str, senha: str) -> dict:
+    if len(senha) < SENHA_MINIMA:
+        raise ValueError(f"a senha precisa ter {SENHA_MINIMA} caracteres ou mais")
+    sal = secrets.token_bytes(16)
+    return {"nome": nome.strip(), "sal": base64.b64encode(sal).decode(), "iteracoes": ITERACOES,
+            "hash": hash_senha(pimenta, senha, sal), "ativo": True,
+            "criado_em": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+
+
+# ---------------------------------------------------------------- páginas
+
+def _logomarca(html_aprovado: str) -> str:
+    """A logomarca do Governo da Paraíba exatamente como está no painel aprovado (nunca alterada)."""
+    m = re.search(r'<img src="data:image/png;base64,[A-Za-z0-9+/=]+" alt="Governo da Para[ií]ba">', html_aprovado)
+    return m.group(0) if m else ""
+
+
+def pagina_login(html_aprovado: str | None = None) -> str:
+    html_aprovado = html_aprovado if html_aprovado is not None else HTML_APROVADO.read_text(encoding="utf-8")
+    logo = _logomarca(html_aprovado)
+    return ("<!doctype html><html lang=\"pt-BR\"><head><meta charset=\"utf-8\">"
+            "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"robots\" content=\"noindex\">"
+            "<link rel=\"icon\" href=\"data:,\"><title>Observatório de Dados GEDIV · Entrar</title><style>"
+            "body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#f3f7fb;"
+            "font:16px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;color:#102b4d}"
+            "main{width:min(380px,92vw);background:#fff;border:1px solid #dce8f1;border-radius:12px;padding:28px}"
+            ".logo img{max-width:220px;height:auto;display:block;margin:0 auto 14px}"
+            "h1{font-size:20px;margin:0 0 2px;color:#072d64;text-align:center}"
+            "p.sub{margin:0 0 20px;color:#6a7f99;font-size:14px;text-align:center}"
+            "label{display:block;font-weight:600;font-size:14px;margin:12px 0 4px}"
+            "input{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #dce8f1;border-radius:8px;font-size:16px}"
+            "button{width:100%;margin-top:18px;padding:11px;border:0;border-radius:8px;background:#072d64;color:#fff;"
+            "font-size:16px;font-weight:700;cursor:pointer}button:hover{background:#0b3e7e}"
+            ".erro{margin:12px 0 0;color:#f56868;font-weight:600;font-size:14px}"
+            "</style></head><body><main>"
+            f"<div class=\"logo\">{logo}</div>"
+            "<h1>Observatório de Dados GEDIV</h1><p class=\"sub\">Acesso restrito</p>"
+            "<form method=\"post\" action=\"/entrar\">"
+            "<label for=\"u\">Usuário</label><input id=\"u\" name=\"usuario\" autocomplete=\"username\" autocapitalize=\"none\" required>"
+            "<label for=\"s\">Senha</label><input id=\"s\" name=\"senha\" type=\"password\" autocomplete=\"current-password\" required>"
+            "{{ERRO}}<button type=\"submit\">Entrar</button></form></main></body></html>")
+
+
+BOTAO_SAIR = ('<a href="/sair" id="sairNuvem" style="position:fixed;right:16px;bottom:16px;z-index:9999;'
+              'background:var(--navy);color:var(--white);padding:8px 14px;border-radius:8px;font:600 14px system-ui,sans-serif;'
+              'text-decoration:none">Sair</a>')
+
+
+def montar_painel(preliminar: dict, html_aprovado: str | None = None) -> tuple[str, str]:
+    """Painel aprovado + dados confirmados, pela mesma montagem e validação do pacote oficial (D-44)."""
+    sys.path.insert(0, str(RAIZ))
+    from scripts import preparar_pacote_oficial_pages as PK
+    from observatorio.operacao import preliminar as P
+    P.validar(preliminar)
+    html_aprovado = html_aprovado if html_aprovado is not None else HTML_APROVADO.read_text(encoding="utf-8")
+    html = PK.adaptar_html_oficial_vazio(html_aprovado, preliminar)
+    estado = PK.estado_publicacao(None, preliminar)
+    with tempfile.TemporaryDirectory() as t:       # validação fechada do pacote, a mesma do site anterior
+        pasta = Path(t)
+        (pasta / ".nojekyll").write_text("", encoding="utf-8")
+        (pasta / "index.html").write_text(html, encoding="utf-8", newline="\n")
+        (pasta / PK.ESTADO_ARQUIVO).write_text(json.dumps(estado, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
+        r = PK.validar_pacote_oficial(pasta)
+        assert r["estado"] == "PRELIMINAR" and r["registros"] == len(preliminar["rows"])
+    eixos = {row.get("axis") for row in preliminar["rows"]}
+    if not eixos <= set(P.EIXOS_NO_AR):
+        raise ErroNuvem(f"eixo fora do painel: {sorted(eixos - set(P.EIXOS_NO_AR))}")
+    assert html.count("</body>") == 1
+    html = html.replace("</body>", BOTAO_SAIR + "</body>", 1)
+    return html, json.dumps(estado, ensure_ascii=False, indent=1) + "\n"
+
+
+# ---------------------------------------------------------------- wrangler (programa oficial da Cloudflare)
+
+def _npx() -> str:
+    caminho = shutil.which("npx") or shutil.which("npx.cmd")
+    if not caminho:
+        raise ErroNuvem("o Node.js não está instalado neste computador (comando npx não encontrado)")
+    return caminho
+
+
+def _wrangler(args: list[str], entrada: str | None = None, cwd: Path | None = None) -> str:
+    cmd = [_npx(), "--yes", WRANGLER, *args]
+    r = subprocess.run(cmd, input=entrada, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                       cwd=str(cwd) if cwd else None, timeout=600)
+    if r.returncode != 0:
+        detalhe = (r.stderr or r.stdout or "").strip().splitlines()[-8:]
+        raise ErroNuvem("a Cloudflare recusou o comando " + " ".join(args[:3]) + ": " + " | ".join(detalhe))
+    return r.stdout
+
+
+def _kv_gravar(cfg: dict, chave: str, conteudo: str) -> None:
+    with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False, encoding="utf-8", newline="\n") as f:
+        f.write(conteudo)
+        caminho = f.name
+    try:
+        _wrangler(["kv", "key", "put", chave, "--namespace-id", cfg["kv_id"], "--path", caminho, "--remote"])
+    finally:
+        Path(caminho).unlink(missing_ok=True)
+
+
+def _kv_ler(cfg: dict, chave: str) -> str | None:
+    try:
+        return _wrangler(["kv", "key", "get", chave, "--namespace-id", cfg["kv_id"], "--remote", "--text"])
+    except ErroNuvem:
+        return None
+
+
+def _kv_apagar(cfg: dict, chave: str) -> None:
+    _wrangler(["kv", "key", "delete", chave, "--namespace-id", cfg["kv_id"], "--remote"])
+
+
+def _kv_listar(cfg: dict, prefixo: str) -> list[str]:
+    saida_txt = _wrangler(["kv", "key", "list", "--namespace-id", cfg["kv_id"], "--prefix", prefixo, "--remote"])
+    inicio = saida_txt.find("[")
+    return [i["name"] for i in json.loads(saida_txt[inicio:])] if inicio >= 0 else []
+
+
+def _pasta_implantacao(dados, cfg: dict) -> Path:
+    """Pasta só com o programa do site e a configuração (nenhum dado)."""
+    base = pasta_nuvem(dados) / "implantacao"
+    site = base / "site"
+    site.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(WORKER, site / "_worker.js")
+    (base / "wrangler.toml").write_text(
+        f'name = "{cfg["projeto"]}"\n'
+        'pages_build_output_dir = "./site"\n'
+        'compatibility_date = "2026-11-01"\n\n'
+        '[[kv_namespaces]]\n'
+        'binding = "GEDIV"\n'
+        f'id = "{cfg["kv_id"]}"\n', encoding="utf-8")
+    return base
+
+
+# ---------------------------------------------------------------- comandos
+
+def configurar(dados, projeto: str = PROJETO_PADRAO) -> dict:
+    """Prepara tudo na conta gratuita já criada e logada (npx wrangler login). Pode ser repetido sem duplicar."""
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,56}", projeto):
+        raise ValueError("nome do projeto: só letras minúsculas, números e hífen")
+    _wrangler(["whoami"])
+    cfg = ler_config(dados) or {}
+    cfg["projeto"] = cfg.get("projeto") or projeto
+    if not cfg.get("kv_id"):
+        lista = json.loads(_json_de(_wrangler(["kv", "namespace", "list"])) or "[]")
+        achado = next((n for n in lista if n.get("title") == NAMESPACE_TITULO), None)
+        if not achado:
+            _wrangler(["kv", "namespace", "create", NAMESPACE_TITULO])
+            lista = json.loads(_json_de(_wrangler(["kv", "namespace", "list"])) or "[]")
+            achado = next((n for n in lista if n.get("title") == NAMESPACE_TITULO), None)
+        if not achado:
+            raise ErroNuvem("não consegui criar o armazenamento do painel")
+        cfg["kv_id"] = achado["id"]
+        _gravar_config(dados, cfg)
+    projetos = _wrangler(["pages", "project", "list", "--json"])
+    if f'"{cfg["projeto"]}"' not in projetos:
+        _wrangler(["pages", "project", "create", cfg["projeto"], "--production-branch", "main"])
+    _gravar_config(dados, cfg)
+    base = _pasta_implantacao(dados, cfg)
+    _wrangler(["pages", "secret", "put", "PIMENTA_SENHA", "--project-name", cfg["projeto"]], entrada=_pimenta(dados) + "\n", cwd=base)
+    if not cfg.get("sessao_definida"):
+        _wrangler(["pages", "secret", "put", "SEGREDO_SESSAO", "--project-name", cfg["projeto"]],
+                  entrada=secrets.token_urlsafe(48) + "\n", cwd=base)
+        cfg["sessao_definida"] = True
+    _kv_gravar(cfg, "pagina:login.html", pagina_login())
+    r = implantar(dados, cfg)
+    return {"situacao": "CONFIGURADO", "projeto": cfg["projeto"], "endereco_provisorio": r["endereco"]}
+
+
+def _json_de(texto: str) -> str:
+    i = min([p for p in (texto.find("["), texto.find("{")) if p >= 0] or [-1])
+    return texto[i:] if i >= 0 else ""
+
+
+def implantar(dados, cfg: dict | None = None) -> dict:
+    cfg = cfg or ler_config(dados)
+    if not cfg:
+        raise ErroNuvem("rode primeiro: python -m observatorio.nuvem configurar")
+    base = _pasta_implantacao(dados, cfg)
+    _wrangler(["pages", "deploy", "site", "--project-name", cfg["projeto"], "--branch", "main", "--commit-dirty=true"], cwd=base)
+    cfg["implantado_em"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    _gravar_config(dados, cfg)
+    return {"situacao": "IMPLANTADO", "endereco": f"https://{cfg['projeto']}.pages.dev"}
+
+
+def usuario_criar(dados, login: str, nome: str, senha: str | None = None) -> dict:
+    cfg = _exigir(dados)
+    login = login.strip().lower()
+    if not LOGIN_RE.fullmatch(login):
+        raise ValueError("usuário: 3 a 40 letras minúsculas, números, ponto, hífen ou sublinhado")
+    if senha is None:
+        senha = getpass.getpass(f"Senha para {login} ({SENHA_MINIMA} caracteres ou mais): ")
+        if senha != getpass.getpass("Repita a senha: "):
+            raise ValueError("as duas senhas não conferem")
+    reg = registro_usuario(_pimenta(dados), nome, senha)
+    _kv_gravar(cfg, "usuario:" + login, json.dumps(reg, ensure_ascii=False))
+    return {"situacao": "CRIADO", "usuario": login, "nome": reg["nome"],
+            "observacao": "vale em até 1 minuto; se o usuário já existia, a senha foi trocada e as sessões antigas caíram"}
+
+
+def usuario_remover(dados, login: str) -> dict:
+    cfg = _exigir(dados)
+    login = login.strip().lower()
+    _kv_apagar(cfg, "usuario:" + login)
+    return {"situacao": "REMOVIDO", "usuario": login, "observacao": "o acesso cai em até 1 minuto"}
+
+
+def usuario_listar(dados) -> dict:
+    cfg = _exigir(dados)
+    return {"usuarios": [k.split(":", 1)[1] for k in _kv_listar(cfg, "usuario:")]}
+
+
+def enviar(dados, liberar: bool = False) -> dict:
+    """Envia o painel com as decisões confirmadas, a partir do preliminar.json que o exportar-painel acabou de gerar.
+
+    O primeiro envio é manual (liberar=True, comando "enviar" no PowerShell, depois do "pode publicar"); a partir
+    dele a rotina envia sozinha após cada coleta."""
+    cfg = _exigir(dados)
+    if not (liberar or cfg.get("envio_liberado")):
+        raise ErroNuvem("o primeiro envio do painel é manual: python -m observatorio.nuvem enviar")
+    arq = Path(dados) / "exportacao" / "preliminar.json"
+    if not arq.is_file():
+        raise ErroNuvem("preliminar.json ainda não foi gerado (rode exportar-painel)")
+    preliminar = json.loads(arq.read_text(encoding="utf-8"))
+    html, estado = montar_painel(preliminar)
+    impressao = hashlib.sha256(html.encode()).hexdigest()
+    if cfg.get("ultimo_envio_sha256") == impressao and cfg.get("envio_liberado"):
+        return {"situacao": "SEM_MUDANCA", "decisoes": len(preliminar["rows"])}
+    _kv_gravar(cfg, "painel:estado.json", estado)
+    _kv_gravar(cfg, "painel:index.html", html)
+    cfg["ultimo_envio_sha256"] = impressao
+    cfg["envio_liberado"] = True
+    cfg["ultimo_envio_em"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    _gravar_config(dados, cfg)
+    return {"situacao": "ENVIADO", "decisoes": len(preliminar["rows"]), "periodo": preliminar["periodo"],
+            "deferidos": sum(r.get("merit") == "deferido" for r in preliminar["rows"]),
+            "indeferidos": sum(r.get("merit") == "indeferido" for r in preliminar["rows"])}
+
+
+def _exigir(dados) -> dict:
+    cfg = ler_config(dados)
+    if not (cfg and cfg.get("kv_id")):
+        raise ErroNuvem("a nuvem ainda não foi configurada: rode python -m observatorio.nuvem configurar")
+    return cfg

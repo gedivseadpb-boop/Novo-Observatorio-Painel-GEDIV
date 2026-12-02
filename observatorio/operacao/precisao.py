@@ -118,6 +118,7 @@ def medir(arquivo, dados) -> dict:
     sem_correspondencia = regressoes = 0
     falsas = Counter()
     sem_valor = Counter()
+    ids_sem_valor: set[str] = set()
     divergencias = []
     for l in linhas[1:]:
         resp = pegar(l, "Concorda (SIM/NAO)").upper()
@@ -141,6 +142,7 @@ def medir(arquivo, dados) -> dict:
             # "Não" sem o valor certo no formato Campo=valor: sabemos QUE havia erro, não QUAL o valor correto.
             # Não entra no acerto por campo (não há gabarito); fica contado à parte para não esconder o erro.
             sem_valor[pegar(l, "Campo errado") or "(campo não informado)"] += 1
+            ids_sem_valor.add(reg[0])
             por_confianca[nivel_de.get(reg[0], "BAIXA")].append(False)
             continue
         linha_ok = True
@@ -162,6 +164,15 @@ def medir(arquivo, dados) -> dict:
                 divergencias.append([pegar(l, "Resenha"), pegar(l, "Data_Publicacao"), reg[7], campo, valores_atuais[campo] or "",
                                      gabarito, "REGRESSÃO (antes certo)" if a_ok else "ainda errado", reg[0]])
         por_confianca[nivel_de.get(reg[0], "BAIXA")].append(linha_ok)
+    # Erro 0 (D-42): o que importa é se alguma linha errada passaria pela trava do painel (consenso das leituras).
+    from . import concordancia
+    confirmadas = concordancia.confirmadas(banco)
+    ids_errados = {d[7] for d in divergencias if d[7]} | ids_sem_valor
+    if confirmadas is None:
+        trava = {"situacao": "CONFERENCIA_DAS_LEITURAS_AINDA_NAO_RODOU"}
+    else:
+        trava = {"linhas_com_erro": len(ids_errados), "iriam_ao_painel": len(ids_errados & confirmadas),
+                 "barradas_pela_trava": len(ids_errados - confirmadas)}
     por_resenha = Counter(f"{_numero_resenha(d[0])} · {d[3]}" for d in divergencias)
     padroes = Counter(f"lido: {d[4] or '(vazio)'} | certo: {d[5]}" for d in divergencias if d[3] == "Nivel/Classe")
     pct = lambda a, t: round(100 * a / t, 1) if t else None
@@ -181,6 +192,7 @@ def medir(arquivo, dados) -> dict:
             "precisao_por_campo": {c: {"campos_conferidos": total[c], "acerto_antes_%": pct(ok_antes[c], total[c]),
                                        "acerto_agora_%": pct(ok_agora[c], total[c])} for c in CAMPOS},
             "nao_sem_valor_correto_por_campo": dict(sem_valor),
+            "trava_do_painel": trava,
             "divergencias_ainda_abertas": len(divergencias), "detalhes_privados": str(arq),
             "linhas_100pct_corretas_por_confianca": {
                 n: {"linhas_conferidas": len(v), "100%_corretas_%": pct(sum(v), len(v))} for n, v in por_confianca.items()},

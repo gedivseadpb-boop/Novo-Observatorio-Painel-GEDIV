@@ -116,3 +116,34 @@ class TesteAmostraCerto(unittest.TestCase):
         self.assertEqual(r["nao_sem_valor_correto_por_campo"], {"Processo": 1})
         self.assertEqual(sum(v["linhas_conferidas"] for v in r["linhas_100pct_corretas_por_confianca"].values()), 1)
         self.assertEqual(sum(v["100%_corretas_%"] or 0 for v in r["linhas_100pct_corretas_por_confianca"].values()), 0)
+
+
+class TesteTravaDoPainel(TesteAmostraCerto):
+    """Erro 0: a medida diz quantas linhas erradas da amostra passariam pela trava (consenso das leituras)."""
+
+    def _medir(self, confirmadas):
+        from observatorio.operacao import concordancia
+        tmp = tempfile.TemporaryDirectory(); self.addCleanup(tmp.cleanup)
+        pasta = Path(tmp.name)
+        d = self._base(pasta)
+        cab = ["ID_Decisao", "Resenha_Ano", "Servidor", "Processo", "Confere? (Sim/Não)", "Campo errado", "Observação"]
+        arq = pasta / "a.xlsx"
+        arq.write_bytes(xlsx({"Amostra": [cab, [d[0][0], "301/2026", "NOME ERRADO", d[0][1], "Não", "Servidor",
+                                                f"Servidor={d[0][2]}x"]]}))
+        original = concordancia.confirmadas
+        concordancia.confirmadas = lambda _b: (confirmadas(d) if callable(confirmadas) else confirmadas)
+        try:
+            return P.medir(arq, pasta)["trava_do_painel"]
+        finally:
+            concordancia.confirmadas = original
+
+    def test_sem_conferencia_das_leituras(self):
+        self.assertEqual(self._medir(None), {"situacao": "CONFERENCIA_DAS_LEITURAS_AINDA_NAO_RODOU"})
+
+    def test_linha_errada_confirmada_iria_ao_painel(self):
+        r = self._medir(lambda d: {d[0][0]})
+        self.assertEqual(r, {"linhas_com_erro": 1, "iriam_ao_painel": 1, "barradas_pela_trava": 0})
+
+    def test_linha_errada_sem_consenso_e_barrada(self):
+        r = self._medir(set())
+        self.assertEqual(r, {"linhas_com_erro": 1, "iriam_ao_painel": 0, "barradas_pela_trava": 1})

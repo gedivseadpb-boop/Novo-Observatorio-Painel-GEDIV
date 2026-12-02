@@ -83,6 +83,7 @@ def concluir(dados, entrada=input, senha_fn=getpass.getpass, mostrar=print, expo
     dados = Path(dados)
     CF._exigir(dados)
     resultado: dict = {}
+    CF.atualizar_login(dados)                        # tela de login com o nome atual
     if not CF.usuario_listar(dados)["usuarios"]:
         mostrar("1) Criar o seu usuário do painel")
         resultado["usuario"] = _perguntar_usuario(dados, entrada, senha_fn)["usuario"]

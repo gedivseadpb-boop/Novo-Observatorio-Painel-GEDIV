@@ -101,7 +101,7 @@ function escapar(t) {
   return String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
-const LOGIN_RESERVA = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Observatório de Dados GEDIV</title></head><body style="font-family:system-ui,sans-serif;max-width:360px;margin:12vh auto;padding:0 16px"><h1 style="font-size:20px">Observatório de Dados GEDIV</h1><form method="post" action="/entrar"><p><label>Usuário<br><input name="usuario" autocomplete="username" required style="width:100%"></label></p><p><label>Senha<br><input name="senha" type="password" autocomplete="current-password" required style="width:100%"></label></p>{{ERRO}}<p><button type="submit">Entrar</button></p></form></body></html>`;
+const LOGIN_RESERVA = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Observatório de dados da GEDIV</title></head><body style="font-family:system-ui,sans-serif;max-width:360px;margin:12vh auto;padding:0 16px"><h1 style="font-size:20px">Observatório de dados da GEDIV</h1><form method="post" action="/entrar"><p><label>Usuário<br><input name="usuario" autocomplete="username" required style="width:100%"></label></p><p><label>Senha<br><input name="senha" type="password" autocomplete="current-password" required style="width:100%"></label></p>{{ERRO}}<p><button type="submit">Entrar</button></p></form></body></html>`;
 
 async function paginaLogin(env, erro = "", status = 200) {
   const modelo = (await env.GEDIV.get("pagina:login.html")) || LOGIN_RESERVA;

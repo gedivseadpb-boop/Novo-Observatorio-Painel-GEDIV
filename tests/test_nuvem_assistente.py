@@ -40,15 +40,25 @@ class TestConcluir(unittest.TestCase):
     def test_sem_publicar_nada_vai_ao_ar(self):
         r, gravados, texto, pasta = self._rodar(["ylena", "Ylena", "nao"])
         self.assertEqual(r["situacao"], "NAO_ENVIADO")
-        self.assertEqual(gravados, ["usuario:ylena"])
+        self.assertEqual(gravados, ["pagina:login.html", "usuario:ylena"])
         self.assertFalse(CF.configurado(pasta))
         self.assertIn("Decisões confirmadas", texto)
 
     def test_publicar_envia_e_libera_a_rotina(self):
         r, gravados, _, pasta = self._rodar(["PUBLICAR"], usuarios=["usuario:ylena"])
         self.assertEqual(r["situacao"], "ENVIADO")
-        self.assertEqual(sorted(gravados), ["painel:estado.json", "painel:index.html"])
+        self.assertEqual(sorted(gravados), ["pagina:login.html", "painel:estado.json", "painel:index.html"])
         self.assertTrue(CF.configurado(pasta))
+
+
+class TestNome(unittest.TestCase):
+    def test_nome_escolhido_no_login_e_no_painel(self):
+        self.assertIn("<h1>Observatório de dados da GEDIV</h1>", CF.pagina_login())
+        if PRELIMINAR.is_file():
+            html, _ = CF.montar_painel(json.loads(PRELIMINAR.read_text(encoding="utf-8")))
+            self.assertIn("<title>Observatório de dados da GEDIV</title>", html)
+            self.assertNotIn("Observatório DOE", html)
+            self.assertNotIn("Observatório de Dados GEDIV", html)
 
 
 class TestAtalho(unittest.TestCase):

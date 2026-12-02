@@ -41,6 +41,18 @@ HTML_APROVADO = RAIZ / "observatorio" / "web" / "unificado" / "index.html"
 WRANGLER = "wrangler@4.170.0"                 # versão fixa: o mesmo programa em toda execução
 PROJETO_PADRAO = "observatorio-gediv-pb"
 NAMESPACE_TITULO = "observatorio-gediv-painel"
+NOME = "Observatório de dados da GEDIV"            # nome escolhido pela responsável (02/12/2026)
+TROCAS_DE_NOME = (("OBSERVATÓRIO DOE · GEDIV", "OBSERVATÓRIO DE DADOS DA GEDIV"),
+                  ("Observatório DOE · GEDIV", NOME),
+                  ("OBSERVATÓRIO DOE", "OBSERVATÓRIO DE DADOS DA GEDIV"),
+                  ("Observatório de Dados GEDIV", NOME))
+
+
+def com_nome(html: str) -> str:
+    """Só troca o texto do nome; layout, cores e dados ficam como estão."""
+    for antigo, novo in TROCAS_DE_NOME:
+        html = html.replace(antigo, novo)
+    return html
 ITERACOES = 20000                             # cabe nos 10 ms de CPU do plano gratuito; a "pimenta" fica só no servidor e no PC
 LOGIN_RE = re.compile(r"^[a-z0-9._-]{3,40}$")
 SENHA_MINIMA = 10
@@ -117,7 +129,7 @@ def pagina_login(html_aprovado: str | None = None) -> str:
     logo = _logomarca(html_aprovado)
     return ("<!doctype html><html lang=\"pt-BR\"><head><meta charset=\"utf-8\">"
             "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"robots\" content=\"noindex\">"
-            "<link rel=\"icon\" href=\"data:,\"><title>Observatório de Dados GEDIV · Entrar</title><style>"
+            "<link rel=\"icon\" href=\"data:,\"><title>" + NOME + " · Entrar</title><style>"
             "body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#f3f7fb;"
             "font:16px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;color:#102b4d}"
             "main{width:min(380px,92vw);background:#fff;border:1px solid #dce8f1;border-radius:12px;padding:28px}"
@@ -131,7 +143,7 @@ def pagina_login(html_aprovado: str | None = None) -> str:
             ".erro{margin:12px 0 0;color:#f56868;font-weight:600;font-size:14px}"
             "</style></head><body><main>"
             f"<div class=\"logo\">{logo}</div>"
-            "<h1>Observatório de Dados GEDIV</h1><p class=\"sub\">Acesso restrito</p>"
+            "<h1>" + NOME + "</h1><p class=\"sub\">Acesso restrito</p>"
             "<form method=\"post\" action=\"/entrar\">"
             "<label for=\"u\">Usuário</label><input id=\"u\" name=\"usuario\" autocomplete=\"username\" autocapitalize=\"none\" required>"
             "<label for=\"s\">Senha</label><input id=\"s\" name=\"senha\" type=\"password\" autocomplete=\"current-password\" required>"
@@ -163,7 +175,7 @@ def montar_painel(preliminar: dict, html_aprovado: str | None = None) -> tuple[s
     if not eixos <= set(P.EIXOS_NO_AR):
         raise ErroNuvem(f"eixo fora do painel: {sorted(eixos - set(P.EIXOS_NO_AR))}")
     assert html.count("</body>") == 1
-    html = html.replace("</body>", BOTAO_SAIR + "</body>", 1)
+    html = com_nome(html.replace("</body>", BOTAO_SAIR + "</body>", 1))
     return html, json.dumps(estado, ensure_ascii=False, indent=1) + "\n"
 
 
@@ -230,6 +242,11 @@ def _pasta_implantacao(dados, cfg: dict) -> Path:
 
 
 # ---------------------------------------------------------------- comandos
+
+def atualizar_login(dados) -> None:
+    """Regrava a tela de login (nome, logo) sem precisar implantar de novo."""
+    _kv_gravar(_exigir(dados), "pagina:login.html", pagina_login())
+
 
 def configurar(dados, projeto: str = PROJETO_PADRAO) -> dict:
     """Prepara tudo na conta gratuita já criada e logada (npx wrangler login). Pode ser repetido sem duplicar."""

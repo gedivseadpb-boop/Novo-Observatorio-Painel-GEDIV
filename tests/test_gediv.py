@@ -24,7 +24,7 @@ class TesteCatalogo(unittest.TestCase):
 
     def test_os_dezesseis_grupos_do_documento_oficial_na_ordem_do_documento(self):
         self.assertEqual([g.codigo for g in C.GRUPOS], ["MAG", "SSA", "GAJ", "FAP", "AST", "ANS", "ESP", "DPS",
-                                                        "SFT", "OSPB", "GPC", "SEI", "SAT", "ACI", "PPGG", "INT"])
+                                                        "SFT", "OSPB", "GPC", "SEI", "SAT", "ACI", "PPGG", "INT", "ATI", "CEHAP"])
         self.assertTrue(all(g.estado in (C.CONFIRMADA, C.PROVISORIA) for g in C.GRUPOS))
 
     def test_expressoes_dos_grupos(self):

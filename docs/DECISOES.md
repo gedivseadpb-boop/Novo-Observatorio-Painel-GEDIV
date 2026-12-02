@@ -2,6 +2,35 @@
 
 Formato curto: contexto → decisão → consequência. Decisões novas entram no topo.
 
+## D-43 — Os 17 grupos do PCCR e matrícula não é pessoa (02/12/2026)
+
+Respostas da responsável às perguntas K8 a K11 da planilha de pesquisa (aba Consulta reduzida).
+
+1. **São 17 grupos com PCCR** (não 16 nem 22): Atividades Auxiliares (ATI-1300), Atividades de Nível Superior (ANS),
+   Auditoria e Controle Interno (ACI), Companhia Estadual de Habitação, Divulgação e Promoção (DPS), Fiscalização
+   Agropecuária (FAP), INTERPA (INT), Magistério (MAG), Orquestra Sinfônica da Paraíba (OSPB), Polícia Civil (GPC),
+   Polícia Penal (GAJ), Políticas Públicas e Gestão Governamental (PPGG), Serviços de Informática (SEI), Serviços de
+   Saúde (SSA), Servidores Civis da Área Tecnológica (SAT), Servidores Fiscais Tributários (SFT) e Técnicos
+   Administrativos (AST).
+2. **ESP** é o grupo especial de artes previsto na Constituição e **não tem PCCR**. O robô continua reconhecendo o ESP
+   para o ato não sumir do painel, mas ele fica fora da lista dos 17 (`pccr=False` no catálogo).
+3. **INT = Interpa**, com PCCR. O nome INTERPA passa a ser reconhecido.
+4. **GAJ** aparece no Diário como "Grupo Ocupacional de Apoio Judiciário GAJ-1700"; a GEDIV chama o grupo de Polícia Penal.
+5. **Saúde é SSA, sempre.** Nunca SAU.
+6. **Matrícula não é pessoa.** Cada matrícula pertence a uma pessoa, mas uma pessoa pode ter mais de uma matrícula.
+   - Decisões de matrículas diferentes nunca são tratadas como cópia uma da outra (a chave de duplicidade já é
+     processo ou matrícula, nunca o nome).
+   - O painel conta matrículas e pessoas separadamente: `servidores.matriculas`, `servidores.pessoas_pelo_nome`
+     (aproximado: homônimos ficam juntos) e `servidores.nomes_com_mais_de_uma_matricula`.
+   - A proteção de privacidade dos números públicos usa o menor entre matrículas e nomes distintos, para que várias
+     matrículas da mesma pessoa não liberem um número que a identifique.
+   - O cruzamento com o cadastro funcional só roda no ambiente restrito autorizado (PC), nunca na nuvem nem no Git.
+
+Pendências: a sigla da Companhia Estadual de Habitação não foi informada; o código interno é CEHAP até a GEDIV
+confirmar. ATI e CEHAP ainda não têm resenha examinada (estado PROVISÓRIA). Os rótulos de grupo da tela aprovada
+(`observatorio/web/unificado/index.html`) não foram alterados: mudar a tela exige o ok da responsável.
+Versão das regras: `gediv-2026.12.02-1`.
+
 ## D-42 · Sem revisão humana manual: leitura múltipla com votação, reanálise automática e trava do painel (02/12/2026)
 - **Decisão da responsável:** não haverá revisão manual ("não tem mais ninguém para fazer isso e eu não vou fazer"). A conferência é feita por várias leituras gratuitas, no computador dela, e "só o que continuar sem consenso" vai para ela, em último caso, com página e trecho marcados. Ela aprovou o fluxo e pediu para atualizar todas as regras.
 - **Regra 1, leitura múltipla (`conferir-leituras`, módulo `concordancia`):** cada página com decisão é relida por leitores independentes do leitor principal (pdfplumber): `pypdf`, `pdfium` (motor de PDF do Chrome), `pdftotext` (Poppler, se instalado) e OCR Tesseract sobre a imagem da página (e uma 2ª segmentação de OCR em página que já era imagem). Processo, matrícula e nome precisam aparecer em TODAS as leituras que devolveram texto, com mínimo de 3 leituras. Nome colado, dígito trocado ou pedaço de outra coluna derrubam o voto.

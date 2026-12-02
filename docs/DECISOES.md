@@ -7,7 +7,7 @@ Formato curto: contexto → decisão → consequência. Decisões novas entram n
 Respostas da responsável às perguntas K8 a K11 da planilha de pesquisa (aba Consulta reduzida).
 
 1. **São 17 grupos com PCCR** (não 16 nem 22): Atividades Auxiliares (ATI-1300), Atividades de Nível Superior (ANS),
-   Auditoria e Controle Interno (ACI), Companhia Estadual de Habitação, Divulgação e Promoção (DPS), Fiscalização
+   Auditoria e Controle Interno (ACI), Companhia Estadual de Habitação (CEHAP), Divulgação e Promoção (DPS), Fiscalização
    Agropecuária (FAP), INTERPA (INT), Magistério (MAG), Orquestra Sinfônica da Paraíba (OSPB), Polícia Civil (GPC),
    Polícia Penal (GAJ), Políticas Públicas e Gestão Governamental (PPGG), Serviços de Informática (SEI), Serviços de
    Saúde (SSA), Servidores Civis da Área Tecnológica (SAT), Servidores Fiscais Tributários (SFT) e Técnicos
@@ -26,8 +26,8 @@ Respostas da responsável às perguntas K8 a K11 da planilha de pesquisa (aba Co
      matrículas da mesma pessoa não liberem um número que a identifique.
    - O cruzamento com o cadastro funcional só roda no ambiente restrito autorizado (PC), nunca na nuvem nem no Git.
 
-Pendências: a sigla da Companhia Estadual de Habitação não foi informada; o código interno é CEHAP até a GEDIV
-confirmar. ATI e CEHAP ainda não têm resenha examinada (estado PROVISÓRIA). Os rótulos de grupo da tela aprovada
+A sigla da Companhia Estadual de Habitação é **CEHAP** (confirmada pela responsável em 02/12/2026).
+Pendências: ATI e CEHAP ainda não têm resenha examinada (estado PROVISÓRIA). Os rótulos de grupo da tela aprovada
 (`observatorio/web/unificado/index.html`) não foram alterados: mudar a tela exige o ok da responsável.
 Versão das regras: `gediv-2026.12.02-1`.
 

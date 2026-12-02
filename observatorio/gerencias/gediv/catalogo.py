@@ -135,7 +135,7 @@ class Grupo:
 
 # Os 17 grupos do PCCR informados pela GEDIV em 02/12/2026 (D-43; antes eram 16, Etapa 02):
 # Atividades Auxiliares (ATI-1300), Atividades de Nível Superior (ANS), Auditoria e Controle Interno (ACI),
-# Companhia Estadual de Habitação (CEHAP), Divulgação e Promoção (DPS), Fiscalização Agropecuária (FAP), INTERPA (INT),
+# Companhia Estadual de Habitação (CEHAP, sigla confirmada), Divulgação e Promoção (DPS), Fiscalização Agropecuária (FAP), INTERPA (INT),
 # Magistério (MAG), Orquestra Sinfônica da Paraíba (OSPB), Polícia Civil (GPC), Polícia Penal (GAJ),
 # Políticas Públicas e Gestão Governamental (PPGG), Serviços de Informática (SEI), Serviços de Saúde (SSA),
 # Servidores Civis da Área Tecnológica (SAT), Servidores Fiscais Tributários (SFT), Técnicos Administrativos (AST).
@@ -195,7 +195,7 @@ GRUPOS = (
           "Informado pela GEDIV como 'Atividades Auxiliares (ATI-1300)'. Nunca 'ATI' solto no texto."),
     Grupo("CEHAP", "Companhia Estadual de Habitação",
           r"COMPANHIA\s+ESTADUAL\s+DE\s+HABITACAO|\bCEHAP\b", PROVISORIA,
-          "Informado pela GEDIV em 02/12/2026 sem sigla; o código interno CEHAP aguarda confirmação."),
+          "Informado pela GEDIV em 02/12/2026; sigla CEHAP confirmada pela responsável no mesmo dia."),
 )
 GRUPO_POR_CODIGO = {g.codigo: g for g in GRUPOS}
 CODIGOS_GRUPOS = ("MAG", "SSA", "GAJ", "FAP", "AST", "ANS", "ESP", "DPS", "SFT", "OSPB", "GPC", "SEI", "SAT", "ACI",

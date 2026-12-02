@@ -100,6 +100,8 @@ def _motivos_retencao(banco: Path, ids: set[str]) -> Counter:
                 motivos["caso difícil (reanálise não confirmou)"] += 1
             elif ia == "AGUARDA_IA":
                 motivos["aguarda reanálise por IA"] += 1
+            elif situacao in ("CONFIRMADA",) or ia == "CONFIRMADA_REANALISE":
+                motivos["leituras confirmaram, mas o nº da resenha não foi comprovado na página (trava D-45)"] += 1
             else:
                 try:
                     campos = sorted(json.loads(bruto or "{}"))
@@ -133,6 +135,47 @@ def rotinas(pasta: Path, quantas: int = 14) -> list[dict]:
         saida.append({"quando": quando, "codigo": NOMES_CODIGO.get(r.get("codigo_de_saida"), r.get("codigo_de_saida")),
                       "site": enviado, "etapas": etapas})
     return saida
+
+
+def retencao_detalhe(pasta: Path, retidas: set[str], data_por_id: dict[str, str]) -> dict:
+    """Por que as leituras não confirmaram: QUAL leitor não achou QUAL campo (só nomes de campos e de leitores),
+    com quantas leituras cada decisão foi votada, mês da publicação e o que existe no computador para reler."""
+    from ..nucleo.acervo import Acervo
+    arq = pasta / "observatorio.sqlite3"
+    quem, combinacao, n_leitores, situacoes, por_mes = Counter(), Counter(), Counter(), Counter(), Counter()
+    shas = set()
+    with closing(sqlite3.connect(f"file:{arq.as_posix()}?mode=ro", uri=True)) as con:
+        for decisao_id, sha, situacao, ia, leitores, bruto in con.execute(
+                "SELECT decisao_id, sha256, situacao, ia_situacao, leitores, divergencias FROM consenso WHERE versao = ?",
+                (concordancia.VERSAO,)):
+            situacoes[f"{situacao}" + (f" / reanálise: {ia}" if ia else "")] += 1
+            if decisao_id not in retidas:
+                continue
+            shas.add(sha)
+            por_mes[(data_por_id.get(decisao_id) or "????-??")[:7]] += 1
+            try:
+                div, nomes = json.loads(bruto or "{}"), json.loads(leitores or "[]")
+            except ValueError:
+                continue
+            n_leitores[len(nomes)] += 1
+            falharam = set()
+            for campo, lista in div.items():
+                if campo in concordancia.CAMPOS:
+                    quem.update(f"{campo} · {n}" for n in lista)
+                    falharam.update(lista)
+            if falharam:
+                combinacao[" + ".join(sorted(falharam)) + f" (de {len(nomes)} leituras: {' + '.join(sorted(nomes))})"] += 1
+    acervo = Acervo(pasta / "acervo")
+    try:
+        ocr = concordancia.ocr_disponivel()
+    except Exception:
+        ocr = False
+    return {"situacao_das_leituras": dict(situacoes.most_common()), "quem_nao_achou": dict(quem.most_common(25)),
+            "leitores_que_falharam_juntos": dict(combinacao.most_common(15)),
+            "quantas_leituras_votaram": {str(k): v for k, v in sorted(n_leitores.items())},
+            "retidas_por_mes": dict(sorted(por_mes.items())),
+            "pdfs_das_retidas_no_computador": f"{sum(acervo.caminho(h).is_file() for h in shas)} de {len(shas)}",
+            "ocr_instalado": ocr, "pdftotext_instalado": bool(__import__("shutil").which("pdftotext"))}
 
 
 def diagnosticar(dados: str | Path, fim: date | None = None) -> dict:
@@ -178,13 +221,17 @@ def diagnosticar(dados: str | Path, fim: date | None = None) -> dict:
     funil["confirmadas pelas leituras = vão para o site"] = len(etapa)
 
     site = PUB.montar(linhas, confirmadas, INICIO, fim)["rows"]          # exatamente o que o site recebe
-    faltando = {rot: sum(not str(r.get(c) or "").strip() for r in site) for c, rot in CAMPOS_FALTANDO}
-    vert = [r for r in site if r.get("axis") == "progressao" and (r.get("modality") or "").lower().startswith("vert")
-            and r.get("merit") == "deferido"]
+    prog = [r for r in site if r.get("axis") == "progressao"]
+    faltando = {rot: sum(not str(r.get(c) or "").strip() for r in (prog if c in ("group", "modality") else site))
+                for c, rot in CAMPOS_FALTANDO}
+    faltando = {(f"{k} (só Progressão)" if k in ("grupo", "modalidade") else k): v for k, v in faltando.items()}
+    vert = [r for r in prog if (r.get("modality") or "").lower().startswith("vert") and r.get("merit") == "deferido"]
     faltando["nível A–F (verticais deferidas)"] = sum(not (r.get("levelTo") or "") for r in vert)
-    hor = [r for r in site if r.get("axis") == "progressao" and (r.get("modality") or "").lower().startswith("hor")
-           and r.get("merit") == "deferido"]
-    faltando["nível I–X (horizontais deferidas)"] = sum(not (r.get("levelTo") or "") for r in hor)
+    hor = [r for r in prog if (r.get("modality") or "").lower().startswith("hor") and r.get("merit") == "deferido"]
+    faltando["nível I–X (horizontais deferidas)"] = sum(
+        not ((r.get("detalhe") or {}).get("nivel_atual") or r.get("levelTo") or "") for r in hor)
+    tempo_sem_cargo = sum(not str(r.get("cargo") or "").strip() for r in site if r.get("axis") == "tempo")
+    faltando[f"cargo (desses, {tempo_sem_cargo} são de Tempo de Serviço)"] = faltando.pop("cargo")
 
     # Repetição: mesma pessoa (matrícula completa, só contada aqui, nunca escrita), mesmo eixo, mesma resenha.
     por_id = {r["id"]: r for r in rows}
@@ -205,6 +252,7 @@ def diagnosticar(dados: str | Path, fim: date | None = None) -> dict:
         "cobertura": cobertura(arq, INICIO, fim), "funil": funil, "rotinas": rotinas(pasta),
         "fora_dos_2_eixos_por_eixo": dict(eixo_fora), "nao_originais": dict(nao_original), "rejeitadas_nos_2_eixos": rejeit,
         "retidas_por_motivo": dict(_motivos_retencao(arq, retidas).most_common()),
+        "retencao": retencao_detalhe(pasta, retidas, {r["id"]: (r.get("date") or "") for r in no_periodo}),
         "campos_vazios_no_site": faltando, "decisoes_no_site": len(site),
         "mesma_pessoa_eixo_resenha_repetida": {"casos": sum(n - 1 for n in chaves.values() if n > 1), "resenhas": repetidas[:30]},
         "processos_em_mais_de_uma_decisao": sum(1 for n in processos.values() if n > 1),
@@ -232,7 +280,10 @@ def texto(rel: dict) -> str:
             f"{v.get('dias_uteis_com_edicao_lida', 0)}/{v.get('dias_uteis', 0)} | {por_mes_site.get(m, 0):>4} | "
             f"{v.get('lista_do_doe_conferida_em', 'nunca')}")
     falt = c["dias_uteis_sem_edicao_lida"]
-    add(f"   Dias úteis sem edição lida ({len(falt)}; feriados também entram aqui):" + ("" if falt else " nenhum"))
+    _c = Counter(date.fromisoformat(d).weekday() for d in falt)
+    semana = {("seg", "ter", "qua", "qui", "sex", "sáb", "dom")[k]: _c[k] for k in sorted(_c)}
+    add(f"   Dias úteis sem edição lida ({len(falt)}; feriados também entram aqui):" + ("" if falt else " nenhum")
+        + (" por dia da semana: " + ", ".join(f"{k} {v}" for k, v in semana.items()) if falt else ""))
     for mes, dias in _por_mes(falt).items():
         add(f"     {mes}: {dias}")
     add("")
@@ -262,8 +313,23 @@ def texto(rel: dict) -> str:
     add("6. A TELA LOCAL (PowerShell) MOSTRA A MAIS: "
         f"{t['rejeitadas_gediv']} rejeitadas, {t['outras_publicacoes']} outras publicações, "
         f"{t['fora_dos_2_eixos']} fora dos 2 eixos, {t['nao_confirmadas']} não confirmadas.")
+    d = rel.get("retencao") or {}
+    if d:
+        add("")
+        add("7. POR QUE AS LEITURAS NÃO CONFIRMARAM (só nomes de campos e de leitores)")
+        add(f"   OCR instalado: {'sim' if d['ocr_instalado'] else 'NÃO'} · pdftotext instalado: "
+            f"{'sim' if d['pdftotext_instalado'] else 'NÃO'} · PDFs das retidas no computador: {d['pdfs_das_retidas_no_computador']}")
+        add("   Situação das leituras (todas as decisões): " + "; ".join(f"{k} {v}" for k, v in d["situacao_das_leituras"].items()))
+        add("   Quantas leituras votaram (retidas): " + "; ".join(f"{k} leituras: {v}" for k, v in d["quantas_leituras_votaram"].items()))
+        add("   Retidas por mês: " + "; ".join(f"{k} {v}" for k, v in d["retidas_por_mes"].items()))
+        add("   Campo · leitor que não achou:")
+        for k, v in d["quem_nao_achou"].items():
+            add(f"     {v:>5}  {k}")
+        add("   Leitores que falharam juntos:")
+        for k, v in d["leitores_que_falharam_juntos"].items():
+            add(f"     {v:>5}  {k}")
     add("")
-    add("7. ROTINA AUTOMÁTICA (últimas execuções)")
+    add("8. ROTINA AUTOMÁTICA (últimas execuções)")
     for r in rel.get("rotinas", []) or [{"quando": "nenhuma execução registrada", "codigo": "", "site": "", "etapas": []}]:
         add(f"   {r['quando']}: {r['codigo']}" + (f" · site: {r['site']}" if r.get("site") else "")
             + ("".join(f"\n      - {e}" for e in r["etapas"])))

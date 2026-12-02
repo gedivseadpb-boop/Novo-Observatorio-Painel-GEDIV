@@ -59,6 +59,9 @@ class TesteDiagnostico(unittest.TestCase):
         self.assertIn("leituras divergem (divergente): servidor", texto)
         self.assertIn("2026-11: 2 a 9, 11 a 30", texto)                     # 10/11 lido; 11/11 falhou o download
         self.assertIn("2026-01: 1 a 30", texto)
+        self.assertIn("7. POR QUE AS LEITURAS NÃO CONFIRMARAM", texto)
+        self.assertIn("servidor · ocr", texto)
+        self.assertIn("por dia da semana: seg", texto)
 
     def test_rotinas(self):
         (self.pasta / "rotina").mkdir()
@@ -84,6 +87,11 @@ class TesteDiagnostico(unittest.TestCase):
         self.assertEqual((nov["listadas_no_doe"], nov["baixadas"], nov["lidas"], nov["falha_no_download"]), (2, 1, 1, 1))
         self.assertEqual(rel["cobertura"]["por_mes"]["2026-01"]["dias_uteis_com_edicao_lida"], 0)
         self.assertEqual(rel["mesma_pessoa_eixo_resenha_repetida"]["casos"], 0)
+        ret = rel["retencao"]
+        self.assertEqual(ret["quem_nao_achou"], {"servidor · ocr": 1})
+        self.assertEqual(ret["retidas_por_mes"], {"2026-11": 1})
+        self.assertIn("DIVERGENTE", ret["situacao_das_leituras"])
+        self.assertEqual(ret["pdfs_das_retidas_no_computador"], "0 de 1")
 
     def test_sem_dado_pessoal(self):
         _, texto = self.rodar()

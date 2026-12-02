@@ -37,6 +37,8 @@
         agregados PRELIMINARES (em conferência, sem dado individual) para o site público, só com autorização (D-16)
     python -m observatorio.operacao exportar-publico --inicio AAAA-MM-DD --dados PASTA --saida ARQ.json
         site COM DADOS (D-37): nome, processo e cargo; matrícula só com os 2 últimos dígitos; só decisões confirmadas
+    python -m observatorio.operacao diagnostico-painel --dados PASTA
+        diagnóstico de jan/2026 até hoje: cobertura por mês, funil até o site, campos vazios, repetições (só contagens)
     python -m observatorio.operacao diagnostico-desconhecidos --dados PASTA
         o que são modalidade pendente, subcategoria pendente, grupo não informado e "sem nível A–F" (só contagens)
     python -m observatorio.operacao variacoes-tec --dados PASTA
@@ -111,7 +113,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="observatorio.operacao", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("comando", choices=["executar", "demonstracao", "publicar-snapshot-publico", "gerar-candidato-snapshot",
                                         "promover-snapshot-publico", "revogar-snapshot-publico", "backup", "verificar-backup", "restaurar",
-                                        "rotina-diaria", "exportar-csv", "exportar-preliminar", "exportar-painel", "enviar-nuvem", "exportar-publico", "descartar-pdfs", "diagnostico", "conferir-planilha", "conferir-leituras", "reanalisar", "triagem", "selecionar-treino", "diagnostico-desconhecidos", "mostrar-ato", "reler-edicoes", "tentativas", "copiar-edicao", "gerar-duvidas", "amostra-auditoria", "medir-precisao", "consolidar-gabarito", "aplicar-duvidas", "variacoes-tec", "relatorio-republicacao", "ficha-treino", "abrir-treino", "gerar-revisao", "aplicar-revisao", "configurar-revisao", "agendar-windows", "prova-coleta", "validar-real", "ouro", "corpus",
+                                        "rotina-diaria", "exportar-csv", "exportar-preliminar", "exportar-painel", "enviar-nuvem", "exportar-publico", "descartar-pdfs", "diagnostico", "conferir-planilha", "conferir-leituras", "reanalisar", "triagem", "selecionar-treino", "diagnostico-desconhecidos", "diagnostico-painel", "mostrar-ato", "reler-edicoes", "tentativas", "copiar-edicao", "gerar-duvidas", "amostra-auditoria", "medir-precisao", "consolidar-gabarito", "aplicar-duvidas", "variacoes-tec", "relatorio-republicacao", "ficha-treino", "abrir-treino", "gerar-revisao", "aplicar-revisao", "configurar-revisao", "agendar-windows", "prova-coleta", "validar-real", "ouro", "corpus",
                                         "sonda", "coletar-dia", "coletar-intervalo", "cobertura", "reabrir", "liberar-fonte"])
     ap.add_argument("origem", nargs="?")
     ap.add_argument("--dados", default="dados")
@@ -216,6 +218,12 @@ def main(argv=None) -> int:
     if a.comando == "mostrar-ato":
         from . import mostrar_ato
         print(json.dumps(mostrar_ato.gerar(a.dados, a.origem or ""), ensure_ascii=False, indent=2))
+        return saida.SUCESSO
+    if a.comando == "diagnostico-painel":
+        from . import diagnostico_painel
+        arquivo, conteudo = diagnostico_painel.gravar(a.dados)
+        print(conteudo)
+        print(f"Relatório gravado em: {arquivo}  (sem nomes, matrículas ou processos; pode anexar na conversa)")
         return saida.SUCESSO
     if a.comando == "diagnostico-desconhecidos":
         from . import desconhecidos

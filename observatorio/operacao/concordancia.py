@@ -359,13 +359,16 @@ def resenha_coerente(numero_ato: str, pagina_ato: int, pagina_linha: int, metodo
     dentro da resenha gravada:
     - o processo é achado no texto da página;
     - a última resenha citada ANTES do processo é a gravada (ou, numa página de continuação, nenhuma outra aparece antes);
-    - em página lida por OCR (ordem das colunas incerta), não pode haver outra resenha na mesma página."""
+    - em página lida por OCR, as resenhas da página têm de aparecer em ordem crescente: fora de ordem é sinal de
+      colunas embaralhadas na leitura (caso real 214/2026: 232, 175, 204, 214), e aí não dá para saber a resenha."""
     alvo = _num_resenha(numero_ato)
     antes, depois, achado = resenhas_na_pagina(texto, processo)
     if not achado or not alvo:
         return False
-    if "OCR" in (metodo or "").upper() and set(antes + depois) - {alvo}:
-        return False
+    if "OCR" in (metodo or "").upper():
+        chaves = [(int(n.split("/")[1]), int(n.split("/")[0])) for n in antes + depois]
+        if any(b < a for a, b in zip(chaves, chaves[1:])):
+            return False
     if antes:
         return antes[-1] == alvo
     return int(pagina_linha) > int(pagina_ato)

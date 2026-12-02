@@ -256,6 +256,8 @@ class TesteTravaDaResenha(unittest.TestCase):
         texto = self.texto("232/2026", "175/2026", "204/2026", "214/2026")
         self.assertFalse(K.resenha_coerente("214/2026", 3, 3, "TEXTO+OCR", texto, self.P))
         self.assertTrue(K.resenha_coerente("214/2026", 3, 3, "TEXTO+OCR", self.texto("214/2026"), self.P))
+        self.assertTrue(K.resenha_coerente("214/2026", 3, 3, "TEXTO+OCR", self.texto("204/2026", "214/2026"), self.P))
+        self.assertFalse(K.resenha_coerente("204/2026", 3, 3, "TEXTO+OCR", self.texto("204/2026", "214/2026"), self.P))
 
     def test_continuacao_e_processo_ausente(self):
         self.assertTrue(K.resenha_coerente("214/2026", 3, 4, "TEXTO", self.texto(), self.P))     # página seguinte

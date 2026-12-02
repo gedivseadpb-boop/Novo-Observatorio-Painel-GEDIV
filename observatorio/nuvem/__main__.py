@@ -1,4 +1,4 @@
-"""python -m observatorio.nuvem {configurar|implantar|enviar|usuario criar|usuario remover|usuario listar} --dados PASTA
+"""python -m observatorio.nuvem {configurar|implantar|enviar|concluir|usuarios|usuario criar|usuario remover|usuario listar} --dados PASTA
 
 Veja observatorio/nuvem/cloudflare.py e docs/OPERACAO.md (seção "Painel na nuvem").
 """
@@ -19,7 +19,7 @@ def main(argv=None) -> int:
     c = sub.add_parser("configurar")
     c.add_argument("--dados", default=argparse.SUPPRESS)
     c.add_argument("--projeto", default=CF.PROJETO_PADRAO)
-    for nome in ("implantar", "enviar"):
+    for nome in ("implantar", "enviar", "concluir", "usuarios"):
         sub.add_parser(nome).add_argument("--dados", default=argparse.SUPPRESS)
     u = sub.add_parser("usuario")
     u.add_argument("--dados", default=argparse.SUPPRESS)
@@ -40,13 +40,21 @@ def main(argv=None) -> int:
             r = CF.implantar(a.dados)
         elif a.acao == "enviar":
             r = CF.enviar(a.dados, liberar=True)
+        elif a.acao == "concluir":                   # tudo de uma vez, com perguntas simples
+            from . import assistente
+            assistente.concluir(a.dados)
+            return saida.SUCESSO
+        elif a.acao == "usuarios":                   # atalho da Área de Trabalho
+            from . import assistente
+            assistente.menu_usuarios(a.dados)
+            return saida.SUCESSO
         elif a.operacao == "criar":
             r = CF.usuario_criar(a.dados, a.login, a.nome)
         elif a.operacao == "remover":
             r = CF.usuario_remover(a.dados, a.login)
         else:
             r = CF.usuario_listar(a.dados)
-    except (CF.ErroNuvem, ValueError) as erro:
+    except (CF.ErroNuvem, ValueError, AssertionError) as erro:
         print(json.dumps({"situacao": "RECUSADO", "resultado": {"motivos": [str(erro)]}}, ensure_ascii=False, indent=2))
         return saida.FALHA
     print(json.dumps(r, ensure_ascii=False, indent=2))

@@ -1,0 +1,64 @@
+"""Assistente de uma vez só: cria o 1º usuário, gera e valida o painel e só envia com PUBLICAR digitado."""
+from __future__ import annotations
+
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from observatorio.nuvem import assistente as A
+from observatorio.nuvem import cloudflare as CF
+
+RAIZ = Path(__file__).resolve().parent.parent
+PRELIMINAR = RAIZ / "publicacao" / "preliminar.json"
+
+
+@unittest.skipUnless(PRELIMINAR.is_file(), "sem publicacao/preliminar.json")
+class TestConcluir(unittest.TestCase):
+    def _rodar(self, respostas, usuarios=()):
+        t = tempfile.TemporaryDirectory()
+        self.addCleanup(t.cleanup)
+        pasta = Path(t.name)
+        (pasta / "nuvem").mkdir()
+        (pasta / "nuvem" / "cloudflare.json").write_text(json.dumps({"projeto": "t", "kv_id": "k", "implantado_em": "x"}))
+        (pasta / "nuvem" / "pimenta-senha.txt").write_text("p" * 40)
+
+        def exportar(dados, saida, inicio, fim):
+            (Path(dados) / "exportacao").mkdir(exist_ok=True)
+            (Path(dados) / "exportacao" / "preliminar.json").write_bytes(PRELIMINAR.read_bytes())
+
+        gravados, ditos = [], []
+        entradas = iter(respostas)
+        with mock.patch.object(CF, "_kv_gravar", lambda cfg, k, c: gravados.append(k)), \
+             mock.patch.object(CF, "_kv_listar", lambda cfg, p: list(usuarios)), \
+             mock.patch.object(A, "atalhos", lambda d: None):
+            r = A.concluir(pasta, entrada=lambda _: next(entradas), senha_fn=lambda _: "senha-boa-12345",
+                           mostrar=ditos.append, exportar=exportar)
+        return r, gravados, "\n".join(ditos), pasta
+
+    def test_sem_publicar_nada_vai_ao_ar(self):
+        r, gravados, texto, pasta = self._rodar(["ylena", "Ylena", "nao"])
+        self.assertEqual(r["situacao"], "NAO_ENVIADO")
+        self.assertEqual(gravados, ["usuario:ylena"])
+        self.assertFalse(CF.configurado(pasta))
+        self.assertIn("Decisões confirmadas", texto)
+
+    def test_publicar_envia_e_libera_a_rotina(self):
+        r, gravados, _, pasta = self._rodar(["PUBLICAR"], usuarios=["usuario:ylena"])
+        self.assertEqual(r["situacao"], "ENVIADO")
+        self.assertEqual(sorted(gravados), ["painel:estado.json", "painel:index.html"])
+        self.assertTrue(CF.configurado(pasta))
+
+
+class TestAtalho(unittest.TestCase):
+    def test_atalho_chama_o_menu(self):
+        with tempfile.TemporaryDirectory() as t:
+            alvo = A.atalhos(Path(t) / "dados", Path(t))
+            texto = alvo.read_bytes().decode("utf-8")
+            self.assertIn("observatorio.nuvem usuarios", texto)
+            self.assertIn("\r\n", texto)
+
+
+if __name__ == "__main__":
+    unittest.main()

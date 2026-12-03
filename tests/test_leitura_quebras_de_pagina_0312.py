@@ -83,6 +83,15 @@ class TesteAgnomeEmLinhaPropria(unittest.TestCase):
         self.assertIn("NETO", r.decisoes[0].servidor or "")
 
 
+class TesteNivelLidoComFalha(unittest.TestCase):
+    def test_escolaridade_do_cargo_nao_e_nivel_ilegivel(self):
+        from observatorio.gerencias.gediv.classificador import PAT_NIVEL_LIDO_COM_FALHA as P
+        self.assertIsNone(P.search("TECNICO DE NIVEL MEDIO"))
+        self.assertIsNone(P.search("ANALISTA DE NIVEL SUPERIOR"))
+        self.assertEqual(P.search("PROFESSOR NIVELI NIVELZ").group(0).strip(), "NIVELI")
+        self.assertEqual(P.search("ESCRIVAO NIVEL? NIVEL3").group(0).strip(), "NIVEL?")
+
+
 class TesteGradeDeTabelaNaImagem(unittest.TestCase):
     def test_linhas_longas_somem_e_letras_ficam(self):
         try:

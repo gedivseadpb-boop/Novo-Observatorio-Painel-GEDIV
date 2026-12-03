@@ -219,6 +219,8 @@ def _id(*partes) -> str:
     return hashlib.sha256("|".join(str(p) for p in partes).encode("utf-8")).hexdigest()[:20]
 
 
+# "NIVELI", "NIVELZ", "NIVEL 3" lidos pelo OCR, mas NÃO a escolaridade do cargo ("TECNICO DE NIVEL MEDIO").
+PAT_NIVEL_LIDO_COM_FALHA = re.compile(r"(?:^|\s)NIVE[L1I](?!\S*\s*(?:MEDIO|SUPERIOR|FUNDAMENTAL|ELEMENTAR|BASICO)\b)\S*")
 _AGNOMES = {"NETO", "NETA", "FILHO", "FILHA", "JUNIOR", "SOBRINHO", "SOBRINHA", "SEGUNDO", "TERCEIRO"}
 PAT_PROCESSO_SEM_NUMERO = re.compile(r"\b([A-Z]{2,6}\s*-\s*(?:PSE|PRC|OFI)\s*-)(?=\s|$)")
 PAT_PROCESSO_SEM_NUMERO_TEXTO = re.compile(r"\b([A-Za-z]{2,6}\s*-\s*(?:PSE|PRC|OFI|pse|prc|ofi)\s*-)(?=\s|$)")
@@ -922,7 +924,7 @@ def _decisoes(ato: Ato, corpo: list[Linha], chave_arquivo: str) -> list[Decisao]
             # trocou dígitos por letras. Nada é adivinhado: o resto sai do cargo e do nome, e a decisão fica para conferir.
             for campo in ("cargo", "servidor"):
                 valor = cargo if campo == "cargo" else servidor
-                achado_nivel = re.search(r"(?:^|\s)NIVE[L1I]\S*", valor or "")
+                achado_nivel = PAT_NIVEL_LIDO_COM_FALHA.search(valor or "")
                 if achado_nivel:
                     nivel_ilegivel = (nivel_ilegivel or "") + valor[achado_nivel.start():].strip() + " "
                     limpo = valor[:achado_nivel.start()].strip() or None

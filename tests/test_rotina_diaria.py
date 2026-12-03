@@ -62,6 +62,18 @@ class TesteRotina(unittest.TestCase):
             rotina.executar(self.dados, hoje=date(2026, 11, 25))
         self.assertIn("enviar-nuvem", [c[0] for c in self.chamadas])
 
+    def test_painel_retido_por_ordem_dela_nao_envia_mesmo_com_erro_0(self):
+        import os
+        from observatorio.nuvem import cloudflare as CF
+        with self.simular({}), mock.patch.object(CF, "configurado", return_value=True), \
+                mock.patch.dict(os.environ, {"GEDIV_PUBLICAR_PAINEL": "0"}):
+            r = rotina.executar(self.dados, hoje=date(2026, 11, 25))
+        comandos = [c[0] for c in self.chamadas]
+        self.assertIn("exportar-painel", comandos)
+        self.assertNotIn("enviar-nuvem", comandos)
+        envio = next(e for e in r["etapas"] if e["etapa"] == "painel_na_nuvem")
+        self.assertEqual(envio["situacao"], "RETIDO")
+
     def test_falha_posterior_vira_falha_geral(self):
         with self.simular({"executar": saida.FALHA}):
             r = rotina.executar(self.dados, hoje=date(2026, 11, 25))

@@ -62,7 +62,8 @@ def _atualizar_planilhas(pasta_painel: Path, nomes=PLANILHAS) -> list[str]:
         if len(achados) != 1:
             print(f"planilha {nome}: {len(achados)} arquivo(s) com esse nome no Drive; não atualizada", flush=True)
             continue
-        tipo = "application/json" if nome.endswith(".json") else "text/csv"
+        tipo = ("application/json" if nome.endswith(".json") else
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" if nome.endswith(".xlsx") else "text/csv")
         with estado._pedir(f"{estado.UPLOAD}/{achados[0]['id']}?uploadType=media&supportsAllDrives=true",
                            metodo="PATCH", dados=local.read_bytes(), cabecalhos={"Content-Type": tipo}) as r:
             r.read()
@@ -71,6 +72,56 @@ def _atualizar_planilhas(pasta_painel: Path, nomes=PLANILHAS) -> list[str]:
 
 
 RELATORIO_FORA = "linhas-fora-do-painel-conferencia.csv"
+PLANILHA_DO_PAINEL = "PAINEL - dados publicados GEDIV.xlsx"
+# 03/12/2026, ordem dela: "vai ficar retido até eu ver essa planilha para corrigir". A leitura continua; o envio do
+# painel só volta quando ela autorizar (trocar para "1").
+PUBLICAR_PAINEL = "0"
+_TOTAIS = (("Eixo", "axis"), ("Grupo", "groupLabel"), ("Tipo", "modality"), ("Resultado", "merit"),
+           ("Tipo de ato", "actType"))
+
+
+def _pacote_do_painel(dados: Path) -> dict:
+    """Exatamente o pacote que o envio do painel mandaria (com nomes se a tela completa já foi liberada)."""
+    from observatorio.nuvem import cloudflare as CF
+    try:
+        completo = bool(CF._exigir(dados).get("completo_liberado"))
+    except Exception:
+        completo = False
+    if completo:
+        return CF.gerar_completo(dados)
+    return json.loads((dados / "exportacao" / "preliminar.json").read_text(encoding="utf-8"))
+
+
+def planilha_do_painel(pacote: dict) -> bytes:
+    """Aba Decisoes (uma linha por decisão que iria ao painel) e aba Totais (contagens por eixo, grupo, tipo, resultado,
+    tipo de ato e mês). PRIVADA: vai só para o Drive dela."""
+    from collections import Counter
+    from observatorio.painel.exportacao import xlsx
+    linhas = pacote.get("rows") or []
+    colunas: list[str] = []
+    for r in linhas:
+        for k in r:
+            if k not in colunas:
+                colunas.append(k)
+    texto = lambda v: json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list)) else ("" if v is None else v)  # noqa: E731
+    decisoes = [colunas] + [[texto(r.get(c)) for c in colunas] for r in linhas]
+    totais = [["Total de decisões que iriam ao painel", len(linhas)], ["", ""]]
+    for titulo, chave in _TOTAIS:
+        totais.append([titulo, "Decisões"])
+        totais += [[str(k or "(vazio)"), n] for k, n in sorted(Counter(r.get(chave) for r in linhas).items(),
+                                                                 key=lambda x: (-x[1], str(x[0])))]
+        totais.append(["", ""])
+    totais.append(["Mês", "Decisões"])
+    totais += [[k or "(sem data)", n] for k, n in sorted(Counter((r.get("date") or "")[:7] for r in linhas).items())]
+    return xlsx({"Decisoes": decisoes, "Totais": totais})
+
+
+def _subir_planilha_do_painel(dados: Path) -> int | None:
+    pacote = _pacote_do_painel(dados)
+    with tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / PLANILHA_DO_PAINEL).write_bytes(planilha_do_painel(pacote))
+        feitos = _atualizar_planilhas(Path(tmp), (PLANILHA_DO_PAINEL,))
+    return len(pacote.get("rows") or []) if feitos else None
 
 
 def _subir_relatorio_fora_do_painel(dados: Path) -> int | None:
@@ -169,6 +220,7 @@ def principal() -> int:
     with tempfile.TemporaryDirectory() as tmp:
         dados, painel = Path(tmp) / "dados", Path(tmp) / "painel"
         os.environ["GEDIV_PAINEL_DRIVE_DIR"] = str(painel)
+        os.environ["GEDIV_PUBLICAR_PAINEL"] = PUBLICAR_PAINEL
         versao = estado.baixar(dados)
         r = reparo.restaurar_lidas(dados)          # edições já lidas que a passagem deixou sem PDF de propósito
         print(f"REPARO: {r['restauradas']} edição(ões) já lidas mantidas; {r['continuam_na_fila']} aguardam releitura",
@@ -195,6 +247,12 @@ def principal() -> int:
         print(f"LIDAS_NA_NUVEM: {encerradas} edição(ões) lidas e conferidas sem guardar o PDF", flush=True)
         planilhas = [] if os.environ.get("GEDIV_NUVEM_TESTE") == "1" else _atualizar_planilhas(painel)
         if os.environ.get("GEDIV_NUVEM_TESTE") != "1":
+            try:
+                n = _subir_planilha_do_painel(dados)
+                print(f"PLANILHA_DO_PAINEL: {n if n is not None else 'não atualizada'} decisão(ões) "
+                      "(detalhe só no Drive)", flush=True)
+            except Exception as erro:
+                print(f"PLANILHA_DO_PAINEL: não atualizada ({type(erro).__name__})", flush=True)
             try:
                 n = _subir_relatorio_fora_do_painel(dados)
                 print(f"FORA_DO_PAINEL: {n if n is not None else 'relatório não atualizado'} linha(s) conferidas "

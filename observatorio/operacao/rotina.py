@@ -236,7 +236,12 @@ def executar(dados: str | Path, *, fontes=("auniao",), dias_recuo: int = 3, reve
                     # erro 0 contra TODAS as linhas que ela conferiu; senão o painel anterior continua no ar
                     rc_gabarito = etapa("gabarito_completo", ["verificar-gabarito", "--dados", str(pasta)]) \
                         if rc_painel == saida.SUCESSO else None
-                    if rc_painel == saida.SUCESSO and rc_gabarito == saida.SUCESSO:
+                    retido = os.environ.get("GEDIV_PUBLICAR_PAINEL", "1") == "0"
+                    if retido:                    # 03/12/2026, ordem dela: o painel fica retido até ela conferir a
+                        etapas.append({"etapa": "painel_na_nuvem", "codigo": None, "situacao": "RETIDO",  # planilha
+                                       "motivos": ["publicação automática desligada pela responsável; "
+                                                   "o painel no ar continua como está"]})
+                    elif rc_painel == saida.SUCESSO and rc_gabarito == saida.SUCESSO:
                         etapa("painel_na_nuvem", ["enviar-nuvem", "--dados", str(pasta)])
                     elif rc_painel == saida.SUCESSO:
                         etapas.append({"etapa": "painel_na_nuvem", "codigo": None, "situacao": "NAO_ENVIADO",

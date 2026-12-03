@@ -72,7 +72,14 @@ def principal() -> int:
         return 1
 
     esperar_rotina(dados)
-    desligadas = _mudar_tarefas(_tarefas(), "/DISABLE")
+    tarefas = _tarefas()
+    desligadas = _mudar_tarefas(tarefas, "/DISABLE")
+    if len(desligadas) != len(tarefas):
+        # Se a leitura do computador continuasse ligada, computador e nuvem publicariam bases diferentes no painel.
+        _mudar_tarefas(desligadas, "/ENABLE")
+        print("  O Windows não deixou desligar a leitura automática deste computador. Nada mudou.")
+        print("  Clique com o botão direito neste arquivo e escolha \"Executar como administrador\".")
+        return 1
     print(f"  Leitura automática do computador desligada ({len(desligadas)} tarefa(s)).", flush=True)
     try:
         with tempfile.TemporaryDirectory() as tmp:

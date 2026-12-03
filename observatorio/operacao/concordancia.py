@@ -7,7 +7,10 @@ no computador dela e só com ferramentas gratuitas, por leitores INDEPENDENTES d
 - ``pdfium``     : o motor de PDF do Chrome (pypdfium2);
 - ``pdftotext``  : o programa do Poppler, quando instalado;
 - ``ocr``        : Tesseract sobre a imagem da página (não usa a camada de texto, então pega erro de fonte/mapa);
-- ``ocr_psm6``   : Tesseract com outra segmentação, só em página que já era imagem (OCR) no leitor principal.
+- ``ocr_psm4``   : Tesseract com outra segmentação (psm 4, "uma coluna de tamanhos variáveis"), só em página que já
+                   era imagem (OCR) no leitor principal. Substitui o ``ocr_psm6`` (03/12/2026): o psm 6 trata a página
+                   inteira como um bloco só, mistura as duas colunas do Diário e devolve a página pela metade; na
+                   amostra das retidas, o psm 4 leu certo todas as linhas em que o psm 6 falhou (ver D-52).
 
 Para cada decisão, cada valor extraído (processo, matrícula, nome) precisa aparecer em TODAS as leituras que
 devolveram texto da página, e no próprio texto do leitor principal. Resultado por decisão:
@@ -20,7 +23,8 @@ devolveram texto da página, e no próprio texto do leitor principal. Resultado 
 - ``SEM_PDF``          : o PDF não está no computador para reler.
 
 Tudo o que não for CONFIRMADA segue para a reanálise (``reanalise_ia``) e fica fora do painel enquanto não houver
-consenso. A tabela ``consenso`` guarda só nomes de campos e de leitores, nunca os valores lidos.
+consenso. A tabela ``consenso`` guarda só nomes de campos e de leitores, nunca os valores lidos (fora o nº da resenha em que
+cada leitor viu o processo, coluna ``resenhas``, que não é dado pessoal).
 
     python -m observatorio.operacao conferir-leituras --dados C:\\GEDIV\\dados
 """
@@ -40,7 +44,7 @@ from pathlib import Path
 from ..nucleo import banco as B
 from ..nucleo.acervo import Acervo
 
-VERSAO = "1.0"
+VERSAO = "1.1"   # 1.1 (03/12/2026): leitor ocr_psm4 no lugar do ocr_psm6 e resenha vista por leitor
 MINIMO_LEITURAS = 3
 CAMPOS = ("processo", "matricula", "servidor")
 CONFIRMADAS = ("CONFIRMADA", "CONFIRMADA_REANALISE")
@@ -160,7 +164,7 @@ def ler_independente(caminho: Path, numero: int, pagina_ocr: bool, usar_ocr: boo
     if usar_ocr:
         leitores["ocr"] = _ocr
         if pagina_ocr:
-            leitores["ocr_psm6"] = lambda c, n: _ocr(c, n, "--psm 6")
+            leitores["ocr_psm4"] = lambda c, n: _ocr(c, n, "--psm 4")
     for nome, funcao in leitores.items():
         try:
             texto = funcao(caminho, numero)
@@ -214,7 +218,8 @@ def alertas_por_decisao(banco_caminho: Path) -> dict[str, list[str]]:
 
 def _decisoes(con) -> list[dict]:
     return [dict(r) for r in con.execute(
-        "SELECT d.id, d.sha256, d.pagina, d.processo, d.matricula, d.servidor, g.texto AS texto_principal, g.metodo "
+        "SELECT d.id, d.sha256, d.pagina, d.processo, d.matricula, d.servidor, g.texto AS texto_principal, g.metodo, "
+        "a.numero AS numero_ato, a.pagina AS pagina_ato "
         "FROM decisao d JOIN ato a ON a.id = d.ato_id "
         "LEFT JOIN pagina g ON g.sha256 = d.sha256 AND g.numero = d.pagina "
         "LEFT JOIN consenso c ON c.decisao_id = d.id "
@@ -233,6 +238,7 @@ def conferir(dados: str | Path, limite: int | None = None) -> dict:
     falhas: Counter = Counter()
     try:
         banco.con.row_factory = sqlite3.Row
+        garantir_coluna_resenhas(banco.con)
         pendentes = _decisoes(banco.con)
         if limite:
             pendentes = pendentes[:limite]
@@ -240,6 +246,7 @@ def conferir(dados: str | Path, limite: int | None = None) -> dict:
         cache: dict[tuple[str, int], tuple[dict, dict]] = {}
         for d in pendentes:
             caminho = acervo.caminho(d["sha256"])
+            vistas = {}
             if not caminho.is_file():
                 situacao, div, nomes = "SEM_PDF", {}, []
             else:
@@ -256,16 +263,18 @@ def conferir(dados: str | Path, limite: int | None = None) -> dict:
                         situacao = "ALERTA"
                 nomes = ["leitor_principal", *textos]
                 leitores_usados.update(textos.keys())
+                vistas = {n: resenha_vista(t, d["processo"] or "") for n, t in
+                          {"leitor_principal": d["texto_principal"] or "", **textos}.items()}
             contagem[situacao] += 1
             with banco.con:
                 banco.con.execute(
-                    "INSERT INTO consenso (decisao_id, sha256, situacao, leitores, divergencias, versao, conferido_em) "
-                    "VALUES (?,?,?,?,?,?,?) ON CONFLICT (decisao_id) DO UPDATE SET sha256 = excluded.sha256, "
+                    "INSERT INTO consenso (decisao_id, sha256, situacao, leitores, divergencias, versao, conferido_em, "
+                    "resenhas) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT (decisao_id) DO UPDATE SET sha256 = excluded.sha256, "
                     "situacao = excluded.situacao, leitores = excluded.leitores, divergencias = excluded.divergencias, "
-                    "versao = excluded.versao, conferido_em = excluded.conferido_em, "
+                    "versao = excluded.versao, conferido_em = excluded.conferido_em, resenhas = excluded.resenhas, "
                     "ia_situacao = NULL, ia_votos = NULL, ia_em = NULL",
                     (d["id"], d["sha256"], situacao, json.dumps(nomes), json.dumps(div, ensure_ascii=False),
-                     VERSAO, B.agora()))
+                     VERSAO, B.agora(), json.dumps(vistas)))
         totais = dict(banco.con.execute("SELECT COALESCE(ia_situacao, situacao), COUNT(*) FROM consenso "
                                         "GROUP BY 1").fetchall())
         por_campo, por_leitor = _resumo_divergencias(banco.con)
@@ -333,7 +342,7 @@ def confirmadas_simuladas(banco_caminho: str | Path, ignorar: tuple[str, ...] | 
 
 # Regra 1.1 (D-45, 02/12/2026): o OCR com segmentação "bloco único" (psm6) parte as linhas da tabela e quase nunca
 # acha o NOME inteiro; ele deixa de votar só no nome e continua votando em processo e matrícula (onde pega erro).
-NAO_VOTA_EM = {"servidor": ("ocr_psm6",)}
+NAO_VOTA_EM = {"servidor": ("ocr_psm6",)}   # só vale para conferências antigas (versão 1.0); o psm4 vota em tudo
 _PAT_REF_RESENHA = re.compile(r"RESENHA\s*(?:N[O°.]*)?\s*:?\s*(\d{1,5})\s*/\s*(20\d{2})")
 
 
@@ -380,15 +389,107 @@ def resenha_coerente(numero_ato: str, pagina_ato: int, pagina_linha: int, metodo
     return int(pagina_linha) > int(pagina_ato)
 
 
+def resenha_vista(texto: str, processo: str) -> str:
+    """Em que resenha ESTE texto põe o processo: "N/AAAA" (a última citada antes dele), "INICIO" (achado antes de
+    qualquer resenha, ou seja, continuação da página anterior) ou "" (processo não achado)."""
+    antes, _, achado = resenhas_na_pagina(texto or "", processo or "")
+    if not achado:
+        return ""
+    return antes[-1] if antes else "INICIO"
+
+
+# Regra D-52 (03/12/2026). A trava D-45 barrava toda página lida por OCR em que as resenhas não aparecem em ordem
+# crescente. Na base real isso segurava 2.414 linhas, mas o Diário NÃO numera as resenhas em ordem na página: a pág. 3
+# de 01/05/2026 tem, na leitura correta das colunas, 232 e 175 à esquerda e 204 e 214 à direita. A ordem não prova
+# nada. O que prova é DUAS FONTES INDEPENDENTES porem a linha na mesma resenha: a IMAGEM da página (OCR padrão, que
+# separa as colunas) e a CAMADA DE TEXTO do PDF (pypdf e pdfium, que seguem a ordem em que o PDF foi escrito), além do
+# texto do leitor principal. Todas têm de achar o processo e concordar com a resenha gravada; basta uma discordar para a
+# linha continuar barrada. Não contam aqui o pdftotext (-layout põe as colunas lado a lado na mesma linha) nem o
+# ocr_psm4 (lê a página como coluna única): a ordem deles não é a de leitura. Página só de imagem (sem camada de texto)
+# continua na regra antiga, porque aí as duas leituras viriam da mesma imagem com o mesmo motor.
+FONTES_DA_RESENHA = ("leitor_principal", "ocr")
+CAMADA_DE_TEXTO = ("pypdf", "pdfium")
+
+
+def resenha_por_duas_fontes(vistas: dict, numero_ato: str, pagina_ato: int, pagina_linha: int) -> bool:
+    alvo = _num_resenha(numero_ato)
+    if not alvo or not isinstance(vistas, dict):
+        return False
+
+    def bate(v) -> bool:
+        return v == alvo or (v == "INICIO" and int(pagina_linha or 0) > int(pagina_ato or 0))
+
+    if not all(bate(vistas.get(n, "")) for n in FONTES_DA_RESENHA):
+        return False
+    camada = [vistas[n] for n in CAMADA_DE_TEXTO if vistas.get(n)]
+    return bool(camada) and all(bate(v) for v in camada)
+
+
+def _vistas(con) -> dict[str, dict]:
+    if not garantir_coluna_resenhas(con, so_ler=True):
+        return {}
+    saida = {}
+    for i, bruto in con.execute("SELECT decisao_id, resenhas FROM consenso WHERE versao = ? AND resenhas IS NOT NULL",
+                                (VERSAO,)):
+        try:
+            saida[i] = json.loads(bruto)
+        except ValueError:
+            continue
+    return saida
+
+
 def _barradas_pela_resenha(con, ids: set[str]) -> set[str]:
     barradas = set()
+    vistas = None
     for i, numero, pag_ato, pag, metodo, texto, processo in con.execute(
             "SELECT d.id, a.numero, a.pagina, d.pagina, g.metodo, g.texto, d.processo FROM decisao d "
             "JOIN ato a ON a.id = d.ato_id LEFT JOIN pagina g ON g.sha256 = d.sha256 AND g.numero = d.pagina "
             "WHERE d.vigente = 1"):
         if i in ids and not resenha_coerente(numero or "", pag_ato or 0, pag or 0, metodo, texto or "", processo or ""):
-            barradas.add(i)
+            if vistas is None:
+                vistas = _vistas(con)
+            if not resenha_por_duas_fontes(vistas.get(i, {}), numero or "", pag_ato or 0, pag or 0):
+                barradas.add(i)
     return barradas
+
+
+def garantir_coluna_resenhas(con, so_ler: bool = False) -> bool:
+    """A coluna ``resenhas`` (D-52) entrou depois; bancos antigos ganham a coluna na próxima conferência."""
+    tem = any(r[1] == "resenhas" for r in con.execute("PRAGMA table_info(consenso)"))
+    if not tem and not so_ler:
+        with con:
+            con.execute("ALTER TABLE consenso ADD COLUMN resenhas TEXT")
+        tem = True
+    return tem
+
+
+# Linhas que a conferência humana (amostra respondida pela responsável) marcou como ERRADAS nunca entram pelo consenso
+# das leituras: a resposta humana vence a máquina. As planilhas ficam no PC (dados/revisao), fora do Git.
+def rejeitadas_na_conferencia(pasta: Path) -> set[str]:
+    """Toda linha com resposta "Não" nas planilhas de conferência guardadas em <dados>/revisao e no gabarito
+    consolidado (<dados>/treino/gabarito-conferencias.xlsx). Basta um "Não" para a linha ficar fora."""
+    ids: set[str] = set()
+    try:
+        from . import gabarito
+        from .revisao_planilha import ler_xlsx
+    except ImportError:
+        return ids
+    for arq in sorted((pasta / "revisao").glob("*.xlsx")) if (pasta / "revisao").is_dir() else []:
+        try:
+            ids |= {l["ID_Decisao"] for l in gabarito._linhas_do_arquivo(arq) if l.get("Resposta") == "NAO"}
+        except Exception:
+            continue
+    consolidado = pasta / "treino" / "gabarito-conferencias.xlsx"
+    if consolidado.is_file():
+        try:
+            linhas = ler_xlsx(consolidado, aba="Gabarito")
+            cab = [h.strip() for h in linhas[0]] if linhas else []
+            if "ID_Decisao" in cab and "Resposta" in cab:
+                a, b = cab.index("ID_Decisao"), cab.index("Resposta")
+                ids |= {l[a] for l in linhas[1:] if len(l) > max(a, b) and l[b].strip().upper() == "NAO"}
+        except Exception:
+            pass
+    return ids
 
 
 # Regra da leitura inválida da página (03/12/2026). Na base real, milhares de decisões ficam DIVERGENTES nos três
@@ -486,6 +587,7 @@ def confirmadas(banco_caminho: str | Path) -> set[str] | None:
         if not con.execute("SELECT 1 FROM consenso LIMIT 1").fetchone():
             return None
         ids, _, _ = _avaliar(con)
+        ids -= rejeitadas_na_conferencia(Path(banco_caminho).parent)
         return ids - _barradas_pela_resenha(con, ids)
 
 

@@ -2,6 +2,14 @@
 
 Formato curto: contexto → decisão → consequência. Decisões novas entram no topo.
 
+## D-52 · Ataque às retidas sem afrouxar a trava (03/12/2026)
+- **Pedido da responsável:** "Sim, ataque as retidas", mantendo o erro zero.
+- **Segunda leitura de OCR:** o `ocr_psm6` (página inteira como um bloco só) misturava as duas colunas do Diário e devolvia a página pela metade. Foi trocado pelo `ocr_psm4` (Tesseract, "uma coluna de tamanhos variáveis"), que leu certo todas as linhas da amostra em que o psm 6 falhou. Ele vota nos 3 campos (nome, matrícula e processo).
+- **Resenha:** a trava D-45 barrava toda página de OCR com resenhas fora de ordem crescente, mas o Diário não numera em ordem (pág. 3 de 01/05/2026: 232 e 175 à esquerda, 204 e 214 à direita). Agora a linha sai da trava só se a IMAGEM (OCR padrão), a CAMADA DE TEXTO (pypdf e pdfium) e o leitor principal acharem o processo e o puserem na mesma resenha gravada. Uma discordância mantém a linha fora. Página só de imagem continua na regra antiga.
+- **Conferência humana vence:** linha com "Não" na amostra conferida (ou em qualquer planilha de conferência em `dados/revisao`) nunca entra pelo consenso.
+- **Resultado na cópia da nuvem (224 diários):** confirmadas de 897 para 1.849, sem nenhuma linha errada da amostra no painel. As 5 linhas com "Não" ficam fora pelas próprias travas.
+- **Consequência:** versão da conferência 1.1; a primeira conferência no PC depois disso relê todas as decisões.
+
 ## D-50 · Painel só dos 2 eixos, sem "Modalidade pendente" (03/12/2026)
 
 Pedido da responsável: "É só o dashboard desses eixos." Leis, portarias, atos normativos, republicações por incorreção e a aba

@@ -121,3 +121,16 @@ python -m observatorio.nuvem usuario criar maria.silva --nome "Maria Silva" --da
 - `enviar` manda o painel validado (só decisões confirmadas, só os 2 eixos). O primeiro envio é manual, depois do "pode publicar"; a partir daí a rotina envia sozinha depois de cada coleta.
 - Endereço provisório: `https://observatorio-gediv-pb.pages.dev`. O endereço `paineldoepb.centralgestaopublica.com.br` só muda depois de autorizado: primeiro domínio personalizado no Pages, depois o CNAME no Registro.br.
 - **Jeito mais simples (02/12):** `python -m observatorio.nuvem concluir --dados C:\GEDIV\dados` cria o 1º usuário se não houver, gera e confere o painel, mostra o resumo e só envia se ela digitar `PUBLICAR`. Também cria na Área de Trabalho o atalho "GEDIV - usuarios" (criar, remover ou listar acesso com dois cliques).
+
+### Versão de teste (staging) antes de publicar — 03/12/2026
+Para ver a tela completa nova num endereço de teste, sem mexer no painel oficial:
+```bat
+git pull
+python -m observatorio.nuvem staging --dados C:\GEDIV\dados
+```
+- Gera a tela completa do mesmo jeito do envio completo (só decisões confirmadas, só os 2 eixos, matrícula parcial; mesma validação: se falhar, nada sai) e põe no alto da página a faixa "VERSÃO DE TESTE — não é o painel oficial" (cores do aviso que o painel já usa; cabeçalho e cores intactos).
+- Grava só as chaves `staging:index.html` e `staging:estado.json` e implanta o programa do site só no ramo `staging` (`--branch staging`). As chaves `painel:*`, o deploy de produção (`--branch main`) e as liberações (`envio_liberado`, `completo_liberado`, `ultimo_envio_sha256`) não mudam. A rotina das 09h04/14h04 nunca chama este comando.
+- Mostra o endereço `https://staging.observatorio-gediv-pb.pages.dev`. Entra-se com o mesmo usuário e a mesma senha do painel oficial (a sessão é separada: é preciso entrar de novo lá).
+- Na primeira vez, cria os segredos do ambiente de teste da Cloudflare (`wrangler pages secret put ... --env preview`: a mesma pimenta das senhas e uma chave de sessão própria) e anota `staging_configurado` em `C:\GEDIV\dados\nuvem\cloudflare.json`; nas próximas, só envia e implanta.
+- Use só o endereço `staging.`: o endereço com código (ex.: `https://1a2b3c4d.observatorio-gediv-pb.pages.dev`) que o wrangler também mostra abre o painel oficial, atrás do mesmo login.
+- Depois de aprovar o que viu, a publicação oficial continua sendo `concluir` (PUBLICAR) ou `enviar`. O endereço de teste pode ficar no ar; para atualizá-lo, rode `staging` de novo.

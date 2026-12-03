@@ -9,6 +9,7 @@ no servidor da Cloudflare. Tudo é feito daqui do PC, pelo PowerShell:
     python -m observatorio.nuvem usuario listar --dados C:\\GEDIV\\dados
     python -m observatorio.nuvem enviar --dados C:\\GEDIV\\dados               (a rotina faz sozinha após cada coleta)
     python -m observatorio.nuvem implantar --dados C:\\GEDIV\\dados            (só quando o programa do site mudar)
+    python -m observatorio.nuvem staging --dados C:\\GEDIV\\dados              (versão de TESTE em staging.<projeto>.pages.dev)
 
 Sem SSO, sem recuperação de senha, sem cadastro pela página. Esqueceu a senha: crie de novo com "usuario criar".
 
@@ -261,6 +262,11 @@ def _pasta_implantacao(dados, cfg: dict) -> Path:
         'compatibility_date = "2026-11-01"\n\n'
         '[[kv_namespaces]]\n'
         'binding = "GEDIV"\n'
+        f'id = "{cfg["kv_id"]}"\n\n'
+        '# Endereço de teste (deploy com --branch staging = ambiente "preview"): o mesmo armazenamento, para o mesmo\n'
+        '# login funcionar. kv_namespaces não é herdado pelos ambientes da Cloudflare Pages, por isso é repetido aqui.\n'
+        '[[env.preview.kv_namespaces]]\n'
+        'binding = "GEDIV"\n'
         f'id = "{cfg["kv_id"]}"\n', encoding="utf-8")
     return base
 
@@ -449,6 +455,67 @@ def enviar(dados, liberar: bool = False, completo: bool | None = None) -> dict:
     return {"situacao": "ENVIADO", "decisoes": len(pacote["rows"]), "periodo": pacote["periodo"], "completo": completo,
             "deferidos": sum(r.get("merit") == "deferido" for r in pacote["rows"]),
             "indeferidos": sum(r.get("merit") == "indeferido" for r in pacote["rows"])}
+
+
+# ---------------------------------------------------------------- versão de TESTE (staging)
+#
+# Ela quer VER a tela completa nova antes de publicar. O mesmo programa do site é implantado no ramo "staging" da
+# Cloudflare Pages (ambiente "preview"), que responde em https://staging.<projeto>.pages.dev, com o MESMO login e os
+# mesmos usuários. Lá o _worker.js lê staging:index.html / staging:estado.json, nunca painel:*. Nada do painel oficial
+# muda: nem as chaves painel:*, nem o deploy de produção (--branch main), nem as liberações (envio_liberado,
+# completo_liberado, ultimo_envio_sha256). A rotina diária nunca chama este comando.
+
+RAMO_TESTE = "staging"
+FAIXA_TESTE = ('<div id="avisoVersaoTeste" role="note" style="background:#fff3e6;border-bottom:1px solid #f7d6ad;'
+               'color:#99540a;font-weight:700;text-align:center;padding:8px 12px">'
+               'VERSÃO DE TESTE — não é o painel oficial</div>')      # mesmas cores do aviso .date-warning do painel
+
+
+def endereco_teste(cfg: dict) -> str:
+    return f"https://{RAMO_TESTE}.{cfg['projeto']}.pages.dev"
+
+
+def com_faixa_teste(html: str) -> str:
+    """Põe a faixa de aviso logo no começo do <body>; o resto (cabeçalho, cores, dados) fica byte a byte igual."""
+    m = re.search(r"<body[^>]*>", html)
+    if not m or html.count("<body") != 1:
+        raise ErroNuvem("painel sem <body> único; a faixa de teste não foi colocada")
+    return html[:m.end()] + FAIXA_TESTE + html[m.end():]
+
+
+def _configurar_teste(dados, cfg: dict, base: Path) -> bool:
+    """Segredos do ambiente "preview" (uma vez só): a mesma pimenta (as mesmas senhas valem) e uma chave de sessão
+    própria. Sem eles o endereço de teste responderia "Observatório em configuração"."""
+    if cfg.get("staging_configurado"):
+        return False
+    _wrangler(["pages", "secret", "put", "PIMENTA_SENHA", "--project-name", cfg["projeto"], "--env", "preview"],
+              entrada=_pimenta(dados) + "\n", cwd=base)
+    _wrangler(["pages", "secret", "put", "SEGREDO_SESSAO", "--project-name", cfg["projeto"], "--env", "preview"],
+              entrada=secrets.token_urlsafe(48) + "\n", cwd=base)
+    cfg["staging_configurado"] = True
+    _gravar_config(dados, cfg)
+    return True
+
+
+def staging(dados) -> dict:
+    """Gera a tela COMPLETA como o envio completo gera (mesma validação), com a faixa de teste, e põe no ar só no
+    endereço de teste. Não mexe no painel oficial nem nas liberações."""
+    cfg = _exigir(dados)
+    if not cfg.get("projeto"):
+        raise ErroNuvem("a nuvem ainda não foi configurada: rode python -m observatorio.nuvem configurar")
+    pacote = gerar_completo(dados)
+    html, estado = montar_painel(pacote)            # mesma montagem e validação do enviar(completo=True)
+    html = com_faixa_teste(html)
+    base = _pasta_implantacao(dados, cfg)
+    primeira_vez = _configurar_teste(dados, cfg, base)
+    _kv_gravar(cfg, "staging:estado.json", estado)
+    _kv_gravar(cfg, "staging:index.html", html)
+    _wrangler(["pages", "deploy", "site", "--project-name", cfg["projeto"], "--branch", RAMO_TESTE,
+               "--commit-dirty=true"], cwd=base)
+    cfg["staging_enviado_em"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    _gravar_config(dados, cfg)
+    return {"situacao": "TESTE_ENVIADO", "endereco": endereco_teste(cfg), "decisoes": len(pacote["rows"]),
+            "periodo": pacote["periodo"], "segredos_de_teste_criados": primeira_vez}
 
 
 def _exigir(dados) -> dict:

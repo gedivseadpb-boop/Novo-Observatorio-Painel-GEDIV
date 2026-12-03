@@ -1,4 +1,4 @@
-"""python -m observatorio.nuvem {configurar|implantar|enviar|concluir|usuarios|usuario criar|usuario remover|usuario listar} --dados PASTA
+"""python -m observatorio.nuvem {configurar|implantar|enviar|staging|concluir|usuarios|usuario criar|usuario remover|usuario listar} --dados PASTA
 
 Veja observatorio/nuvem/cloudflare.py e docs/OPERACAO.md (seção "Painel na nuvem").
 """
@@ -19,7 +19,7 @@ def main(argv=None) -> int:
     c = sub.add_parser("configurar")
     c.add_argument("--dados", default=argparse.SUPPRESS)
     c.add_argument("--projeto", default=CF.PROJETO_PADRAO)
-    for nome in ("implantar", "enviar", "concluir", "usuarios"):
+    for nome in ("implantar", "enviar", "staging", "concluir", "usuarios"):
         sub.add_parser(nome).add_argument("--dados", default=argparse.SUPPRESS)
     u = sub.add_parser("usuario")
     u.add_argument("--dados", default=argparse.SUPPRESS)
@@ -40,6 +40,14 @@ def main(argv=None) -> int:
             r = CF.implantar(a.dados)
         elif a.acao == "enviar":
             r = CF.enviar(a.dados, liberar=True)
+        elif a.acao == "staging":                    # versão de TESTE; o painel oficial não muda
+            r = CF.staging(a.dados)
+            print(json.dumps(r, ensure_ascii=False, indent=2))
+            print()
+            print(f"Versão de teste no ar: {r['endereco']}")
+            print("Entre com o mesmo usuário e a mesma senha do painel oficial. O painel oficial não foi alterado.")
+            print("Se a página não abrir de primeira, espere 1 minuto e recarregue.")
+            return saida.SUCESSO
         elif a.acao == "concluir":                   # tudo de uma vez, com perguntas simples
             from . import assistente
             assistente.concluir(a.dados)

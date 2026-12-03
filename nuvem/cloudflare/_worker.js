@@ -12,6 +12,8 @@
 //   pagina:login.html    tela de login (com a logomarca original, sem alteração)
 //   painel:index.html    painel aprovado com os dados confirmados (só os 2 eixos)
 //   painel:estado.json   estado da publicação
+//   staging:index.html   versão de TESTE do painel (só no endereço staging.<projeto>.pages.dev, mesmo login)
+//   staging:estado.json  estado da versão de teste
 // Segredos (variáveis cifradas do projeto): SEGREDO_SESSAO (assina o cookie) e PIMENTA_SENHA.
 
 const COOKIE = "gediv_sessao";
@@ -140,34 +142,62 @@ function sair() {
   });
 }
 
+// Endereço oficial: painel:*. Endereço de teste (staging.<projeto>.pages.dev, deploy com --branch staging): staging:*.
+const OFICIAL = {
+  painel: "painel:index.html",
+  estado: "painel:estado.json",
+  ausente: "<p>Painel ainda não enviado pelo computador da GEDIV.</p><p><a href=\"/sair\">Sair</a></p>",
+};
+const TESTE = {
+  painel: "staging:index.html",
+  estado: "staging:estado.json",
+  ausente: "<p>Versão de teste ainda não enviada.</p><p><a href=\"/sair\">Sair</a></p>",
+};
+
+function ehTeste(url) {
+  return url.hostname.startsWith("staging.");
+}
+
+// Respostas do endereço de teste: sempre fora de buscadores (também nos redirecionamentos).
+function semIndexar(r) {
+  const h = new Headers(r.headers);
+  h.set("X-Robots-Tag", "noindex, nofollow");
+  return new Response(r.body, { status: r.status, statusText: r.statusText, headers: h });
+}
+
+async function atender(request, env, chaves) {
+  if (!env.GEDIV || !env.SEGREDO_SESSAO || !env.PIMENTA_SENHA) {
+    return resposta("Observatório em configuração.", 503, "text/plain; charset=utf-8");
+  }
+  const url = new URL(request.url);
+  const rota = url.pathname;
+  if ((rota === "/login" || rota === "/entrar") && request.method === "POST") return entrar(request, env);
+  if (rota === "/entrar") return Response.redirect(url.origin + "/login", 303);
+  if (rota === "/sair") return sair();
+  if (rota === "/favicon.ico") return new Response(null, { status: 204, headers: CABECALHOS });
+  const quem = await sessao(request, env);
+  if (!quem) {
+    if (rota === "/login") return paginaLogin(env);
+    return Response.redirect(url.origin + "/login", 303);   // sem sessão, tudo leva ao /login
+  }
+  if (rota === "/login") return Response.redirect(url.origin + "/", 303);
+  if (rota === "/" || rota === "/index.html") {
+    const painel = await env.GEDIV.get(chaves.painel);
+    if (!painel) return resposta(chaves.ausente, 503);
+    // nome de quem entrou no lugar do botão "Acesso gerencial" (texto JSON; "<" escapado para não fechar o script)
+    const nome = JSON.stringify(String(quem.nome || quem.login)).replace(/</g, "\\u003c");
+    return resposta(painel.replace('"__GEDIV_USUARIO_NOME__"', nome));
+  }
+  if (rota === "/estado-publicacao.json") {
+    const estado = await env.GEDIV.get(chaves.estado);
+    return resposta(estado || "{}", estado ? 200 : 404, "application/json; charset=utf-8");
+  }
+  return resposta("Página não encontrada.", 404, "text/plain; charset=utf-8");
+}
+
 export default {
   async fetch(request, env) {
-    if (!env.GEDIV || !env.SEGREDO_SESSAO || !env.PIMENTA_SENHA) {
-      return resposta("Observatório em configuração.", 503, "text/plain; charset=utf-8");
-    }
-    const url = new URL(request.url);
-    const rota = url.pathname;
-    if ((rota === "/login" || rota === "/entrar") && request.method === "POST") return entrar(request, env);
-    if (rota === "/entrar") return Response.redirect(url.origin + "/login", 303);
-    if (rota === "/sair") return sair();
-    if (rota === "/favicon.ico") return new Response(null, { status: 204, headers: CABECALHOS });
-    const quem = await sessao(request, env);
-    if (!quem) {
-      if (rota === "/login") return paginaLogin(env);
-      return Response.redirect(url.origin + "/login", 303);   // sem sessão, tudo leva ao /login
-    }
-    if (rota === "/login") return Response.redirect(url.origin + "/", 303);
-    if (rota === "/" || rota === "/index.html") {
-      const painel = await env.GEDIV.get("painel:index.html");
-      if (!painel) return resposta("<p>Painel ainda não enviado pelo computador da GEDIV.</p><p><a href=\"/sair\">Sair</a></p>", 503);
-      // nome de quem entrou no lugar do botão "Acesso gerencial" (texto JSON; "<" escapado para não fechar o script)
-      const nome = JSON.stringify(String(quem.nome || quem.login)).replace(/</g, "\\u003c");
-      return resposta(painel.replace('"__GEDIV_USUARIO_NOME__"', nome));
-    }
-    if (rota === "/estado-publicacao.json") {
-      const estado = await env.GEDIV.get("painel:estado.json");
-      return resposta(estado || "{}", estado ? 200 : 404, "application/json; charset=utf-8");
-    }
-    return resposta("Página não encontrada.", 404, "text/plain; charset=utf-8");
+    if (ehTeste(new URL(request.url))) return semIndexar(await atender(request, env, TESTE));
+    return atender(request, env, OFICIAL);
   },
 };

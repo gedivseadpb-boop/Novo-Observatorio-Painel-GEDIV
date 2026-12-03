@@ -35,7 +35,7 @@ from pathlib import Path
 #                      Habitação; ESP fica reconhecido, mas fora do PCCR; INT = Interpa; GAJ = Polícia Penal; SSA, nunca SAU)
 # PENDENTE DE VERSÃO (ramo claude/leitura-tempo-servico, conferência 03/12/2026): "desaverbação de conversão de licença
 #   especial" é TS-02; nível horizontal na ordem do cabeçalho ("Atual Ant."); "AS" colado não vira classe; lista da FUNDAC
-#   com o nome antes do processo; desistência da licença para atividade política é TS-04; carimbo "Publicado no DOE" sem "republicado" marcado para conferir. A troca da versão
+#   com o nome antes do processo; carimbo "Publicado no DOE" sem "republicado" marcado para conferir. A troca da versão
 #   reclassifica a base inteira e esvazia o painel até reprocessar: só com autorização da GEDIV, no momento do merge.
 VERSAO_REGRAS_BASE = "gediv-2026.12.02-1"
 
@@ -290,10 +290,9 @@ SUBCATEGORIAS = (
     Subcategoria("TS-02", "Desaverbação de Tempo de Serviço", r"DESAVERBACAO"),
     Subcategoria("TS-03", "Licença para Tratar de Interesses Particulares",
                  r"LICENCA\s+(?:PARA\s+)?(?:TRATO|TRATAR)\s+DE\s+INTERESSES?\s+PARTICULAR"),
-    # TS-04 exige que a licença objeto da desistência seja a de interesses particulares (Etapa 05.3.4) ou, por decisão
-    # da GEDIV em 03/12/2026, a licença para atividade política ("é desistência de licença no tempo de serviço").
+    # TS-04 exige que a licença objeto da desistência seja a de interesses particulares (Etapa 05.3.4).
     Subcategoria("TS-04", "Desistência de Licença de Interesse Particular",
-                 r"DESISTENCIA\s+D[AE]\s+LICENCA\s+(?:\S+\s+){0,8}?(?:INTERESSES?\s+PARTICULAR|ATIVIDADES?\s+POLITICA)"),
+                 r"DESISTENCIA\s+D[AE]\s+LICENCA\s+(?:\S+\s+){0,8}?INTERESSES?\s+PARTICULAR"),
     Subcategoria("TS-05", "Licença Especial", r"LICENCA\s+ESPECIAL"),
     # TS-06 exige a conversão EM TEMPO de serviço/contribuição (conversão em pecúnia não é TS-06; Etapa 05.3.4).
     Subcategoria("TS-06", "Conversão de Licença Especial em Tempo de Serviço",

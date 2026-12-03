@@ -1,0 +1,126 @@
+"""Leitura 2x por dia na nuvem (GitHub Actions), sem o computador da responsável.
+
+1. baixa do Drive a base do Observatório (nuvem/producao/estado.py); sem base no Drive, só avisa e termina;
+2. roda a MESMA rotina do computador (observatorio.operacao.rotina): coleta pela porta de São Paulo, leitura,
+   classificação, conferências, planilha do painel, envio ao painel na Cloudflare e descarte dos PDFs;
+3. atualiza no Drive a planilha do painel e regrava a base.
+
+O registro é público: mostra só etapas, códigos e contagens. Nada de nomes, matrículas, processos ou PDFs.
+Variáveis: GOOGLE_TOKEN (Drive), CLOUDFLARE_API_TOKEN, GEDIV_PORTA_URL e as do GitHub para a identidade da porta.
+"""
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+import sys
+import tempfile
+import urllib.parse
+import urllib.request
+from datetime import datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import estado  # noqa: E402
+
+PLANILHAS = ("painel-observatorio.csv", "preliminar.json", "situacao-leituras.csv")
+SUCESSO, PENDENCIAS = 0, 3
+
+
+def _conta_cloudflare() -> None:
+    """O wrangler precisa saber a conta; ela é descoberta pela chave, sem aparecer no registro."""
+    token = os.environ.get("CLOUDFLARE_API_TOKEN")
+    if not token or os.environ.get("CLOUDFLARE_ACCOUNT_ID"):
+        return
+    req = urllib.request.Request("https://api.cloudflare.com/client/v4/accounts?per_page=5",
+                                 headers={"Authorization": "Bearer " + token})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        contas = json.loads(r.read()).get("result") or []
+    if len(contas) == 1:
+        os.environ["CLOUDFLARE_ACCOUNT_ID"] = contas[0]["id"]
+
+
+def _atualizar_planilhas(pasta_painel: Path) -> list[str]:
+    """Regrava no Drive os arquivos da planilha do painel que já existem lá (criados uma vez pelo computador)."""
+    feitos = []
+    for nome in PLANILHAS:
+        local = pasta_painel / nome
+        if not local.is_file():
+            continue
+        q = f"name = '{nome}' and trashed = false and mimeType != 'application/vnd.google-apps.folder'"
+        url = estado.API + "?" + urllib.parse.urlencode({"q": q, "fields": "files(id)", "supportsAllDrives": "true",
+                                                         "includeItemsFromAllDrives": "true"})
+        with estado._pedir(url) as r:
+            achados = json.loads(r.read()).get("files", [])
+        if len(achados) != 1:
+            print(f"planilha {nome}: {len(achados)} arquivo(s) com esse nome no Drive; não atualizada", flush=True)
+            continue
+        tipo = "application/json" if nome.endswith(".json") else "text/csv"
+        with estado._pedir(f"{estado.UPLOAD}/{achados[0]['id']}?uploadType=media&supportsAllDrives=true",
+                           metodo="PATCH", dados=local.read_bytes(), cabecalhos={"Content-Type": tipo}) as r:
+            r.read()
+        feitos.append(nome)
+    return feitos
+
+
+def _contagens(pasta: Path) -> dict:
+    with sqlite3.connect(f"file:{(pasta / estado.BANCO).as_posix()}?mode=ro", uri=True) as con:
+        um = lambda sql: int(con.execute(sql).fetchone()[0] or 0)  # noqa: E731
+        return {"edicoes": um("SELECT COUNT(*) FROM publicacao WHERE estado = 'BAIXADA'"),
+                "ultima_edicao": con.execute("SELECT MAX(data_publicacao) FROM publicacao").fetchone()[0],
+                "decisoes_vigentes": um("SELECT COUNT(*) FROM decisao WHERE vigente = 1")}
+
+
+def _resumo(linhas: list[str]) -> None:
+    caminho = os.environ.get("GITHUB_STEP_SUMMARY")
+    if caminho:
+        with open(caminho, "a", encoding="utf-8") as f:
+            f.write("\n".join(linhas) + "\n")
+
+
+def principal() -> int:
+    try:
+        estado.localizar()
+    except estado.ErroEstado as erro:
+        print(f"AGUARDANDO_BASE: {erro}. Nada foi feito; a nuvem começa quando a base estiver no Drive.", flush=True)
+        _resumo(["## Observatório na nuvem", "", "Aguardando a base no Drive. Nada foi feito."])
+        return 0
+
+    _conta_cloudflare()
+    os.environ["GEDIV_SEM_ACERVO"] = "1"
+    hoje = datetime.now(ZoneInfo("America/Sao_Paulo")).date()
+    with tempfile.TemporaryDirectory() as tmp:
+        dados, painel = Path(tmp) / "dados", Path(tmp) / "painel"
+        os.environ["GEDIV_PAINEL_DRIVE_DIR"] = str(painel)
+        versao = estado.baixar(dados)
+        antes = _contagens(dados)
+
+        from observatorio.operacao import rotina
+        resultado = rotina.executar(dados, hoje=hoje)
+        depois = _contagens(dados)
+
+        etapas = [(e["etapa"], e["codigo"], e["situacao"]) for e in resultado["etapas"]]
+        for nome, codigo, situacao in etapas:
+            print(f"ETAPA | {nome} | {codigo} | {situacao}", flush=True)
+        planilhas = [] if os.environ.get("GEDIV_NUVEM_TESTE") == "1" else _atualizar_planilhas(painel)
+        estado.subir(dados, versao)
+        codigo = resultado["codigo_de_saida"]
+        info = {"dia": hoje.isoformat(), "janela": resultado["janela"], "codigo": codigo,
+                "edicoes_antes": antes["edicoes"], "edicoes_depois": depois["edicoes"],
+                "decisoes_antes": antes["decisoes_vigentes"], "decisoes_depois": depois["decisoes_vigentes"],
+                "ultima_edicao": depois["ultima_edicao"], "planilhas_atualizadas": planilhas}
+        print("RESUMO_NUVEM " + json.dumps(info, ensure_ascii=True), flush=True)
+        _resumo(["## Observatório na nuvem", "", "| Etapa | Código | Situação |", "|---|---|---|",
+                 *[f"| {n} | {c} | {s} |" for n, c, s in etapas], "",
+                 f"Edições: {antes['edicoes']} → {depois['edicoes']}. Decisões: {antes['decisoes_vigentes']} → "
+                 f"{depois['decisoes_vigentes']}. Planilhas atualizadas no Drive: {len(planilhas)}."])
+    # 0 = tudo certo; 3 = concluído com pendências normais (páginas para conferir). Outro código = falha: o GitHub
+    # marca a execução em vermelho e manda e-mail.
+    return 0 if codigo in (SUCESSO, PENDENCIAS) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(principal())

@@ -171,8 +171,12 @@ def publicar(dados: Path, entrada=input, mostrar=print) -> dict:
     if entrada("> ").strip().upper() != "PUBLICAR":
         mostrar("Nada foi enviado.")
         return {"situacao": "NAO_ENVIADO"}
+    mostrar("NÃO feche esta janela: pode levar alguns minutos. Ela avisa quando terminar.")
+    mostrar("1/3 Atualizando o programa do site (login)...")
     CF.implantar(dados)
+    mostrar("2/3 Atualizando a tela de login...")
     CF.atualizar_login(dados)
+    mostrar("3/3 Enviando o painel...")
     r = CF.enviar(dados, liberar=True, completo=True)
     mostrar("No ar. O painel passa a se atualizar sozinho depois de cada coleta.")
     return r

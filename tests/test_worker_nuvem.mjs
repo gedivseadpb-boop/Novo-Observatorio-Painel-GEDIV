@@ -172,3 +172,45 @@ test("endereço oficial: respostas byte a byte iguais às do programa anterior",
     Date.now = agora;
   }
 });
+
+// 03/12/2026: no Chrome, a tela de login tem "Referrer-Policy: no-referrer", e por isso o formulário chega com
+// "Origin: null". O login no endereço próprio respondia "origem recusada". Continua recusando pedidos de outro site.
+async function postarLogin(worker, endereco, cabecalhos) {
+  const f = new FormData();
+  f.set("usuario", "ylena");
+  f.set("senha", "senha-correta-123");
+  return worker.fetch(new Request(endereco + "/login", { method: "POST", body: f, headers: cabecalhos }), env(TODAS));
+}
+
+test("login: Chrome manda Origin null do próprio site e entra (endereço próprio e provisório)", async () => {
+  const w = await carregar(WORKER);
+  for (const endereco of ["https://paineldoepb.centralgestaopublica.com.br", OFICIAL, TESTE]) {
+    for (const cab of [
+      { Origin: "null", "Sec-Fetch-Site": "same-origin" },
+      { Origin: endereco, "Sec-Fetch-Site": "same-origin" },
+      { Origin: endereco },
+      { Origin: "null" },
+      {},
+    ]) {
+      const r = await postarLogin(w, endereco, cab);
+      assert.equal(r.status, 303, `${endereco} ${JSON.stringify(cab)}`);
+    }
+  }
+});
+
+test("login: pedido vindo de outro site continua recusado", async () => {
+  const w = await carregar(WORKER);
+  const endereco = "https://paineldoepb.centralgestaopublica.com.br";
+  for (const cab of [
+    { Origin: "https://outro-site.example", "Sec-Fetch-Site": "cross-site" },
+    { Origin: "https://outro-site.example" },
+    { Origin: "null", "Sec-Fetch-Site": "cross-site" },
+    { Origin: "null", "Sec-Fetch-Site": "same-site" },
+    { Origin: OFICIAL, "Sec-Fetch-Site": "cross-site" },
+    { "Sec-Fetch-Site": "cross-site" },
+  ]) {
+    const r = await postarLogin(w, endereco, cab);
+    assert.equal(r.status, 403, JSON.stringify(cab));
+    assert.equal(r.headers.get("Set-Cookie"), null);
+  }
+});

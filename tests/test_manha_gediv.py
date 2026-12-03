@@ -73,7 +73,13 @@ class TestManha(unittest.TestCase):
     def test_arquivos_de_dois_cliques_existem_e_sao_ascii(self):
         pasta = RAIZ / "scripts" / "windows"
         nomes = sorted(p.name for p in pasta.glob("*.bat"))
-        self.assertEqual(nomes, ["1 - PREPARAR painel (nao publica).bat", "2 - PUBLICAR painel completo.bat"])
+        self.assertEqual(nomes, ["1 - PREPARAR painel (nao publica).bat", "2 - PUBLICAR painel completo.bat",
+                                 "3 - CONSERTAR LOGIN e PUBLICAR de novo.bat"])
+        tres = (pasta / nomes[2]).read_bytes()
+        tres.decode("ascii")
+        self.assertIn(b"\r\n", tres)
+        self.assertIn(b"publicar --dados", tres)           # passa pela mesma confirmacao: ela digita PUBLICAR
+        self.assertNotIn(b"powershell", tres.lower())
         um = (pasta / nomes[0]).read_bytes()
         um.decode("ascii")
         self.assertIn(b"preparar", um)

@@ -111,9 +111,18 @@ async function paginaLogin(env, erro = "", status = 200) {
   return resposta(modelo.replace("{{ERRO}}", aviso), status);
 }
 
-async function entrar(request, env) {
+// Só aceita o formulário enviado pelo próprio site. O Chrome manda "Origin: null" quando a tela de login tem
+// "Referrer-Policy: no-referrer" (03/12/2026: o login no endereço próprio respondia "origem recusada"); nesse
+// caso vale o "Sec-Fetch-Site", que o navegador preenche e nenhuma página consegue mudar.
+function doProprioSite(request) {
+  const site = request.headers.get("Sec-Fetch-Site");
+  if (site && site !== "same-origin" && site !== "none") return false;
   const origem = request.headers.get("Origin");
-  if (origem && origem !== new URL(request.url).origin) return resposta("origem recusada", 403, "text/plain; charset=utf-8");
+  return !origem || origem === "null" || origem === new URL(request.url).origin;
+}
+
+async function entrar(request, env) {
+  if (!doProprioSite(request)) return resposta("origem recusada", 403, "text/plain; charset=utf-8");
   let form;
   try { form = await request.formData(); } catch { return paginaLogin(env, "Preencha usuário e senha.", 400); }
   const login = String(form.get("usuario") || "").trim().toLowerCase();

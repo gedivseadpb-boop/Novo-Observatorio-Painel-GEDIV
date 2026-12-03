@@ -465,7 +465,6 @@ def main(argv=None) -> int:
         from . import validacao_real
         if not a.origem or not a.data:
             ap.error("validar-real exige ARQUIVO.pdf e --data")
-        from pathlib import Path
         if not Path(a.origem).is_file():
             print(json.dumps({"resultado": "ARQUIVO_AUSENTE", "codigo_de_saida": saida.NAO_EXECUTADO,
                               "arquivo": Path(a.origem).name}, ensure_ascii=False, indent=2))
@@ -580,7 +579,6 @@ def main(argv=None) -> int:
         print(json.dumps(r, ensure_ascii=False, indent=2))
         return saida.SUCESSO
     if a.comando == "publicar-snapshot-publico":
-        from pathlib import Path
         from ..nucleo.banco import Banco
         from ..painel import indicadores
 

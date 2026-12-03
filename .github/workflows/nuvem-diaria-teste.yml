@@ -66,6 +66,6 @@ jobs:
           grep -ohE '^[A-Za-z_.]*(Error|Exception|ErroEstado|ErroNuvem|ErroRede)\b' "$RUNNER_TEMP/erros.txt" | sort | uniq -c || true
           grep -hE '^(base baixada|base regravada|FALHOU)' "$RUNNER_TEMP/erros.txt" | sed -E 's/[0-9a-zA-Z_-]{25,}/<id>/g' || true
           # Só ONDE o erro aconteceu no código (arquivo, linha, função) e o nome da variável: nunca dados.
-          grep -oE '(observatorio|nuvem)/[a-z_/]+\.py", line [0-9]+, in [A-Za-z_0-9<>]+$' "$RUNNER_TEMP/erros.txt" | tail -6 || true
+          grep -oE '(observatorio|nuvem)/[a-z_/]+\.py", line [0-9]+, in [A-Za-z_0-9<>]+$' "$RUNNER_TEMP/erros.txt" | tail -12 || true
           grep -oE "^UnboundLocalError: cannot access local variable '[a-z_0-9]+'" "$RUNNER_TEMP/erros.txt" || true
           exit $CODIGO

@@ -23,7 +23,7 @@ from observatorio.operacao.concordancia import VERSAO as VERSAO_CONSENSO
 
 MOTIVO_FILA = "RECONCILIACAO: ARQUIVO_AUSENTE_NO_ACERVO%"
 MOTIVO_ENCERRADA = "LIDO_NA_NUVEM_SEM_GUARDAR_PDF"
-LOTE_PADRAO = 20
+LOTE_PADRAO = 64        # 03/12: ela pediu para reler tudo; 127 na fila = 2 leituras (cada uma bem abaixo de 1 hora)
 
 
 def _lote() -> int:

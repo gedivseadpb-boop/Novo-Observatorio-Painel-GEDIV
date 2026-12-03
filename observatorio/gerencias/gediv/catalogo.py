@@ -144,7 +144,7 @@ class Grupo:
 # A ordem de avaliação é a de GRUPOS_AVALIACAO (casos específicos primeiro).
 GRUPOS = (
     Grupo("MAG", "Magistério",
-          r"\bMAG\b|MAGISTERIO|PROFISSI\w*\s+(?:D[AE]\s+)?EDUCACAO|(?:LEI\s*(?:N[O°.]*\s*)?)?7\.?419\s*/\s*(?:03|2003)",
+          r"\bMAG\b|MAGISTERIO|PROFISSI\w*\s+(?:D[AE]\s+)?EDUCACAO|GRUPO\s+(?:OCUPACIONAL\s+)?(?:D[AE]\s+)?EDUCACAO\b|(?:LEI\s*(?:N[O°.]*\s*)?)?7\.?419\s*/\s*(?:03|2003)",
           CONFIRMADA,
           "Inclui evidência normativa 'profissinais de Educação' e Lei nº 7.419/03."),
     Grupo("SSA", "Serviços de Saúde",
@@ -174,7 +174,9 @@ GRUPOS = (
           CONFIRMADA,
           "Inclui 'profissinais da Fazenda', Lei nº 8.427/07 e 'STF' quando verificado com enquadramento fiscal/tributário."),
     Grupo("OSPB", "Orquestra Sinfônica da Paraíba", r"\bOSPB\b|ORQUESTRA\s+SINFONICA", PROVISORIA),
-    Grupo("GPC", "Polícia Civil", r"\bGPC\b|GRUPO\s+(?:OCUPACIONAL\s+)?(?:D[AE]\s+)?POLICIA\s+CIVIL", PROVISORIA),
+    Grupo("GPC", "Polícia Civil", r"\bGPC\b|GRUPO\s+(?:OCUPACIONAL\s+)?(?:D[AE]\s+)?POLICIA\s+CIVIL|"
+          r"(?:LEI\s*(?:N[O°.]*\s*)?)?12\.?455\s*/\s*(?:22|2022)\b", PROVISORIA,
+          "Inclui a Lei nº 12.455/2022, PCCR da Polícia Civil (D-53, 03/12/2026)."),
     Grupo("SEI", "Serviços de Informática", r"\bSEI\b|GRUPO\s+(?:DE\s+)?INFORMATICA|SERVICOS\s+DE\s+INFORMATICA", PROVISORIA),
     Grupo("SAT", "Servidores Civis da Área Tecnológica", r"\bSAT\b|AREA\s+TECNOLOGICA", PROVISORIA),
     Grupo("ACI", "Auditoria e Controle Interno",
@@ -366,11 +368,9 @@ def avaliar_grupo(preambulo_normalizado: str, *, cargos=None) -> tuple[str | Non
             # A sigla AST literal no mesmo ato é a própria evidência do grupo; não depende da equivalência.
             # A mera citação da Lei nº 14.386/2026 NÃO basta ao lado de 'TEC. ADM' (Q1 e Q11 pendentes; 03/10/2026).
             return "AST", exp_lit, None
-        if not equivalencia_homologada("TEC. ADM"):
-            return None, exp_lit, PENDENCIA_NAO_HOMOLOGADA["TEC. ADM"]
-        # F-11: mesmo homologada, a equivalência exige evidência POSITIVA de cargo compatível (cargos ausentes não bastam).
-        cargo_nao_comprovado = not cargos_norm or not all(_PAT_CARGO_COMPATIVEL_AST.search(c) for c in cargos_norm)
-        if outros or cargo_incomp or cargo_nao_comprovado:
+        # D-53 (03/12/2026): "TEC ADM", "TÉCNICO ADMINISTRATIVO" e "TÉCNICO ADM" = AST, sem condição de cargo.
+        # Só fica sem grupo quando o mesmo preâmbulo cita OUTRO grupo do PCCR (conflito real).
+        if outros:
             return None, exp_lit, EXPRESSOES_SEM_GRUPO[0][2]
         return "AST", exp_lit, None
 
@@ -381,11 +381,10 @@ def avaliar_grupo(preambulo_normalizado: str, *, cargos=None) -> tuple[str | Non
             _PAT_CARGO_COMPATIVEL_SFT.search(c) for c in cargos_norm
         )
         cargo_incomp = bool(cargos_norm) and any(_PAT_CARGO_INCOMPATIVEL_SFT.search(c) for c in cargos_norm)
-        if not equivalencia_homologada("STF"):
-            return None, "STF", PENDENCIA_NAO_HOMOLOGADA["STF"]
-        if enquadramento_ok and not outros and not cargo_incomp:
-            return "SFT", "STF", None
-        return None, "STF", EXPRESSOES_SEM_GRUPO[1][2]
+        # D-53 (03/12/2026): "STF" = SFT, sem condição de cargo. Sem grupo só com outro grupo do PCCR no preâmbulo.
+        if outros:
+            return None, "STF", EXPRESSOES_SEM_GRUPO[1][2]
+        return "SFT", "STF", None
 
     if len(presentes) > 1:
         codigos = ", ".join(c for c, _ in presentes)
@@ -411,6 +410,42 @@ def avaliar_grupo(preambulo_normalizado: str, *, cargos=None) -> tuple[str | Non
     if len(achados_comp) == 1:
         return achados_comp[0][1], achados_comp[0][2], None
     return None, None, None
+
+
+# D-53 (03/12/2026, responsável pela GEDIV, por escrito): equivalências diretas, sem condição de cargo.
+#   "TEC ADM", "TEC. ADM", "TÉCNICO ADMINISTRATIVO", "TÉCNICO ADM" = AST;  "STF" = SFT;
+#   Lei nº 12.455/2022 (PCCR da Polícia Civil) = GPC;  "EDUCAÇÃO" = MAG.
+# Valem para o que já foi lido (o ato guardado sem grupo e com essa expressão) e para as leituras novas.
+# Continua sem grupo o ato que cita DOIS grupos diferentes (ex.: "LEI 8.427/07 | ACI"): isso é conflito real.
+EQUIVALENCIAS_DIRETAS = (
+    ("AST", re.compile(r"\bTEC(?:NIC[OA])?\.?\s*-?\s*(?:DE\s+)?ADM(?:INISTRATIV[OA])?\b")),
+    ("SFT", re.compile(r"\bSTF\b")),
+    ("GPC", re.compile(r"(?:LEI\s*(?:N[O°.]*\s*)?)?12\.?455\s*/\s*(?:22|2022)\b|^(?:LEI\s*(?:N[O°.]*\s*)?)?12\.?455$")),
+    ("MAG", re.compile(r"^EDUCACAO$|GRUPO\s+(?:OCUPACIONAL\s+)?(?:D[AE]\s+)?EDUCACAO\b")),
+)
+
+
+def grupo_pela_regra_da_gediv(expressao: str | None) -> str | None:
+    """Grupo que a expressão publicada indica pelas equivalências diretas da GEDIV (D-53). None se não houver
+    equivalência ou se a expressão juntar mais de um grupo."""
+    exp = normalizar(expressao or "").strip()
+    if not exp or "|" in exp or "SUPREMO TRIBUNAL FEDERAL" in exp:
+        return None
+    achados = {codigo for codigo, padrao in EQUIVALENCIAS_DIRETAS if padrao.search(exp)}
+    return achados.pop() if len(achados) == 1 else None
+
+
+def grupo_efetivo(grupo: str | None, expressao: str | None) -> str | None:
+    """Grupo que vale no painel e na conferência: o lido no ato ou, sem ele, o das equivalências diretas (D-53)."""
+    g = (grupo or "").strip().upper()
+    if g in GRUPO_POR_CODIGO:
+        return g
+    return grupo_pela_regra_da_gediv(expressao)
+
+
+def pendencia_de_grupo(pendencia: str) -> bool:
+    """A pendência só diz que 'TEC. ADM' ou 'STF' ficou sem grupo (resolvida pela D-53 quando grupo_efetivo existe)."""
+    return pendencia in {t for _, _, t in EXPRESSOES_SEM_GRUPO} | set(PENDENCIA_NAO_HOMOLOGADA.values())
 
 
 def identificar_grupo(preambulo_normalizado: str, *, cargos=None) -> tuple[str | None, str | None]:

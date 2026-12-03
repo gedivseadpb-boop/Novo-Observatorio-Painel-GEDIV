@@ -206,6 +206,8 @@ def executar(dados: str | Path, *, fontes=("auniao",), dias_recuo: int = 3, reve
                                     "--inicio", (hoje - timedelta(days=reverificar_dias)).isoformat(),
                                     "--fim", hoje.isoformat(), "--limite", str(limite_reverificacao), "--dados", str(pasta)])
         if (pasta / "observatorio.sqlite3").is_file():
+            # 03/12/2026: a planilha mãe de conferência fica no Drive; é o gabarito (SIM/NAO dela) desta coleta
+            etapa("planilha_mae_do_drive", ["baixar-base-conferencia", "--dados", str(pasta)])
             etapa("aplicar_revisao", ["aplicar-revisao", "--dados", str(pasta)])
             etapa("leitura_e_classificacao", ["executar", "--dados", str(pasta)])
             etapa("candidato_snapshot", ["gerar-candidato-snapshot", "--dados", str(pasta)])
@@ -215,6 +217,12 @@ def executar(dados: str | Path, *, fontes=("auniao",), dias_recuo: int = 3, reve
             # só deixa passar o que teve consenso
             etapa("leitura_multipla", ["conferir-leituras", "--dados", str(pasta)])
             etapa("reanalise", ["reanalisar", "--dados", str(pasta)])
+            # 03/12/2026: a base oficial de conferência é a planilha mãe no Drive; a coleta só ACRESCENTA as decisões
+            # novas no fim (nunca mexe no que ela preencheu, nem na OBSERVAÇÃO).
+            etapa("base_de_conferencia", ["atualizar-base-conferencia", "--dados", str(pasta)])
+            # aprendizado: 20 SIM sem NAO dispensam o padrão; a mesma correção 3x vira regra; placar mensal
+            etapa("aprendizado", ["aprender", "--dados", str(pasta)])
+            etapa("planilha_mae_para_o_drive", ["subir-base-conferencia", "--dados", str(pasta)])
             painel_dir = (os.environ.get("GEDIV_PAINEL_DRIVE_DIR") or "").strip()
             from ..nuvem import cloudflare as _nuvem
             na_nuvem = _nuvem.configurado(pasta)           # D-47: painel com login na Cloudflare
@@ -222,8 +230,15 @@ def executar(dados: str | Path, *, fontes=("auniao",), dias_recuo: int = 3, reve
                 rc_painel = etapa("planilha_do_painel", ["exportar-painel", "--dados", str(pasta),
                                                          "--saida", painel_dir or str(pasta / "painel")])
                 if na_nuvem:
-                    if rc_painel == saida.SUCESSO:          # só envia o que passou pela trava; senão o painel anterior fica
+                    # erro 0 contra TODAS as linhas que ela conferiu; senão o painel anterior continua no ar
+                    rc_gabarito = etapa("gabarito_completo", ["verificar-gabarito", "--dados", str(pasta)]) \
+                        if rc_painel == saida.SUCESSO else None
+                    if rc_painel == saida.SUCESSO and rc_gabarito == saida.SUCESSO:
                         etapa("painel_na_nuvem", ["enviar-nuvem", "--dados", str(pasta)])
+                    elif rc_painel == saida.SUCESSO:
+                        etapas.append({"etapa": "painel_na_nuvem", "codigo": None, "situacao": "NAO_ENVIADO",
+                                       "motivos": ["a comparação com o gabarito completo não deu erro 0; "
+                                                   "o painel anterior continua no ar"]})
                     else:
                         etapas.append({"etapa": "painel_na_nuvem", "codigo": None, "situacao": "NAO_ENVIADO",
                                        "motivos": ["planilha do painel não foi gerada; o painel anterior continua no ar"]})

@@ -28,7 +28,7 @@ class TesteCatalogo(unittest.TestCase):
         self.assertTrue(all(g.estado in (C.CONFIRMADA, C.PROVISORIA) for g in C.GRUPOS))
 
     def test_expressoes_dos_grupos(self):
-        casos = {"GRUPO OCUPACIONAL DE APOIO JUDICIARIO GAJ-1700:": "GAJ", "DO GRUPO FAP-1300": "FAP", "DO GRUPO TEC. ADM.": None,
+        casos = {"GRUPO OCUPACIONAL DE APOIO JUDICIARIO GAJ-1700:": "GAJ", "DO GRUPO FAP-1300": "FAP", "DO GRUPO TEC. ADM.": "AST",
                  "DO GRUPO TECNICO ADMINISTRATIVO - AST -:": "AST", "DOS PROFISSIONAIS DO GRUPO SAUDE ABAIXO": "SSA",
                  "DOS PROFISSIONAIS DO GRUPO MAG. ABAIXO": "MAG", "DOS PROFISSINAIS DA FAZENDA": "SFT", "DO GRUPO ANS-900": "ANS",
                  "DO GRUPO ESPECIAL": "ESP", "DO GRUPO DPS-1600": "DPS", "DO GRUPO OSPB": "OSPB", "DO GRUPO GPC": "GPC",
@@ -237,11 +237,10 @@ class TesteFormatosVistosEmTextoReal(unittest.TestCase):
                             "STF - AUDITOR FISCAL TRIBUTARIO").atos[0]
         # Com cargo e enquadramento fiscal verificados, normaliza para SFT preservando "STF".
         self.assertEqual((ato.grupo, ato.grupo_expressao), ("SFT", "STF"))
-        # Sem enquadramento fiscal verificado, STF permanece pendente (não presume SFT).
+        # D-53 (03/12/2026, "STF = SFT"): o grupo do ato basta.
         ato_amb = self.vertical("SAD-PSE-2026/90025 900025-4 PESSOA FICTICIA TECNICO ADMINISTRATIVO D E",
                                 "STF").atos[0]
-        self.assertEqual((ato_amb.grupo, ato_amb.grupo_expressao), (None, "STF"))
-        self.assertTrue(any("STF" in p for p in ato_amb.pendencias))
+        self.assertEqual((ato_amb.grupo, ato_amb.grupo_expressao), ("SFT", "STF"))
 
     def test_dias_com_separador_de_milhar_e_linha_seguida_de_nota_de_publicacao(self):
         texto = T.ANOTACAO.replace("PESSOA FICTICIA UM 0 0 0 451", "PESSOA FICTICIA UM 0 0 2.450 0\nPublicado no D.O.E. Edição do dia : 01/10/2026")

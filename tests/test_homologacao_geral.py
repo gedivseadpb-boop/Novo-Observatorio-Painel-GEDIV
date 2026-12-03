@@ -481,9 +481,9 @@ class TesteIndicadoresHomologacao(LB.Base):
         self.carregar("b", T.VERTICAL_SEM_GEDIV.replace("903/2026", "909/2026").replace("Grupo TEC. ADM.", "Grupo STF"), "2026-10-10")
         self.conferir_tudo()
         p = indicadores.painel(self.banco, {}, GER)
-        self.assertEqual(sorted(l["grupo"] or "SEM_GRUPO" for l in p["linhas"]), ["AST", "SEM_GRUPO"])
+        self.assertEqual(sorted(l["grupo"] or "SEM_GRUPO" for l in p["linhas"]), ["AST", "SFT"])   # D-53: STF = SFT
         self.assertEqual(indicadores.painel(self.banco, {"grupo": "AST"}, GER)["indicadores"]["decisoes"], 1)
-        self.assertEqual(indicadores.painel(self.banco, {"grupo": "SFT"}, GER)["indicadores"]["decisoes"], 0)
+        self.assertEqual(indicadores.painel(self.banco, {"grupo": "SFT"}, GER)["indicadores"]["decisoes"], 1)
         self.assertEqual(p["indicadores"]["decisoes"], 2)                    # total geral intacto
 
     def test_11_conflito_apos_releitura_fica_visivel_ate_a_gerencia_decidir(self):

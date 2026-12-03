@@ -49,6 +49,16 @@
         variações de "TEC. ADM" (cargo e expressão) e planilha só com os cargos lidos apenas como "TEC" (privada)
     python -m observatorio.operacao consolidar-gabarito [--entrada PASTA] --dados PASTA
         junta as planilhas de conferência respondidas num gabarito único (treino/gabarito-conferencias.xlsx)
+    python -m observatorio.operacao atualizar-base-conferencia [--arquivo duvidas-para-conferir.xlsx] --dados PASTA
+        acrescenta na base de conferência (Drive) as decisões novas; nunca muda linha que já está lá (privada)
+    python -m observatorio.operacao baixar-base-conferencia --dados PASTA
+        copia do Drive a planilha mãe de conferência (GOOGLE_TOKEN; sem token não faz nada)
+    python -m observatorio.operacao subir-base-conferencia --dados PASTA
+        regrava no Drive a planilha mãe (só se ninguém mexeu nela durante a coleta) e regras-aprendidas.xlsx
+    python -m observatorio.operacao aprender --dados PASTA
+        padrões dispensados (20 SIM, nenhum NAO), correções aprendidas (3x) e placar mensal
+    python -m observatorio.operacao verificar-gabarito --dados PASTA
+        compara a base com TODAS as linhas conferidas; código 0 só com erro 0 (trava do envio do painel)
     python -m observatorio.operacao medir-precisao --arquivo PLANILHA.xlsx --dados PASTA
         precisão do leitor por campo contra a conferência humana (aba "corrigida"); só lê o banco
     python -m observatorio.operacao amostra-auditoria --limite 30 --dados PASTA
@@ -109,6 +119,7 @@ import argparse
 import json
 import sys
 from datetime import date
+from pathlib import Path
 
 from . import fluxo, saida
 
@@ -117,7 +128,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="observatorio.operacao", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("comando", choices=["executar", "demonstracao", "publicar-snapshot-publico", "gerar-candidato-snapshot",
                                         "promover-snapshot-publico", "revogar-snapshot-publico", "backup", "verificar-backup", "restaurar",
-                                        "rotina-diaria", "exportar-csv", "exportar-preliminar", "exportar-painel", "enviar-nuvem", "exportar-publico", "descartar-pdfs", "diagnostico", "conferir-planilha", "conferir-leituras", "reanalisar", "triagem", "selecionar-treino", "diagnostico-desconhecidos", "diagnostico-painel", "lupa-leitura", "segundo-leitor", "mostrar-ato", "reler-edicoes", "tentativas", "copiar-edicao", "gerar-duvidas", "amostra-auditoria", "medir-precisao", "consolidar-gabarito", "aplicar-duvidas", "variacoes-tec", "relatorio-republicacao", "ficha-treino", "abrir-treino", "gerar-revisao", "aplicar-revisao", "configurar-revisao", "agendar-windows", "prova-coleta", "validar-real", "ouro", "corpus",
+                                        "rotina-diaria", "exportar-csv", "exportar-preliminar", "exportar-painel", "enviar-nuvem", "exportar-publico", "descartar-pdfs", "diagnostico", "conferir-planilha", "conferir-leituras", "reanalisar", "triagem", "selecionar-treino", "diagnostico-desconhecidos", "diagnostico-painel", "lupa-leitura", "segundo-leitor", "mostrar-ato", "reler-edicoes", "tentativas", "copiar-edicao", "gerar-duvidas", "amostra-auditoria", "medir-precisao", "consolidar-gabarito", "atualizar-base-conferencia", "verificar-gabarito", "baixar-base-conferencia", "subir-base-conferencia", "aprender", "aplicar-duvidas", "variacoes-tec", "relatorio-republicacao", "ficha-treino", "abrir-treino", "gerar-revisao", "aplicar-revisao", "configurar-revisao", "agendar-windows", "prova-coleta", "validar-real", "ouro", "corpus",
                                         "sonda", "coletar-dia", "coletar-intervalo", "cobertura", "reabrir", "liberar-fonte"])
     ap.add_argument("origem", nargs="?")
     ap.add_argument("--dados", default="dados")
@@ -175,6 +186,43 @@ def main(argv=None) -> int:
         from . import duvidas_csv
         print(json.dumps(duvidas_csv.variacoes_tec(a.dados), ensure_ascii=False, indent=2))
         return saida.SUCESSO
+    if a.comando == "baixar-base-conferencia":
+        from . import drive_base
+        try:
+            r = drive_base.baixar(a.dados)
+        except drive_base.ErroDrive as e:
+            r = {"situacao": "FALHOU", "detalhe": str(e)}
+        print(json.dumps(r, ensure_ascii=False))
+        return saida.SUCESSO if r["situacao"] in ("BAIXADA", "SEM_TOKEN") else saida.FALHA
+    if a.comando == "subir-base-conferencia":
+        from . import aprendizado, drive_base
+        try:
+            r = drive_base.subir(a.dados)
+            r["regras"] = drive_base.subir_regras(Path(a.dados) / aprendizado.PASTA / aprendizado.ARQUIVO)["situacao"]
+        except drive_base.ErroDrive as e:
+            r = {"situacao": "FALHOU", "detalhe": str(e)}
+        print(json.dumps(r, ensure_ascii=False))
+        return saida.SUCESSO if r["situacao"] in ("REGRAVADA", "SEM_NOVIDADE", "SEM_TOKEN", "NADA_BAIXADO", "EM_USO") \
+            else saida.CONCLUIDO_COM_PENDENCIAS
+    if a.comando == "aprender":
+        from . import aprendizado
+        r = aprendizado.aprender(a.dados)
+        print(json.dumps({k: v for k, v in r.items() if k != "placar"}, ensure_ascii=False, indent=2))
+        return saida.SUCESSO
+    if a.comando == "atualizar-base-conferencia":
+        from . import base_conferencia
+        r = base_conferencia.acrescentar(a.dados, a.arquivo)
+        print(json.dumps({k: v for k, v in r.items()}, ensure_ascii=False, indent=2))
+        return saida.SUCESSO if r["situacao"] in ("CRIADA", "ACRESCENTADAS", "SEM_NOVIDADE") else saida.CONCLUIDO_COM_PENDENCIAS
+    if a.comando == "verificar-gabarito":
+        from . import base_conferencia, gabarito_completo
+        pasta = base_conferencia.pasta_do_projeto()
+        extras = [Path.home() / "Downloads"] + ([pasta] if pasta else [])
+        r = gabarito_completo.verificar(a.dados, extras)
+        print("\n".join(gabarito_completo.texto(r)))
+        if r.get("situacao") == "OK":
+            return saida.SUCESSO
+        return saida.NAO_EXECUTADO if r.get("situacao") == "SEM_GABARITO" else saida.FALHA
     if a.comando == "consolidar-gabarito":
         from . import gabarito
         print(json.dumps(gabarito.consolidar(a.dados, a.entrada), ensure_ascii=False, indent=2))

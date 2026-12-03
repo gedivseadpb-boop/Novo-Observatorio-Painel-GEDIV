@@ -176,8 +176,18 @@ window.GEDIV_READY=(async()=>{
         bandeira = "window.GEDIV_PRELIMINAR=true;"
         if publico:
             titulo = f"Dados do Diário Oficial ({rot})"
+            retidas = int(preliminar.get("retidas_sem_consenso") or 0)
+            _br = lambda n: f"{n:,}".replace(",", ".")
+            fora = (f" Outras {_br(retidas)} decisões lidas seguem em conferência e entram sozinhas quando todas as "
+                    "leituras concordarem.") if retidas else ""
             texto = ("Lidos automaticamente do Diário Oficial do Estado da Paraíba e confirmados por leituras "
-                     "independentes. Só parte da matrícula é exibida; o documento oficial é sempre o Diário Oficial.")
+                     "independentes. Só parte da matrícula é exibida; o documento oficial é sempre o Diário Oficial."
+                     + fora)
+            n_painel = len(preliminar["rows"])
+            cobertura_txt = (f"{_br(n_painel)} decisões confirmadas por todas as leituras estão no painel; "
+                             f"{_br(retidas)} seguem em conferência, fora do painel.")
+            automacao_txt = ("Leitura automática do Diário Oficial: cada página é lida por programas diferentes e só "
+                             "entra no painel a decisão em que todas as leituras concordam.")
             rotulo_conta = "Consulta pública"
             bandeira = "window.GEDIV_PRELIMINAR=true;window.GEDIV_PUBLICO=true;"
             # O dado já chega mascarado (publico.mascarar); a interface só exibe o que recebeu.
@@ -200,6 +210,9 @@ window.GEDIV_READY=(async()=>{
         confirmadas_js = "d.rows.forEach(r=>{r.validation='conferido';});" if publico else ""
         extra = (f"d.events={eventos};{confirmadas_js}d.dashboard=Object.assign({{}},d.dashboard,{{defaultScope:'{escopo}'}});"
                  f"d.meta=Object.assign({{}},d.meta,{{semBaseCarregada:false,verifiedAt:{json.dumps(preliminar['gerado_em'])},version:{json.dumps(rotulo_conta, ensure_ascii=False)},processosPlanilha:{proc_tot}}});")
+        if publico:                       # D-53: diz quantas ficaram fora e como a leitura é feita (sem "cobertura não validada")
+            extra += (f"d.meta=Object.assign({{}},d.meta,{{coverage:{json.dumps(cobertura_txt, ensure_ascii=False)},"
+                      f"automation:{json.dumps(automacao_txt, ensure_ascii=False)}}});")
         html = html.replace("d.rows=__ROWS__;", f"{bandeira}d.rows={linhas};" + "__EXTRA__", 1)
         html = html.replace(" window.GEDIV_DATA=d;\n return d;\n})();", " window.GEDIV_DATA=d;\n return d;\n})();", 1)
         html = html.replace("__EXTRA__", "", 1)

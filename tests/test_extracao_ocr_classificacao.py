@@ -620,20 +620,18 @@ class TesteGruposEAssuntosAmbiguos(unittest.TestCase):
                 ato = um(VERTICAL.format(n=941, grupo=expressao) + "SAD-PSE-2026/90042 900042-2 PESSOA FICTICIA TECNICO ADMINISTRATIVO A B\nPUBLIQUE-SE").atos[0]
                 self.assertEqual(ato.grupo, "AST")
                 self.assertEqual(ato.grupo_expressao, expressao.rstrip("."))
-        # STF sem enquadramento fiscal (cargo administrativo) NÃO pode virar SFT
-        ato_stf_incomp = um(VERTICAL.format(n=941, grupo="STF") + "SAD-PSE-2026/90042 900042-2 PESSOA FICTICIA TECNICO ADMINISTRATIVO A B\nPUBLIQUE-SE").atos[0]
-        self.assertIsNone(ato_stf_incomp.grupo)
-        self.assertEqual(ato_stf_incomp.grupo_expressao, "STF")
-        self.assertTrue(any("STF" in p for p in ato_stf_incomp.pendencias))
-        # TEC. ADM com cargo incompatível (PROFESSOR) também permanece pendente
-        ato_tec_incomp = um(VERTICAL.format(n=941, grupo="TEC. ADM.") + "SAD-PSE-2026/90042 900042-2 PESSOA FICTICIA PROFESSOR DE EDUCACAO BAS A B\nPUBLIQUE-SE").atos[0]
-        self.assertIsNone(ato_tec_incomp.grupo)
+        # D-53 (03/12/2026, regra da responsável "STF = SFT"): o grupo do ato basta, qualquer que seja o cargo.
+        ato_stf = um(VERTICAL.format(n=941, grupo="STF") + "SAD-PSE-2026/90042 900042-2 PESSOA FICTICIA TECNICO ADMINISTRATIVO A B\nPUBLIQUE-SE").atos[0]
+        self.assertEqual((ato_stf.grupo, ato_stf.grupo_expressao), ("SFT", "STF"))
+        # D-53: TEC. ADM = AST pelo grupo do ato, mesmo com cargo lido de outra forma.
+        ato_tec = um(VERTICAL.format(n=941, grupo="TEC. ADM.") + "SAD-PSE-2026/90042 900042-2 PESSOA FICTICIA PROFESSOR DE EDUCACAO BAS A B\nPUBLIQUE-SE").atos[0]
+        self.assertEqual(ato_tec.grupo, "AST")
         # TEC. ADM ao lado de AST refere-se ao mesmo grupo canônico AST; com outro grupo (MAG) fica pendente;
         # STF ao lado de SFT confirma enquadramento fiscal SFT; STF isolado fica pendente.
         self.assertEqual(C.avaliar_grupo("GRUPO TEC. ADM E AST")[0], "AST")
         self.assertEqual(C.avaliar_grupo("GRUPO TEC. ADM E MAG")[0], None)
         self.assertEqual(C.avaliar_grupo("SERVIDORES STF E SFT")[0], "SFT")
-        self.assertEqual(C.avaliar_grupo("DO GRUPO STF")[0], None)
+        self.assertEqual(C.avaliar_grupo("DO GRUPO STF")[0], "SFT")   # D-53
 
     def tempo(self, assunto):
         return um(CAB.format(n=942) + f"O Diretor DEFERIU os processos de {assunto}:\n"

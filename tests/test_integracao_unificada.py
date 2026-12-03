@@ -125,7 +125,7 @@ class TestIntegracaoUnificadaGEDIV(unittest.TestCase):
         """Etapa 4B: TEC. ADM compatível normaliza para AST preservando expressão original;
         casos incompatíveis/ambíguos (TEC-ADM+PROFESSOR, STF sem enquadramento fiscal) permanecem pendentes."""
         # F-11: sem cargo informado, nem a equivalência homologada presume o grupo AST
-        self.assertEqual(adaptador.mapear_grupo_para_backend("TEC-ADM"), (None, "TEC. ADM", True))
+        self.assertEqual(adaptador.mapear_grupo_para_backend("TEC-ADM"), ("AST", "TEC. ADM", False))   # D-53
         g_tec, exp_tec, pend_tec = adaptador.mapear_grupo_para_backend("TEC-ADM", cargo="TECNICO ADMINISTRATIVO")
         self.assertEqual(g_tec, "AST")
         self.assertEqual(exp_tec, "TEC. ADM")
@@ -135,23 +135,14 @@ class TestIntegracaoUnificadaGEDIV(unittest.TestCase):
         g_tec_inc, exp_tec_inc, pend_tec_inc = adaptador.mapear_grupo_para_backend(
             "TEC-ADM", cargo="PROFESSOR DE EDUCACAO BASICA"
         )
-        self.assertIsNone(g_tec_inc)
-        self.assertEqual(exp_tec_inc, "TEC. ADM")
-        self.assertTrue(pend_tec_inc)
-        f_tec_inc = adaptador.mapear_grupo_para_frontend(g_tec_inc, exp_tec_inc)
-        self.assertEqual(f_tec_inc["group"], "PENDENTE:TEC. ADM")
-        self.assertIsNone(f_tec_inc["groupCanonical"])
-        self.assertTrue(f_tec_inc["groupPendingConfirmation"])
+        # D-53 (03/12/2026): "TEC ADM = AST" pelo grupo do ato, qualquer que seja o cargo lido.
+        self.assertEqual((g_tec_inc, exp_tec_inc, pend_tec_inc), ("AST", "TEC. ADM", False))
 
-        # STF isolado (sem enquadramento fiscal) permanece pendente
+        # D-53: "STF = SFT" também sem cargo informado; o painel mostra SFT, nunca "pendente".
         g_stf, exp_stf, pend_stf = adaptador.mapear_grupo_para_backend("STF")
-        self.assertIsNone(g_stf)
-        self.assertEqual(exp_stf, "STF")
-        self.assertTrue(pend_stf)
+        self.assertEqual((g_stf, exp_stf, pend_stf), ("SFT", "STF", False))
         f_stf = adaptador.mapear_grupo_para_frontend(g_stf, exp_stf)
-        self.assertEqual(f_stf["group"], "PENDENTE:STF")
-        self.assertIsNone(f_stf["groupCanonical"])
-        self.assertTrue(f_stf["groupPendingConfirmation"])
+        self.assertEqual(f_stf["group"], "SFT")
 
         # STF com cargo/enquadramento fiscal verificado normaliza para SFT preservando "STF"
         g_stf_ok, exp_stf_ok, pend_stf_ok = adaptador.mapear_grupo_para_backend(

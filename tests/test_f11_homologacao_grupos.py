@@ -33,12 +33,11 @@ class TesteSemHomologacao(unittest.TestCase):
         ato = classificar([(1, texto)], "arquivo-de-teste").atos[0]
         self.assertEqual((ato.grupo, ato.grupo_expressao), ("AST", "TEC. ADM"))
 
-    def test_tec_adm_com_cargo_compativel_fica_pendente(self):
+    def test_tec_adm_e_ast_pela_regra_da_responsavel_mesmo_sem_registro(self):
+        # D-53 (03/12/2026): "TEC ADM. TECNICO ADMINISTRATIVO, TECNICO ADM = AST", sem depender do registro.
         with C.homologacoes_temporarias():
             codigo, expressao, pendencia = C.avaliar_grupo(C.normalizar("DO GRUPO TEC. ADM."), cargos=CARGOS_AST)
-        self.assertIsNone(codigo)
-        self.assertEqual(expressao, "TEC. ADM")
-        self.assertIn("homologação", pendencia)
+        self.assertEqual((codigo, expressao, pendencia), ("AST", "TEC. ADM", None))
 
     def test_sigla_ast_literal_continua_valendo(self):
         self.assertEqual(C.avaliar_grupo(C.normalizar("GRUPO TEC. ADM E AST"))[0], "AST")
@@ -49,21 +48,20 @@ class TesteSemHomologacao(unittest.TestCase):
         preambulo = C.normalizar("COMBINADO COM A LEI Nº 14.386/2026 QUE DEFERIU OS PROCESSOS DE PROGRESSAO FUNCIONAL "
                                  "VERTICAL DO GRUPO TEC. ADM.")
         with C.homologacoes_temporarias():
-            self.assertEqual(C.avaliar_grupo(preambulo, cargos=CARGOS_AST)[:2], (None, "TEC. ADM"))
+            self.assertEqual(C.avaliar_grupo(preambulo, cargos=CARGOS_AST)[:2], ("AST", "TEC. ADM"))   # D-53
         with C.homologacoes_temporarias("TEC. ADM"):
             self.assertEqual(C.avaliar_grupo(preambulo, cargos=CARGOS_AST)[:2], ("AST", "TEC. ADM"))
 
-    def test_stf_com_enquadramento_fiscal_fica_pendente_sem_homologacao(self):
-        with C.homologacoes_temporarias():
+    def test_stf_e_sft_pela_regra_da_responsavel_mesmo_sem_registro(self):
+        with C.homologacoes_temporarias():   # D-53: "STF = SFT"
             codigo, expressao, pendencia = C.avaliar_grupo(
                 C.normalizar("DO GRUPO STF AUDITOR FISCAL TRIBUTARIO ESTADUAL"), cargos=["AUDITOR FISCAL TRIBUTARIO"])
-        self.assertEqual((codigo, expressao), (None, "STF"))
-        self.assertIn("homologação", pendencia)
+        self.assertEqual((codigo, expressao, pendencia), ("SFT", "STF", None))
 
     def test_stf_homologado_vira_sft_so_com_enquadramento_fiscal_e_cargo_compativel(self):
         preambulo = C.normalizar("DO GRUPO STF AUDITOR FISCAL TRIBUTARIO ESTADUAL")
         self.assertEqual(C.avaliar_grupo(preambulo, cargos=["AUDITOR FISCAL TRIBUTARIO"])[:2], ("SFT", "STF"))   # registro real
-        self.assertIsNone(C.avaliar_grupo(C.normalizar("DO GRUPO STF"), cargos=["TECNICO ADMINISTRATIVO"])[0])   # cargo incompatível
+        self.assertEqual(C.avaliar_grupo(C.normalizar("DO GRUPO STF"), cargos=["TECNICO ADMINISTRATIVO"])[0], "SFT")   # D-53
 
     def test_ato_real_fica_sem_grupo_e_com_pendencia(self):
         texto = ("RESENHA Nº 524/2026 - DEREH/GS/SEAD O SECRETARIO DE ESTADO DA ADMINISTRACAO DEFERIU os Processos de "
@@ -73,26 +71,22 @@ class TesteSemHomologacao(unittest.TestCase):
             resultado = classificar([(1, texto)], "arquivo-de-teste")
         self.assertEqual(len(resultado.atos), 1)
         ato = resultado.atos[0]
-        self.assertIsNone(ato.grupo)
-        self.assertEqual(ato.grupo_expressao, "TEC. ADM")
+        self.assertEqual((ato.grupo, ato.grupo_expressao), ("AST", "TEC. ADM"))   # D-53
 
 
 class TesteComHomologacao(unittest.TestCase):
     @C.homologacoes_temporarias("TEC. ADM")
-    def test_tec_adm_sem_cargos_nao_e_presumido_ast(self):
+    def test_tec_adm_sem_cargos_e_ast(self):   # D-53: o grupo do ato basta
         codigo, _, pendencia = C.avaliar_grupo(C.normalizar("DO GRUPO TEC. ADM."))
-        self.assertIsNone(codigo)
-        self.assertIsNotNone(pendencia)
+        self.assertEqual((codigo, pendencia), ("AST", None))
 
     @C.homologacoes_temporarias("TEC. ADM")
     def test_tec_adm_com_cargo_compativel_normaliza(self):
         self.assertEqual(C.avaliar_grupo(C.normalizar("DO GRUPO TEC. ADM."), cargos=CARGOS_AST)[:2], ("AST", "TEC. ADM"))
 
     @C.homologacoes_temporarias("TEC. ADM")
-    def test_cargo_misto_ou_desconhecido_fica_pendente(self):
-        for cargos in (["TECNICO ADMINISTRATIVO", "ENGENHEIRO CIVIL"], ["ASSISTENTE ADMINISTRATIVO"], ["PROFESSOR"]):
-            with self.subTest(cargos=cargos):
-                self.assertIsNone(C.avaliar_grupo(C.normalizar("DO GRUPO TEC. ADM."), cargos=cargos)[0])
+    def test_outro_grupo_no_mesmo_ato_continua_ambiguo(self):
+        self.assertIsNone(C.avaliar_grupo(C.normalizar("DO GRUPO TEC. ADM. E MAG"), cargos=["PROFESSOR"])[0])
 
     def test_homologacao_temporaria_e_restaurada(self):
         with C.homologacoes_temporarias("TEC. ADM"):
@@ -131,3 +125,61 @@ class TesteRegistroDeHomologacoes(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TesteRegrasDaResponsavelD53(unittest.TestCase):
+    """03/12/2026, por escrito: TEC ADM/TECNICO ADMINISTRATIVO/TECNICO ADM = AST; STF = SFT;
+    Lei nº 12.455/2022 = GPC; EDUCAÇÃO = MAG. Valem também para o que já está guardado sem grupo."""
+
+    def test_equivalencias_diretas(self):
+        casos = {"TEC. ADM": "AST", "TEC ADM": "AST", "TECNICO ADMINISTRATIVO": "AST", "TÉCNICO ADM": "AST",
+                 "TEC-ADM": "AST", "STF": "SFT", "LEI Nº 12.455/2022": "GPC", "12.455": "GPC", "EDUCAÇÃO": "MAG"}
+        for exp, esperado in casos.items():
+            with self.subTest(exp=exp):
+                self.assertEqual(C.grupo_efetivo(None, exp), esperado)
+
+    def test_dois_grupos_ou_supremo_nao_viram_grupo(self):
+        self.assertIsNone(C.grupo_efetivo(None, "LEI NO 8.427/07 | ACI"))
+        self.assertIsNone(C.grupo_efetivo(None, "SUPREMO TRIBUNAL FEDERAL"))
+        self.assertIsNone(C.grupo_efetivo(None, None))
+
+    def test_grupo_lido_vale_antes_da_equivalencia(self):
+        self.assertEqual(C.grupo_efetivo("MAG", "TEC. ADM"), "MAG")
+
+    def test_preambulo_da_lei_12455_e_da_educacao(self):
+        self.assertEqual(C.identificar_grupo(C.normalizar("NOS TERMOS DA LEI Nº 12.455/2022"))[0], "GPC")
+        self.assertEqual(C.identificar_grupo(C.normalizar("DO GRUPO EDUCAÇÃO"))[0], "MAG")
+
+    def test_pendencia_antiga_de_grupo_e_reconhecida(self):
+        for _, _, texto in C.EXPRESSOES_SEM_GRUPO:
+            self.assertTrue(C.pendencia_de_grupo(texto))
+        self.assertFalse(C.pendencia_de_grupo("matrícula fora do padrão"))
+
+
+class TesteGrupoEspecialSemPccr(unittest.TestCase):
+    """03/12/2026: o Grupo Especial (entrada pela Constituição) não tem PCCR; pode ter pedido indeferido.
+    Deferido em ESP é suspeito e vai para conferência."""
+
+    def _linha(self, resultado):
+        return {"processo": "SAD-PSE-2026/90001", "matricula": "900001-1", "servidor": "PESSOA FICTICIA",
+                "cargo": "AGENTE", "resultado": resultado, "eixo": C.PROGRESSAO, "modalidade": C.VERTICAL,
+                "grupo": "ESP", "grupo_expressao": "GRUPO ESPECIAL", "subcategoria": None, "metodo": "",
+                "id": "x", "conflito": None, "pendencias": "[]", "detalhe": "{}"}
+
+    def test_deferido_em_esp_gera_alerta_e_indeferido_nao(self):
+        from observatorio.operacao import csv_diario
+        alerta = "grupo ESP sem PCCR com progressão deferida"
+        self.assertIn(alerta, csv_diario.alertas(self._linha("DEFERIDO"), set()))
+        self.assertNotIn(alerta, csv_diario.alertas(self._linha("INDEFERIDO"), set()))
+
+
+class TesteGabaritoDaResponsavelSempreVale(unittest.TestCase):
+    def test_linhas_com_nao_na_planilha_ficam_fora_mesmo_sem_a_planilha_na_pasta(self):
+        import tempfile
+        from pathlib import Path
+        from observatorio.operacao import concordancia
+        with tempfile.TemporaryDirectory() as d:
+            fora = concordancia.rejeitadas_na_conferencia(Path(d))
+        self.assertIn("b624b1cc55aaeeccdc5e", fora)   # nº da resenha divergente (204 x 214)
+        self.assertEqual(len(concordancia.REJEITADAS_NO_GABARITO), 5)
+        self.assertTrue(concordancia.REJEITADAS_NO_GABARITO <= fora)

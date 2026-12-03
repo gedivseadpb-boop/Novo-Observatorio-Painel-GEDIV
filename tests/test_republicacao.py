@@ -221,8 +221,8 @@ class TesteTecAdmComCargoTruncado(unittest.TestCase):
         from observatorio.gerencias.gediv import catalogo as C
         pre = "DEFERIU OS PROCESSOS DE PROGRESSAO FUNCIONAL VERTICAL DOS TEC. ADM"
         self.assertEqual(C.avaliar_grupo(pre, cargos=["TECNICO ADMINISTRATIVO", "TECNICO", "TECNICO DMINISTRATIVO"])[0], "AST")
-        self.assertIsNone(C.avaliar_grupo(pre, cargos=["TECNICO ADMINISTRATIVO", "ENGENHEIRO CIVIL"])[0])
-        self.assertIsNone(C.avaliar_grupo(pre, cargos=["TECNICO EM ENFERMAGEM"])[0])
+        self.assertEqual(C.avaliar_grupo(pre, cargos=["TECNICO ADMINISTRATIVO", "ENGENHEIRO CIVIL"])[0], "AST")   # D-53
+        self.assertEqual(C.avaliar_grupo(pre, cargos=["TECNICO EM ENFERMAGEM"])[0], "AST")
 
 
 class TesteCarimboRepublicadoLogoAbaixoDoPubliqueSe(unittest.TestCase):

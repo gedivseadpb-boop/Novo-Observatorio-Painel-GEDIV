@@ -83,7 +83,25 @@ def validar(pacote: dict) -> dict:
     return {"registros": len(pacote["rows"]), "periodo": pacote["periodo"]}
 
 
-def montar(linhas: list[dict], confirmadas: set[str], inicio: date | None, fim: date | None) -> dict:
+def uma_vez(linhas: list[dict]) -> list[dict]:
+    """D-19 entre as duas consultas (conferidas e em conferência): se a republicação ficou numa e o original na outra,
+    a mesma decisão viria duas vezes. Fica só a republicação consolidada (conteúdo corrigido, data do original)."""
+    from ..painel.republicacao import _chave_decisao, _norm
+    por: dict[tuple, list[dict]] = {}
+    for l in linhas:
+        k = (_norm(l.get("tipo")), _norm(l.get("resenha")), _norm(l.get("sufixo")), _chave_decisao(l))
+        if k[1] and k[3] not in ("", "M"):
+            por.setdefault(k, []).append(l)
+    fora: set[int] = set()
+    for ls in por.values():
+        reps = [l for l in ls if l.get("republicada")]
+        if len(ls) > 1 and reps:
+            fora |= {id(l) for l in ls if l is not reps[0]}
+    return [l for l in linhas if id(l) not in fora]
+
+
+def montar(linhas: list[dict], confirmadas: set[str], inicio: date | None, fim: date | None,
+           datas_originais: dict[str, str] | None = None) -> dict:
     from ..painel import adaptador
     datas = sorted({(l.get("data") or "")[:10] for l in linhas if (l.get("data") or "")[:10]})
     inicio = inicio or (date.fromisoformat(datas[0]) if datas else date.today())
@@ -92,6 +110,9 @@ def montar(linhas: list[dict], confirmadas: set[str], inicio: date | None, fim: 
     for l in linhas:
         r = adaptador.backend_para_frontend_linha(l)
         d = (r.get("date") or "")[:10]
+        original = (datas_originais or {}).get(r.get("id"))
+        if original and d and original < d:          # republicada: vale a data da 1ª publicação (conferida por ela)
+            d = original
         if not d or not inicio <= date.fromisoformat(d) <= fim:
             continue
         if r.get("natureza") != "original" or r.get("validation") == "rejeitado":
@@ -142,7 +163,7 @@ def exportar(dados, inicio: date | None, fim: date | None, saida) -> dict:
                     linhas.append(l)
     finally:
         banco.fechar()
-    pacote = montar(linhas, confirmadas, inicio, fim)
+    pacote = montar(uma_vez(linhas), confirmadas, inicio, fim, concordancia.datas_da_primeira_publicacao(pasta))
     resumo = validar(pacote)
     destino = Path(saida)
     destino.parent.mkdir(parents=True, exist_ok=True)

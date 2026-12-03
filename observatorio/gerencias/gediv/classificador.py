@@ -501,6 +501,14 @@ PAT_CLASSE_DESTINO_ISOLADA = re.compile(
 )
 PAT_NIVEIS_ROMANOS = re.compile(r"(?:^|\s)([IVX]{1,4})\s+([IVX]{1,4})$")
 PAT_NIVEIS_NUMERADOS = re.compile(r"(?:^|\s)(NIVEL\s*\d{1,2})\s+(NIVEL\s*\d{1,2})$")
+# Progressão HORIZONTAL (mudança de NÍVEL dentro da mesma classe; a VERTICAL muda de CLASSE). Na Polícia Civil o DOE
+# publica "NÍVEL 1 NÍVEL 2" (Lei 12.455/2022: 5 níveis, I a V, um por vez). Em tabela dentro de imagem o OCR troca o
+# algarismo por letra parecida (DOE 05/09/2026: "NÍVELI NÍVELZ" = 1 → 2, "NÍVEL4 NÍVELS" = 4 → 5).
+PAT_NIVEIS_OCR = re.compile(r"(?:^|\s)NIVE[L1I]\s*(?:[-,.=]\s*)?([0-9IZSL])\s+(?:[-,.=]\s+)?NIVE[L1I]\s*(?:[-,.=]\s*)?([0-9IZSL])$")
+_DIGITO_DO_OCR = {"I": 1, "L": 1, "Z": 2, "S": 5}
+# Último nível de referência de cada PCCR (só onde a lei foi lida): Polícia Civil, GPC = V (Lei 12.455/2022, art. 5º);
+# Polícia Penal, GAJ = VII, classes A a E (Lei 11.359/2019, art. 5º). Nível acima disso não existe: vai para conferir.
+NIVEL_MAXIMO_POR_GRUPO = {"GPC": 5, "GAJ": 7}
 
 
 def _limpar_bordas(texto: str) -> str:
@@ -678,6 +686,17 @@ def _evolucao(cauda: str, eixo, modalidade, subcategoria) -> tuple[str, dict]:
                     detalhe["nivel_publicado"] = f"{bruto[0]} → {bruto[1]}"        # o texto como saiu no DOE
                 observacoes = _observar_evolucao(a, p, _ROMANOS)
                 return cauda[:niveis.start()].strip(), {**detalhe, **({"observacoes": observacoes} if observacoes else {})}
+            ocr = PAT_NIVEIS_OCR.search(cauda)
+            if ocr:
+                # Só aceita a troca letra→algarismo quando o resultado é o nível SEGUINTE (n → n+1, 1 a 10), que é como a
+                # progressão horizontal anda; qualquer outra leitura ("NÍVEL3 NÍVELS", "NÍVEL?") continua para conferir.
+                lido = [int(g) if g.isdigit() else _DIGITO_DO_OCR[g] for g in ocr.groups()]
+                if 1 <= lido[0] <= 10 and lido[1] == lido[0] + 1:
+                    a, p = (_ROMANO_POR_NUMERO[n] for n in lido)
+                    return cauda[:ocr.start()].strip(), {
+                        "nivel_anterior": a, "nivel_atual": p, "nivel_publicado": f"NIVEL {lido[0]} → NIVEL {lido[1]}",
+                        "observacoes": [f"algarismo lido pelo OCR como letra ('{ocr.group(0).strip()}'); "
+                                        f"confirmado por ser o nível seguinte"]}
             if classes and classes.group(1) in _CLASSES and classes.group(2) in _CLASSES:
                 return cauda[:classes.start()].strip(), {"evolucao_lida": f"{classes.group(1)} {classes.group(2)}",
                                                          "observacoes": ["progressão HORIZONTAL publicada com classes, não níveis; "
@@ -933,6 +952,9 @@ def _decisoes(ato: Ato, corpo: list[Linha], chave_arquivo: str) -> list[Decisao]
                     else:
                         servidor = _limpar_servidor(limpo) if limpo else None
         pendencias = []
+        maximo = NIVEL_MAXIMO_POR_GRUPO.get(ato.grupo or "")
+        if maximo and any(_ROMANOS.get(detalhe.get(k) or "", 0) > maximo for k in ("nivel_anterior", "nivel_atual")):
+            pendencias.append(f"nível acima do último do PCCR do grupo {ato.grupo} ({_ROMANO_POR_NUMERO[maximo]}); conferir no PDF")
         if nivel_ilegivel:
             pendencias.append(f"nível publicado, mas lido com falha (\"{nivel_ilegivel.strip()[:40]}\"); conferir no PDF")
         if nome_partido:

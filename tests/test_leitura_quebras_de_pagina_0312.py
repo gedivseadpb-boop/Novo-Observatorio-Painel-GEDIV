@@ -122,3 +122,36 @@ class TesteGradeDeTabelaNaImagem(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def _horizontal_gpc(num: str, linhas: list[str]) -> str:
+    return (
+        CABECALHO
+        + f"RESENHA Nº {num} - DEREH/GS/SEAD EXPEDIENTE DO DIA: 05-09-2099\n"
+        "O SECRETARIO DE ESTADO DA ADMINISTRACAO DEFERIU os Processos de PROGRESSAO FUNCIONAL HORIZONTAL do Grupo GPC\n"
+        "Processo Matricula Nome Cargo Nivel Anterior Nivel Atual\n"
+        + "\n".join(linhas)
+        + "\nPUBLIQUE-SE\n"
+    )
+
+
+class TesteNivelDaPoliciaCivilLidoPeloOcr(unittest.TestCase):
+    """Progressão HORIZONTAL muda o NÍVEL (na Polícia Civil, I a V, um por vez; Lei 12.455/2022)."""
+
+    def _decisoes(self, linhas):
+        return classificar([(1, _horizontal_gpc("950/2099", linhas))], "arq-950").decisoes
+
+    def test_letra_no_lugar_do_algarismo_e_aceita_quando_e_o_nivel_seguinte(self):
+        d = self._decisoes(["SSP-OFI-2099-90501 950.951-1 PESSOA FICTICIA OCR Investigador de Policia Civil NIVELI NIVELZ"])[0]
+        self.assertEqual((d.detalhe["nivel_anterior"], d.detalhe["nivel_atual"]), ("I", "II"))
+        self.assertEqual(d.detalhe["nivel_publicado"], "NIVEL 1 → NIVEL 2")
+        self.assertFalse(d.detalhe.get("pendencias"))
+
+    def test_leitura_que_pula_nivel_continua_para_conferir(self):
+        d = self._decisoes(["SSP-OFI-2099-90502 950.952-2 PESSOA FICTICIA PULO Investigador de Policia Civil NIVEL3 NIVELS"])[0]
+        self.assertNotIn("nivel_atual", d.detalhe)
+        self.assertIn("lido com falha", " ".join(d.detalhe["pendencias"]))
+
+    def test_nivel_acima_do_ultimo_da_policia_civil_vai_para_conferir(self):
+        d = self._decisoes(["SSP-OFI-2099-90503 950.953-3 PESSOA FICTICIA ALTO Investigador de Policia Civil NIVEL 5 NIVEL 6"])[0]
+        self.assertIn("último do PCCR do grupo GPC", " ".join(d.detalhe["pendencias"]))

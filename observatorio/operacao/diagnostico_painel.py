@@ -219,6 +219,10 @@ def diagnosticar(dados: str | Path, fim: date | None = None) -> dict:
     retidas = {r["id"] for r in etapa if r["id"] not in confirmadas}
     etapa = [r for r in etapa if r["id"] in confirmadas]
     funil["confirmadas pelas leituras = vão para o site"] = len(etapa)
+    invalida = concordancia.leitura_invalida(arq)
+    leitura_invalida = {"soltas_na_base": len(invalida["soltas"]),
+                        "soltas_no_funil": sum(r["id"] in invalida["soltas"] for r in etapa),
+                        "paginas_por_leitor": invalida["paginas_por_leitor"]}
 
     site = PUB.montar(linhas, confirmadas, INICIO, fim)["rows"]          # exatamente o que o site recebe
     prog = [r for r in site if r.get("axis") == "progressao"]
@@ -252,7 +256,8 @@ def diagnosticar(dados: str | Path, fim: date | None = None) -> dict:
         "cobertura": cobertura(arq, INICIO, fim), "funil": funil, "rotinas": rotinas(pasta),
         "fora_dos_2_eixos_por_eixo": dict(eixo_fora), "nao_originais": dict(nao_original), "rejeitadas_nos_2_eixos": rejeit,
         "retidas_por_motivo": dict(_motivos_retencao(arq, retidas).most_common()),
-        "retencao": retencao_detalhe(pasta, retidas, {r["id"]: (r.get("date") or "") for r in no_periodo}),
+        "retencao": dict(retencao_detalhe(pasta, retidas, {r["id"]: (r.get("date") or "") for r in no_periodo}),
+                         leitura_invalida_da_pagina=leitura_invalida),
         "campos_vazios_no_site": faltando, "decisoes_no_site": len(site),
         "mesma_pessoa_eixo_resenha_repetida": {"casos": sum(n - 1 for n in chaves.values() if n > 1), "resenhas": repetidas[:30]},
         "processos_em_mais_de_uma_decisao": sum(1 for n in processos.values() if n > 1),
@@ -328,6 +333,13 @@ def texto(rel: dict) -> str:
         add("   Leitores que falharam juntos:")
         for k, v in d["leitores_que_falharam_juntos"].items():
             add(f"     {v:>5}  {k}")
+        li = d.get("leitura_invalida_da_pagina")
+        if li:
+            pags = li["paginas_por_leitor"]
+            add(f"   Leitura inválida da página (só pypdf/pdfium/pdftotext, OCR nunca é descartado): "
+                f"{li['soltas_no_funil']} decisões vão ao site só por esta regra ({li['soltas_na_base']} soltas na base); "
+                f"leitor inválido: "
+                + ("; ".join(f"{k} em {v} página(s)" for k, v in pags.items()) or "nenhum"))
     add("")
     add("8. ROTINA AUTOMÁTICA (últimas execuções)")
     for r in rel.get("rotinas", []) or [{"quando": "nenhuma execução registrada", "codigo": "", "site": "", "etapas": []}]:

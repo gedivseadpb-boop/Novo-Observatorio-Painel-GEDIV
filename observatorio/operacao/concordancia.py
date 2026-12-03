@@ -298,7 +298,8 @@ def confirmadas_simuladas(banco_caminho: str | Path, ignorar: tuple[str, ...] | 
                           ) -> set[str] | None:
     """SIMULAÇÃO (não muda nada no banco nem no painel): quais decisões seriam confirmadas se os leitores em
     ``ignorar`` não votassem. Continua exigindo MINIMO_LEITURAS, todos os outros leitores achando os 3 campos e
-    nenhum alerta de regra. Serve só para medir, com a amostra, se a troca manteria o erro 0."""
+    nenhum alerta de regra. Serve só para medir, com a amostra, se a troca manteria o erro 0. A regra da leitura
+    inválida da página vale aqui como no painel: parte de ``confirmadas`` e também a soma ao ``ignorar``."""
     base = confirmadas(banco_caminho)
     if base is None:
         return None
@@ -306,6 +307,8 @@ def confirmadas_simuladas(banco_caminho: str | Path, ignorar: tuple[str, ...] | 
     with closing(sqlite3.connect(f"file:{Path(banco_caminho).as_posix()}?mode=ro", uri=True)) as con:
         if not con.execute("SELECT 1 FROM sqlite_master WHERE name = 'consenso'").fetchone():
             return resultado
+        invalidos, pagina_de = _leitores_invalidos_por_pagina(con)
+        por_campo = ignorar if isinstance(ignorar, dict) else {c: ignorar for c in CAMPOS}
         for decisao_id, leitores, bruto in con.execute(
                 "SELECT decisao_id, leitores, divergencias FROM consenso WHERE versao = ? AND situacao = 'DIVERGENTE'",
                 (VERSAO,)):
@@ -315,7 +318,10 @@ def confirmadas_simuladas(banco_caminho: str | Path, ignorar: tuple[str, ...] | 
                 continue
             if any(c not in CAMPOS for c in div):
                 continue
-            por_campo = ignorar if isinstance(ignorar, dict) else {c: ignorar for c in CAMPOS}
+            invalidos_aqui = invalidos.get(pagina_de.get(decisao_id), set())
+            if invalidos_aqui and _solta_sem_leitores_invalidos(div, nomes, invalidos_aqui, por_campo):
+                resultado.add(decisao_id)
+                continue
             if any(n not in por_campo.get(campo, ()) for campo, falhas in div.items() for n in falhas):
                 continue
             sempre = set.intersection(*(set(por_campo.get(c, ())) for c in CAMPOS))   # leitor que não vota em nada
@@ -385,25 +391,111 @@ def _barradas_pela_resenha(con, ids: set[str]) -> set[str]:
     return barradas
 
 
+# Regra da leitura inválida da página (03/12/2026). Na base real, milhares de decisões ficam DIVERGENTES nos três
+# campos ao mesmo tempo porque UM leitor devolveu, para a página inteira, um texto que não serve (página errada, mapa de
+# fonte quebrado, ordem embaralhada) e por isso não acha valor nenhum de decisão nenhuma da página. Esse leitor pode ser
+# declarado inválido NAQUELA página, e só ali, se em TODAS as decisões da página que têm valores (pelo menos 2) ele
+# falhou em TODOS os campos. Só podem ser declarados inválidos os leitores da CAMADA DE TEXTO (pypdf, pdfium, pdftotext):
+# os três leem a mesma camada de texto do PDF, então não são independentes entre si, e um deles errar sozinho a página
+# toda é defeito daquele leitor. O OCR (ocr, ocr_psm6) lê a IMAGEM da página e é a única conferência independente: se o
+# OCR não acha nada, pode ser a própria camada de texto que está errada (erro de mapa de fonte), e aí quem está certo é
+# ele. Por isso o OCR NUNCA é descartado, e o leitor principal também não (é o texto gravado de onde os valores saíram).
+# Além disso, a decisão só é solta se o OCR (imagem) tiver lido a página e achado todos os campos.
+LEITORES_DESCARTAVEIS = tuple(LEITORES_TEXTO)
+_SEM_VALORES = ("INCOMPLETA", "SEM_PDF", "POUCAS_LEITURAS")
+
+
+def _leitores_invalidos_por_pagina(con) -> tuple[dict[tuple, set[str]], dict[str, tuple]]:
+    """({(sha256, página): leitores inválidos na página}, {decisão: (sha256, página)}). Calculado só com as linhas já
+    gravadas em ``consenso`` (versão atual, decisão vigente), sem reler nada."""
+    paginas: dict[tuple, list] = {}
+    pagina_de: dict[str, tuple] = {}
+    for decisao_id, sha, pagina, situacao, bruto in con.execute(
+            "SELECT c.decisao_id, c.sha256, d.pagina, c.situacao, c.divergencias FROM consenso c "
+            "JOIN decisao d ON d.id = c.decisao_id WHERE c.versao = ? AND d.vigente = 1", (VERSAO,)):
+        chave = (sha, pagina)
+        pagina_de[decisao_id] = chave
+        if situacao in _SEM_VALORES:
+            continue
+        try:
+            div = json.loads(bruto or "{}")
+        except ValueError:
+            div = None                                      # ilegível: a página não serve de prova
+        paginas.setdefault(chave, []).append(div if isinstance(div, dict) else None)
+    invalidos: dict[tuple, set[str]] = {}
+    for chave, divs in paginas.items():
+        if len(divs) < 2 or any(d is None for d in divs):    # uma decisão só não é prova suficiente
+            continue
+        ruins = set(LEITORES_DESCARTAVEIS)
+        for div in divs:
+            presentes = [c for c in CAMPOS if "ausente" not in (div.get(c) or [])]
+            if not presentes:
+                ruins = set()
+                break
+            ruins &= {n for n in LEITORES_DESCARTAVEIS if all(n in (div.get(c) or []) for c in presentes)}
+        if ruins:
+            invalidos[chave] = ruins
+    return invalidos, pagina_de
+
+
+def _solta_sem_leitores_invalidos(div: dict, nomes: list, invalidos: set[str], isentos: dict) -> bool:
+    """Decisão DIVERGENTE que passa quando os leitores inválidos da página saem da votação: nenhum outro leitor falhou
+    (fora a isenção de ``isentos``), nenhuma chave fora dos 3 campos (ex.: "regras"), o OCR leu a página e sobram
+    pelo menos MINIMO_LEITURAS leituras."""
+    invalidos = set(invalidos) & set(LEITORES_DESCARTAVEIS)        # trava dupla: OCR e principal nunca saem
+    if not div or not invalidos or any(c not in CAMPOS for c in div):
+        return False
+    if any(n not in invalidos and n not in isentos.get(campo, ()) for campo, falhas in div.items() for n in falhas):
+        return False
+    if "ocr" not in nomes:
+        return False
+    return len([n for n in nomes if n not in invalidos]) >= MINIMO_LEITURAS
+
+
+def _avaliar(con) -> tuple[set[str], set[str], dict[tuple, set[str]]]:
+    """(confirmadas antes da trava D-45, soltas só pela regra da leitura inválida, leitores inválidos por página)."""
+    ids = {r[0] for r in con.execute(
+        "SELECT decisao_id FROM consenso WHERE versao = ? AND (situacao = 'CONFIRMADA' OR ia_situacao = 'CONFIRMADA_REANALISE')",
+        (VERSAO,))}
+    invalidos, pagina_de = _leitores_invalidos_por_pagina(con)
+    soltas = set()
+    for decisao_id, leitores, bruto in con.execute(
+            "SELECT decisao_id, leitores, divergencias FROM consenso WHERE versao = ? AND situacao = 'DIVERGENTE' "
+            "AND ia_situacao IS NULL", (VERSAO,)):
+        try:
+            div, nomes = json.loads(bruto or "{}"), json.loads(leitores or "[]")
+        except ValueError:
+            continue
+        if div and all(c in NAO_VOTA_EM and all(n in NAO_VOTA_EM[c] for n in falhas) for c, falhas in div.items()) \
+                and len(nomes) >= MINIMO_LEITURAS:
+            ids.add(decisao_id)
+            continue
+        invalidos_aqui = invalidos.get(pagina_de.get(decisao_id), set())
+        if invalidos_aqui and isinstance(div, dict) and isinstance(nomes, list) \
+                and _solta_sem_leitores_invalidos(div, nomes, invalidos_aqui, NAO_VOTA_EM):
+            soltas.add(decisao_id)
+    return ids | soltas, soltas, invalidos
+
+
 def confirmadas(banco_caminho: str | Path) -> set[str] | None:
-    """Ids das decisões que vão ao painel: consenso das leituras (regra 1.1) ou da reanálise, e nº da resenha
-    coerente com a página. None se a conferência nunca rodou."""
+    """Ids das decisões que vão ao painel: consenso das leituras (regra 1.1, leitura inválida da página) ou da
+    reanálise, e nº da resenha coerente com a página. None se a conferência nunca rodou."""
     with closing(sqlite3.connect(f"file:{Path(banco_caminho).as_posix()}?mode=ro", uri=True)) as con:
         if not con.execute("SELECT 1 FROM sqlite_master WHERE name = 'consenso'").fetchone():
             return None
         if not con.execute("SELECT 1 FROM consenso LIMIT 1").fetchone():
             return None
-        ids = {r[0] for r in con.execute(
-            "SELECT decisao_id FROM consenso WHERE versao = ? AND (situacao = 'CONFIRMADA' OR ia_situacao = 'CONFIRMADA_REANALISE')",
-            (VERSAO,))}
-        for decisao_id, leitores, bruto in con.execute(
-                "SELECT decisao_id, leitores, divergencias FROM consenso WHERE versao = ? AND situacao = 'DIVERGENTE' "
-                "AND ia_situacao IS NULL", (VERSAO,)):
-            try:
-                div, nomes = json.loads(bruto or "{}"), json.loads(leitores or "[]")
-            except ValueError:
-                continue
-            if div and all(c in NAO_VOTA_EM and all(n in NAO_VOTA_EM[c] for n in falhas) for c, falhas in div.items()) \
-                    and len(nomes) >= MINIMO_LEITURAS:
-                ids.add(decisao_id)
+        ids, _, _ = _avaliar(con)
         return ids - _barradas_pela_resenha(con, ids)
+
+
+def leitura_invalida(banco_caminho: str | Path) -> dict:
+    """Só contagens, para o diagnóstico: decisões que a regra da leitura inválida solta (já passadas pela trava
+    D-45) e em quantas páginas cada leitor foi declarado inválido. Nenhum valor lido."""
+    with closing(sqlite3.connect(f"file:{Path(banco_caminho).as_posix()}?mode=ro", uri=True)) as con:
+        if not con.execute("SELECT 1 FROM sqlite_master WHERE name = 'consenso'").fetchone():
+            return {"soltas": set(), "paginas_por_leitor": {}}
+        _, soltas, invalidos = _avaliar(con)
+        soltas = soltas - _barradas_pela_resenha(con, soltas)
+    por_leitor = Counter(n for ruins in invalidos.values() for n in ruins)
+    return {"soltas": soltas, "paginas_por_leitor": dict(sorted(por_leitor.items()))}

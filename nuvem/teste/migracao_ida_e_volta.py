@@ -6,8 +6,10 @@ O registro é público: só OK/FALHOU e contagens.
 """
 import os
 import sqlite3
+from contextlib import closing
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]
@@ -39,7 +41,7 @@ migracao.PARTE = 200_000                                  # força mais de uma p
 with tempfile.TemporaryDirectory() as tmp:
     dados = Path(tmp) / "dados"
     dados.mkdir()
-    with sqlite3.connect(dados / "observatorio.sqlite3") as con:
+    with closing(sqlite3.connect(dados / "observatorio.sqlite3")) as con, con:
         con.execute("CREATE TABLE t (v)")
         con.executemany("INSERT INTO t VALUES (?)", [(os.urandom(48).hex(),) for _ in range(9000)])
     pacote = Path(tmp) / "pacote.tar.gz"
@@ -48,11 +50,17 @@ with tempfile.TemporaryDirectory() as tmp:
     man = migracao.enviar_do_computador(pacote, ns, CF._wrangler)
     marca("computador enviou em partes (wrangler)", man["partes"] > 1, f"{man['partes']} partes")
     marca("nuvem importou para o Drive", migracao.importar_para_drive() == "IMPORTADA")
-    marca("nada ficou na Cloudflare", migracao._valor(conta, ns, migracao._manifesto_chave()) is None
-          and migracao._valor(conta, ns, migracao._parte_chave(0)) is None)
+    # A Cloudflare pode continuar mostrando uma chave apagada por até 60 segundos (cópias em cache).
+    for _ in range(12):
+        sumiu = (migracao._valor(conta, ns, migracao._manifesto_chave()) is None
+                 and migracao._valor(conta, ns, migracao._parte_chave(0)) is None)
+        if sumiu:
+            break
+        time.sleep(10)
+    marca("nada ficou na Cloudflare", sumiu)
     volta = Path(tmp) / "volta"
     estado.baixar(volta)
-    with sqlite3.connect(volta / "observatorio.sqlite3") as con:
+    with closing(sqlite3.connect(volta / "observatorio.sqlite3")) as con:
         n = con.execute("SELECT COUNT(*) FROM t").fetchone()[0]
     marca("base do Drive igual à enviada", n == 9000, f"{n} linhas")
     marca("segunda leitura não importa de novo", migracao.importar_para_drive() == "SEM_PACOTE")

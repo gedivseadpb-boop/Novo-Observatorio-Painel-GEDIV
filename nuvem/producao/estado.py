@@ -22,6 +22,7 @@ import sqlite3
 import sys
 import tarfile
 import tempfile
+from contextlib import closing
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -62,7 +63,7 @@ def localizar() -> dict:
 
 
 def _conferir_banco(caminho: Path) -> None:
-    with sqlite3.connect(f"file:{caminho.as_posix()}?mode=ro", uri=True) as con:
+    with closing(sqlite3.connect(f"file:{caminho.as_posix()}?mode=ro", uri=True)) as con:
         if con.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
             raise ErroEstado("a base não passou na verificação de integridade")
 
@@ -79,7 +80,12 @@ def baixar(pasta: Path) -> str:
         pacote.extractall(pasta, filter="data")
     _conferir_banco(pasta / BANCO)
     print(f"base baixada: versão {info['version']}, {(pasta / BANCO).stat().st_size / 1_048_576:.1f} MB", file=sys.stderr)
-    return str(info["version"])
+    return _marca(info)
+
+
+def _marca(info: dict) -> str:
+    """Identifica o CONTEÚDO do arquivo (a "versão" do Drive também sobe sem mudança de conteúdo)."""
+    return str(info.get("md5Checksum") or info["version"])
 
 
 def empacotar(pasta: Path, destino: Path) -> int:
@@ -92,8 +98,8 @@ def empacotar(pasta: Path, destino: Path) -> int:
                 continue
             if item.suffix == ".sqlite3":
                 copia = Path(tmp) / item.name
-                with sqlite3.connect(item) as origem, sqlite3.connect(copia) as alvo:
-                    origem.backup(alvo)
+                with closing(sqlite3.connect(item)) as origem, closing(sqlite3.connect(copia)) as alvo:
+                    origem.backup(alvo)             # fecha as conexões: no Windows, arquivo aberto não sai
                 pacote.add(copia, arcname=relativo)
                 copia.unlink()
             else:
@@ -127,7 +133,7 @@ def gravar_conteudo(id_arquivo: str, compactado: Path) -> None:
 
 def subir(pasta: Path, versao_baixada: str) -> str:
     info = localizar()
-    if str(info["version"]) != versao_baixada:
+    if _marca(info) != versao_baixada:
         raise ErroEstado("a base no Drive mudou durante esta execução; nada foi regravado")
     with tempfile.TemporaryDirectory() as tmp:
         compactado = Path(tmp) / NOME_NO_DRIVE
@@ -135,7 +141,7 @@ def subir(pasta: Path, versao_baixada: str) -> str:
         gravar_conteudo(info["id"], compactado)
     final = localizar()
     print(f"base regravada: {tamanho / 1_048_576:.1f} MB compactados, versão {final['version']}", file=sys.stderr)
-    return str(final["version"])
+    return _marca(final)
 
 
 def principal(argv: list[str]) -> int:

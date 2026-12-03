@@ -15,6 +15,7 @@ import os
 import sqlite3
 import sys
 import tempfile
+from contextlib import closing
 import urllib.parse
 import urllib.request
 from datetime import datetime
@@ -68,7 +69,7 @@ def _atualizar_planilhas(pasta_painel: Path) -> list[str]:
 
 
 def _contagens(pasta: Path) -> dict:
-    with sqlite3.connect(f"file:{(pasta / estado.BANCO).as_posix()}?mode=ro", uri=True) as con:
+    with closing(sqlite3.connect(f"file:{(pasta / estado.BANCO).as_posix()}?mode=ro", uri=True)) as con:
         um = lambda sql: int(con.execute(sql).fetchone()[0] or 0)  # noqa: E731
         return {"edicoes": um("SELECT COUNT(*) FROM publicacao WHERE estado = 'BAIXADA'"),
                 "ultima_edicao": con.execute("SELECT MAX(data_publicacao) FROM publicacao").fetchone()[0],
@@ -135,5 +136,14 @@ def principal() -> int:
     return 0 if codigo in (SUCESSO, PENDENCIAS) else 1
 
 
+def _principal_com_aviso() -> int:
+    """As mensagens destes erros são do próprio programa (sem dados): podem aparecer no registro público."""
+    try:
+        return principal()
+    except (estado.ErroEstado, migracao.ErroMigracao) as erro:
+        print(f"FALHOU: {erro}", flush=True)
+        return 1
+
+
 if __name__ == "__main__":
-    sys.exit(principal())
+    sys.exit(_principal_com_aviso())

@@ -1,6 +1,7 @@
 """Passagem da base do computador para a nuvem pela Cloudflare: em partes, conferida, gravada no Drive e apagada."""
 import os
 import sqlite3
+from contextlib import closing
 import sys
 import tempfile
 import unittest
@@ -37,7 +38,7 @@ class _KVFalso:
 
 def _base(pasta: Path) -> None:
     pasta.mkdir(parents=True)
-    with sqlite3.connect(pasta / "observatorio.sqlite3") as con:
+    with closing(sqlite3.connect(pasta / "observatorio.sqlite3")) as con, con:
         con.execute("CREATE TABLE t (v)")
         con.executemany("INSERT INTO t VALUES (?)", [(os.urandom(64).hex(),) for _ in range(3000)])
 

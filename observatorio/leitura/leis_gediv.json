@@ -1,0 +1,281 @@
+{
+ "fonte": "Texto das resenhas da GEDIV publicadas no Diário Oficial do Estado da Paraíba (DOE-PB), edições de janeiro a dezembro de 2026, lidas pelo robô. Só entram leis citadas pelo menos 2 vezes e com o ano escrito no próprio Diário.",
+ "gerado_em": "2026-12-03",
+ "leis": [
+  {
+   "chave": "LEI 13099",
+   "ano": 2024,
+   "eixos": [
+    "PROGRESSAO",
+    "TEMPO_SERVICO"
+   ],
+   "modalidades": {
+    "ABONO_PERMANENCIA": 22,
+    "VERTICAL": 183,
+    "HORIZONTAL": 98,
+    "-": 3
+   },
+   "carreiras_citadas": [
+    "GRUPO MAG.",
+    "GRUPO SAUDE"
+   ],
+   "citacoes_no_doe": 306,
+   "primeira_citacao": "2026-01-07",
+   "ultima_citacao": "2026-11-11"
+  },
+  {
+   "chave": "LEI 14386",
+   "ano": 2026,
+   "eixos": [
+    "PROGRESSAO"
+   ],
+   "modalidades": {
+    "VERTICAL": 67,
+    "HORIZONTAL": 2
+   },
+   "carreiras_citadas": [],
+   "citacoes_no_doe": 69,
+   "primeira_citacao": "2026-05-05",
+   "ultima_citacao": "2026-11-25"
+  },
+  {
+   "chave": "LEI 11359",
+   "ano": 2019,
+   "eixos": [
+    "PROGRESSAO"
+   ],
+   "modalidades": {
+    "HORIZONTAL": 28,
+    "VERTICAL": 34
+   },
+   "carreiras_citadas": [],
+   "citacoes_no_doe": 62,
+   "primeira_citacao": "2026-01-06",
+   "ultima_citacao": "2026-11-25"
+  },
+  {
+   "chave": "LEI 7419",
+   "ano": 2003,
+   "eixos": [
+    "PROGRESSAO"
+   ],
+   "modalidades": {
+    "HORIZONTAL": 18,
+    "VERTICAL": 43
+   },
+   "carreiras_citadas": [
+    "GRUPO MAG."
+   ],
+   "citacoes_no_doe": 61,
+   "primeira_citacao": "2026-01-13",
+   "ultima_citacao": "2026-11-07"
+  },
+  {
+   "chave": "LEI 13258",
+   "ano": 2024,
+   "eixos": [
+    "PROGRESSAO"
+   ],
+   "modalidades": {
+    "HORIZONTAL": 18,
+    "VERTICAL": 43
+   },
+   "carreiras_citadas": [
+    "GRUPO MAG."
+   ],
+   "citacoes_no_doe": 61,
+   "primeira_citacao": "2026-01-13",
+   "ultima_citacao": "2026-11-07"
+  },
+  {
+   "chave": "LC 58",
+   "ano": 2003,
+   "eixos": [
+    "TEMPO_SERVICO"
+   ],
+   "modalidades": {
+    "TS-04": 19,
+    "TS-03": 25
+   },
+   "carreiras_citadas": [],
+   "citacoes_no_doe": 44,
+   "primeira_citacao": "2026-01-06",
+   "ultima_citacao": "2026-11-10"
+  },
+  {
+   "chave": "LC 142",
+   "ano": 2013,
+   "eixos": [
+    "TEMPO_SERVICO"
+   ],
+   "modalidades": {
+    "ABONO_PERMANENCIA": 36
+   },
+   "carreiras_citadas": [],
+   "citacoes_no_doe": 36,
+   "primeira_citacao": "2026-01-07",
+   "ultima_citacao": "2026-12-02"
+  },
+  {
+   "chave": "LEI 12455",
+   "ano": 2022,
+   "eixos": [
+    "PROGRESSAO"
+   ],
+   "modalidades": {
+    "HORIZONTAL": 29
+   },
+   "carreiras_citadas": [],
+   "citacoes_no_doe": 29,
+   "primeira_citacao": "2026-02-11",
+   "ultima_citacao": "2026-11-07"
+  },
+  {
+   "chave": "LEI 7376",
+   "ano": 2003,
+   "eixos": [
+    "PROGRESSAO"
+   ],
+   "modalidades": {
+    "HORIZONTAL": 20,
+    "VERTICAL": 6
+   },
+   "carreiras_citadas": [
+    "GRUPO SAUDE"
+   ],
+   "citacoes_no_doe": 26,
+   "primeira_citacao": "2026-01-09",
+   "ultima_citacao": "2026-11-05"
+  },
+  {
+   "chave": "LEI 8427",
+   "ano": 2007,
+   "eixos": [
+    "PROGRESSAO"
+   ],
+   "modalidades": {
+    "HORIZONTAL": 5,
+    "VERTICAL": 10
+   },
+   "carreiras_citadas": [],
+   "citacoes_no_doe": 15,
+   "primeira_citacao": "2026-01-09",
+   "ultima_citacao": "2026-11-05"
+  },
+  {
+   "chave": "LEI 8641",
+   "ano": 2008,
+   "eixos": [
+    "PROGRESSAO"
+   ],
+   "modalidades": {
+    "HORIZONTAL": 9,
+    "VERTICAL": 3
+   },
+   "carreiras_citadas": [],
+   "citacoes_no_doe": 12,
+   "primeira_citacao": "2026-01-09",
+   "ultima_citacao": "2026-11-06"
+  },
+  {
+   "chave": "LEI 3815",
+   "ano": 1975,
+   "eixos": [
+    "TEMPO_SERVICO"
+   ],
+   "modalidades": {
+    "ABONO_PERMANENCIA": 8
+   },
+   "carreiras_citadas": [],
+   "citacoes_no_doe": 8,
+   "primeira_citacao": "2026-01-22",
+   "ultima_citacao": "2026-11-05"
+  },
+  {
+   "chave": "LEI 6060",
+   "ano": 1995,
+   "eixos": [
+    "TEMPO_SERVICO"
+   ],
+   "modalidades": {
+    "ABONO_PERMANENCIA": 8
+   },
+   "carreiras_citadas": [],
+   "citacoes_no_doe": 8,
+   "primeira_citacao": "2026-01-22",
+   "ultima_citacao": "2026-11-05"
+  },
+  {
+   "chave": "LEI 8634",
+   "ano": 2008,
+   "eixos": [
+    "PROGRESSAO"
+   ],
+   "modalidades": {
+    "VERTICAL": 5,
+    "HORIZONTAL": 3
+   },
+   "carreiras_citadas": [],
+   "citacoes_no_doe": 8,
+   "primeira_citacao": "2026-02-05",
+   "ultima_citacao": "2026-09-01"
+  },
+  {
+   "chave": "LEI 14407",
+   "ano": 2026,
+   "eixos": [
+    "PROGRESSAO"
+   ],
+   "modalidades": {
+    "VERTICAL": 5
+   },
+   "carreiras_citadas": [],
+   "citacoes_no_doe": 5,
+   "primeira_citacao": "2026-05-12",
+   "ultima_citacao": "2026-09-04"
+  },
+  {
+   "chave": "LEI 11395",
+   "ano": 2019,
+   "eixos": [
+    "PROGRESSAO"
+   ],
+   "modalidades": {
+    "HORIZONTAL": 2
+   },
+   "carreiras_citadas": [],
+   "citacoes_no_doe": 2,
+   "primeira_citacao": "2026-01-07",
+   "ultima_citacao": "2026-09-02"
+  },
+  {
+   "chave": "LEI 7956",
+   "ano": 2006,
+   "eixos": [
+    "PROGRESSAO"
+   ],
+   "modalidades": {
+    "VERTICAL": 2
+   },
+   "carreiras_citadas": [],
+   "citacoes_no_doe": 2,
+   "primeira_citacao": "2026-04-08",
+   "ultima_citacao": "2026-06-10"
+  },
+  {
+   "chave": "LEI 8428",
+   "ano": 2007,
+   "eixos": [
+    "PROGRESSAO"
+   ],
+   "modalidades": {
+    "HORIZONTAL": 1,
+    "VERTICAL": 1
+   },
+   "carreiras_citadas": [],
+   "citacoes_no_doe": 2,
+   "primeira_citacao": "2026-05-12",
+   "ultima_citacao": "2026-09-01"
+  }
+ ]
+}

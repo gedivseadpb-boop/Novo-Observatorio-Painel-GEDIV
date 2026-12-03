@@ -132,6 +132,50 @@ class TesteConfirmacao(unittest.TestCase):
         self.assertEqual(LC.situacao(None, [], leitores, {"regras": ["mesmo processo com outra matrícula"]}), LC.RETIDA_REGRA)
         self.assertEqual(LC.situacao(None, ["processo fora do formato"], leitores, {}), LC.RETIDA_LUPA)
 
+    def test_linha_sem_texto_exige_dois_motores(self):
+        # camada de texto presente, mas não achou nada da linha: Tesseract duas vezes não basta
+        leitores = ["leitor_principal", "pypdf", "pdfium", "ocr", "ocr_psm6"]
+        div = {c: ["pypdf", "pdfium"] for c in LC.CAMPOS}
+        self.assertEqual(LC.situacao(None, [], leitores, div), LC.RETIDA_LEITORES)
+        self.assertEqual(LC.situacao(None, [], leitores + ["paddle"], div), LC.CONFIRMADA)
+        div_p = {c: ["pypdf", "pdfium", "paddle"] for c in LC.CAMPOS}
+        self.assertEqual(LC.situacao(None, [], leitores + ["paddle"], div_p), LC.RETIDA_LEITORES)
+
+    def test_texto_achou_um_campo_e_nao_outro_segura(self):
+        leitores = ["leitor_principal", "pypdf", "ocr", "ocr_psm6", "paddle"]
+        div = {"servidor": ["pypdf"]}
+        self.assertEqual(LC.situacao(None, [], leitores, div), LC.RETIDA_LEITORES)
+
+    def test_segundo_motor_completa_a_imagem(self):
+        leitores = ["leitor_principal", "pypdf", "ocr", "ocr_psm6", "paddle"]
+        div = {"servidor": ["ocr", "ocr_psm6"]}
+        self.assertEqual(LC.situacao(None, [], leitores, div), LC.CONFIRMADA)
+
+
+class TesteSegundoLeitor(unittest.TestCase):
+    def test_votos_so_sim_ou_nao(self):
+        from observatorio.operacao import segundo_leitor as S
+        d = {"processo": "SAD-PSE-2026/10693", "matricula": "161.234-5", "servidor": "MARIA DA SILVA"}
+        texto = "1 MARIA DA SILVA\n161.234-5\nSAD-PSE-2026/10693"
+        self.assertEqual(S.votos_achados(d, texto), {"processo": True, "matricula": True, "servidor": True})
+        self.assertEqual(S.votos_achados(d, "1 MARIADA SILVA 161.234-5")["servidor"], False)
+        self.assertEqual(S.votos_achados({"processo": "", "matricula": "1", "servidor": "A B"}, "A B 1"),
+                         {"matricula": True, "servidor": True})
+
+    def test_mesma_linha_com_blocos(self):
+        from observatorio.operacao import segundo_leitor as S
+        # (x, y do centro, altura, texto): duas linhas da tabela, 40 px de distância
+        blocos = [(10, 100, 20, "1 MARIA DA SILVA"), (400, 100, 20, "161.234-5"), (600, 100, 20, "SAD-PSE-2026/05810"),
+                  (10, 140, 20, "2 JOAO PEREIRA"), (400, 140, 20, "178.111-2"), (600, 140, 20, "SAD-PSE-2026/06810")]
+        certo = {"processo": "SAD-PSE-2026/06810", "matricula": "178.111-2", "servidor": "JOAO PEREIRA"}
+        self.assertTrue(all(S.votos_achados(certo, blocos).values()))
+        # processo que existe na página, mas em OUTRA linha (dígito trocado pela leitura): não confirma
+        errado = dict(certo, processo="SAD-PSE-2026/05810")
+        self.assertFalse(all(S.votos_achados(errado, blocos).values()))
+        LC_ = __import__("observatorio.operacao.lupa_confirmacao", fromlist=["x"])
+        leitores = ["leitor_principal", "pypdf", "pdfium", "ocr", "paddle"]
+        self.assertEqual(LC_.situacao(None, [], leitores, {"matricula": ["paddle"]}), LC_.RETIDA_LEITORES)
+
 
 if __name__ == "__main__":
     unittest.main()

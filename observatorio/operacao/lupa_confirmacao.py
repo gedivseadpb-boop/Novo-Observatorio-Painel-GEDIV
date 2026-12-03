@@ -28,7 +28,9 @@ from ..leitura import lupa as L
 from . import concordancia as K
 
 FAMILIA_TEXTO = {"pypdf", "pdfium", "pdftotext"}
-FAMILIA_IMAGEM = {"ocr", "ocr_psm6"}
+TESSERACT = {"ocr", "ocr_psm6"}
+SEGUNDO_MOTOR = "paddle"                     # segundo motor de OCR (segundo_leitor.py)
+FAMILIA_IMAGEM = TESSERACT | {SEGUNDO_MOTOR}
 CAMPOS = ("processo", "matricula", "servidor")
 REGRAS_QUE_RETEM = ("mesmo processo com outra matrícula", "nome diferente em outra publicação da mesma matrícula",
                     "pendência do classificador")
@@ -42,9 +44,17 @@ SEM_VOTO = "ainda sem conferência das leituras"
 
 def situacao(linha, falhas_estrutura: list[str], leitores: list[str] | None, divergencias: dict | None,
              texto_invalido: set[str] = frozenset()) -> str:
-    """``texto_invalido``: leitores da camada de texto declarados inválidos NAQUELA página pela regra da leitura
-    inválida (concordancia). Se todos os da família de texto caíram, valem só os dois leitores da imagem, e os DOIS
-    têm de concordar."""
+    """Cada campo (processo, matrícula, nome) precisa de duas confirmações independentes:
+
+    - camada de texto funcionando na linha: um leitor da camada de texto E um leitor da imagem a favor;
+    - camada de texto ausente, declarada inválida na página (``texto_invalido``) ou sem achar NENHUM dos três campos
+      da linha: DOIS leitores da imagem a favor (Tesseract nas duas segmentações, ou Tesseract + o segundo motor);
+    - camada de texto presente mas sem achar NENHUM dos três campos da linha (texto do PDF com lixo só naquela
+      linha): os DOIS MOTORES diferentes a favor (Tesseract + o segundo motor), não basta o Tesseract duas vezes.
+
+    Um leitor da camada de texto que acha um campo e não acha outro da mesma linha é divergência real: retém.
+    Se o segundo motor leu a página e NÃO achou algum campo na mesma linha, retém (ele é o único que confere a linha
+    e o único motor diferente do Tesseract, que em página de OCR é o mesmo motor do leitor principal)."""
     if falhas_estrutura:
         return RETIDA_LUPA
     if leitores is None:
@@ -54,19 +64,29 @@ def situacao(linha, falhas_estrutura: list[str], leitores: list[str] | None, div
     if any(r in REGRAS_QUE_RETEM for r in regras):
         return RETIDA_REGRA
     lidos = set(leitores)
+    if SEGUNDO_MOTOR in lidos and any(SEGUNDO_MOTOR in (div.get(c) or []) for c in CAMPOS):
+        return RETIDA_LEITORES
     texto_valido = (lidos & FAMILIA_TEXTO) - set(texto_invalido)
+    presentes = [c for c in CAMPOS if div.get(c) != ["ausente"]]
+    linha_sem_texto = bool(texto_valido) and not any(texto_valido - set(div.get(c) or []) for c in presentes)
     for campo in CAMPOS:
         a_favor = lidos - set(div.get(campo) or [])
-        if texto_valido:
+        if linha_sem_texto:
+            if not (SEGUNDO_MOTOR in a_favor and a_favor & TESSERACT):
+                return RETIDA_LEITORES
+        elif texto_valido:
             if not (a_favor & texto_valido and a_favor & FAMILIA_IMAGEM):
                 return RETIDA_LEITORES
-        elif not FAMILIA_IMAGEM <= a_favor:
+        elif len(a_favor & FAMILIA_IMAGEM) < 2:
             return RETIDA_LEITORES
     return CONFIRMADA
 
 
-def avaliar(banco_caminho: str | Path) -> dict:
-    """{decisao_id: (layout, situação, [motivos])} para todas as decisões vigentes."""
+def avaliar(banco_caminho: str | Path, usar_segundo_leitor: bool = True) -> dict:
+    """{decisao_id: (layout, situação, [motivos])} para todas as decisões vigentes. Com o segundo leitor, o voto dele
+    (arquivo à parte, ``segundo_leitor``) entra como mais um leitor da imagem."""
+    from . import segundo_leitor as S
+    extra = S.votos(Path(banco_caminho).parent) if usar_segundo_leitor else {}
     out = {}
     uri = f"file:{Path(banco_caminho).as_posix()}?mode=ro"
     with closing(sqlite3.connect(uri, uri=True)) as con:
@@ -86,6 +106,11 @@ def avaliar(banco_caminho: str | Path) -> dict:
                 div = json.loads(r["divergencias"] or "{}")
             except ValueError:
                 leitores, div = None, {}
+            if leitores is not None and r["id"] in extra:
+                leitores = [*leitores, S.NOME]
+                for campo, achou in extra[r["id"]].items():
+                    if not achou:
+                        div.setdefault(campo, []).append(S.NOME)
             ruins = invalidos.get(pagina_de.get(r["id"]), set())
             out[r["id"]] = (layout, situacao(linha, falhas, leitores, div, ruins), falhas)
     return out
@@ -101,6 +126,7 @@ def confirmadas(banco_caminho: str | Path) -> set[str]:
 
 def relatorio(banco_caminho: str | Path) -> str:
     """Comparação regra de hoje x regra com a lupa, por modelo de resenha. Só contagens."""
+    from . import segundo_leitor as S
     av = avaliar(banco_caminho)
     hoje = K.confirmadas(banco_caminho) or set()
     novas = confirmadas(banco_caminho)
@@ -121,7 +147,8 @@ def relatorio(banco_caminho: str | Path) -> str:
               f"Vão ao painel pela regra de hoje: {len(hoje & set(av))}",
               f"Vão ao painel com a lupa: {len(novas)}",
               f"Antes da trava do nº da resenha (D-45): hoje {len(hoje_sem_trava & set(av))} · com a lupa {len(novas_sem_trava)}",
-              f"Passam hoje mas a lupa barra (erro que hoje passaria): {len((hoje_sem_trava & set(av)) - novas_sem_trava)}", "",
+              f"Passam hoje mas a lupa barra (erro que hoje passaria): {len((hoje_sem_trava & set(av)) - novas_sem_trava)}",
+              f"Decisões com voto do segundo motor de OCR: {len(set(S.votos(Path(banco_caminho).parent)) & set(av))}", "",
               "Por modelo de resenha: total | hoje | com a lupa | retidas pela lupa | leitores não concordam"]
     for layout in sorted(por_layout):
         c = por_layout[layout]

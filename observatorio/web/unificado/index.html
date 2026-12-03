@@ -555,7 +555,7 @@ g.GEDIV_EXPORT={download,csv,xlsx,png,safe};if(typeof module!=='undefined')modul
 </script><script>(async function(){'use strict';
 const data=await window.GEDIV_READY, exp=window.GEDIV_EXPORT;
 const PAINEL_EIXOS=["progressao", "tempo"];
-function painelSoEixos(d){if(!d)return d;const ok=r=>!!r&&PAINEL_EIXOS.includes(r.axis),outras=Array.isArray(d.otherPublications)?d.otherPublications:[],rows=(Array.isArray(d.rows)?d.rows:[]).filter(ok),ids=new Set(rows.map(r=>r.id));for(const o of outras){if(!ok(o)||o.axis==='outros'||ids.has(o.id))continue;rows.push({...o,isOtherPublication:true});ids.add(o.id);}d.rows=rows;d.otherPublications=PAINEL_EIXOS.includes('outros')?outras.filter(o=>o&&o.axis==='outros'):[];return d;}
+function painelSoEixos(d){if(!d)return d;const ok=r=>!!r&&PAINEL_EIXOS.includes(r.axis)&&(r.axis!=='progressao'||r.modality==='Vertical'||r.modality==='Horizontal'),outras=Array.isArray(d.otherPublications)?d.otherPublications:[],rows=(Array.isArray(d.rows)?d.rows:[]).filter(ok),ids=new Set(rows.map(r=>r.id));for(const o of outras){if(!ok(o)||o.axis==='outros'||ids.has(o.id))continue;rows.push({...o,isOtherPublication:true});ids.add(o.id);}d.rows=rows;d.otherPublications=PAINEL_EIXOS.includes('outros')?outras.filter(o=>o&&o.axis==='outros'):[];return d;}
 painelSoEixos(data);
 const $=s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
 const S={validation:data.dashboard?.defaultScope||'pendente',view:'geral',axis:'',modality:'',group:'',level:'',category:[],merit:'',query:'',from:'',to:'',card:'',mode:'resenha',page:0,selected:'',fx:{}};

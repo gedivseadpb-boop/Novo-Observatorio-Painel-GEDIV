@@ -43,9 +43,11 @@ def _troca(html: str, antigo: str, novo: str, rotulo: str) -> str:
 
 
 # Logo depois de os dados chegarem: só os eixos do painel; o abono lido fora das tabelas entra como Tempo de Serviço.
+# D-50: progressão sem Vertical/Horizontal identificado não aparece ("Modalidade pendente" some); volta sozinha quando a
+# leitura identificar a modalidade. Nada é apagado do banco.
 _BLOCO_EIXOS = r"""
 const PAINEL_EIXOS=__EIXOS__;
-function painelSoEixos(d){if(!d)return d;const ok=r=>!!r&&PAINEL_EIXOS.includes(r.axis),outras=Array.isArray(d.otherPublications)?d.otherPublications:[],rows=(Array.isArray(d.rows)?d.rows:[]).filter(ok),ids=new Set(rows.map(r=>r.id));for(const o of outras){if(!ok(o)||o.axis==='outros'||ids.has(o.id))continue;rows.push({...o,isOtherPublication:true});ids.add(o.id);}d.rows=rows;d.otherPublications=PAINEL_EIXOS.includes('outros')?outras.filter(o=>o&&o.axis==='outros'):[];return d;}
+function painelSoEixos(d){if(!d)return d;const ok=r=>!!r&&PAINEL_EIXOS.includes(r.axis)&&(r.axis!=='progressao'||r.modality==='Vertical'||r.modality==='Horizontal'),outras=Array.isArray(d.otherPublications)?d.otherPublications:[],rows=(Array.isArray(d.rows)?d.rows:[]).filter(ok),ids=new Set(rows.map(r=>r.id));for(const o of outras){if(!ok(o)||o.axis==='outros'||ids.has(o.id))continue;rows.push({...o,isOtherPublication:true});ids.add(o.id);}d.rows=rows;d.otherPublications=PAINEL_EIXOS.includes('outros')?outras.filter(o=>o&&o.axis==='outros'):[];return d;}
 painelSoEixos(data);"""
 
 # Bloco principal do filtro inteligente: inserido antes de render(), com acesso a S, model() e às funções da tela.

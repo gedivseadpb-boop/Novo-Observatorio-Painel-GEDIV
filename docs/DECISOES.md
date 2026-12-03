@@ -2,6 +2,14 @@
 
 Formato curto: contexto → decisão → consequência. Decisões novas entram no topo.
 
+## D-50 · Painel só dos 2 eixos, sem "Modalidade pendente" (03/12/2026)
+
+Pedido da responsável: "É só o dashboard desses eixos." Leis, portarias, atos normativos, republicações por incorreção e a aba
+Outros benefícios já não chegavam à tela (D-46/D-48). O que ainda aparecia fora do padrão era a fatia "Modalidade pendente":
+progressões em que a leitura não identificou se é Vertical ou Horizontal. Elas saem do painel e da exportação para o site
+(`preliminar.fora_do_painel`) e voltam sozinhas quando a leitura identificar a modalidade. Nada é apagado do banco.
+No banco de teste (staging) eram 16 decisões, todas da resenha 193/2026 (Técnico Administrativo).
+
 ## D-49 · Resenhas de mesmo número em edições ou eixos diferentes não se anulam (03/12/2026)
 - **Contexto:** a chave do ato lógico era só gerência + tipo + número + órgão + natureza. Resenhas diferentes com o mesmo número (ex.: R434/2026 de Progressão em 11/08 e a de Tempo de Serviço) viravam "versões" uma da outra e as decisões de uma saíam do painel. E a mesma resenha lida com o órgão de jeitos diferentes (R175/2026 com e sem "DEREHG-SSEAD") virava duas e contava em dobro.
 - **Decisão (com o "sim" da responsável):** dentro da família de mesmo número, duas representações só são o mesmo ato se forem do mesmo eixo e tiverem pelo menos um processo em comum, ou forem da mesma data com o mesmo órgão (ou um deles sem órgão lido). Cada grupo ganha sua chave (com data e eixo quando o número se repete). A passada roda a cada `executar` e é idempotente.

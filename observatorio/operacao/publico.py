@@ -19,7 +19,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 
 from . import concordancia
-from .preliminar import CAMPOS as CAMPOS_PRELIMINAR, EIXOS_NO_AR, Recusado, detalhe_seguro
+from .preliminar import CAMPOS as CAMPOS_PRELIMINAR, EIXOS_NO_AR, Recusado, detalhe_seguro, fora_do_painel
 
 VERSAO = "publico-2026.12.02"
 ESTADO = "PUBLICO"
@@ -69,8 +69,8 @@ def validar(pacote: dict) -> dict:
             raise Recusado(f"decisão fora do período: {r['date']}")
         if r.get("natureza") != "original" or r.get("validation") == "rejeitado":
             raise Recusado("só decisões originais e não rejeitadas entram no site")
-        if r.get("axis") not in EIXOS_NO_AR:
-            raise Recusado(f"eixo fora do painel (D-46): {r.get('axis')}")
+        if fora_do_painel(r):
+            raise Recusado(f"fora do painel (D-46/D-50): {r.get('axis')} {r.get('modality') or ''}".rstrip())
         if r["id"] in ids:
             raise Recusado("decisão repetida no pacote")
         ids.add(r["id"])
@@ -96,7 +96,7 @@ def montar(linhas: list[dict], confirmadas: set[str], inicio: date | None, fim: 
             continue
         if r.get("natureza") != "original" or r.get("validation") == "rejeitado":
             continue
-        if r.get("axis") not in EIXOS_NO_AR:        # D-46: outras gerências, atos normativos, vacância etc. depois
+        if fora_do_painel(r):                   # D-46/D-50: só os 2 eixos, progressão com modalidade identificada
             continue
         if r.get("id") not in confirmadas:
             retidas += 1                        # sem consenso das leituras: não vai ao site

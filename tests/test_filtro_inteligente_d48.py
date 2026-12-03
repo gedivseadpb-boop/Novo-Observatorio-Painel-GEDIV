@@ -230,7 +230,7 @@ class TestePaginaGerada(unittest.TestCase):
         ini = self.html.index("const PAINEL_EIXOS=")
         fim = self.html.index("painelSoEixos(data);", ini)
         js = self.html[ini:fim] + """
-const d={rows:[{id:'1',axis:'progressao'},{id:'2',axis:'tempo',category:'TS-01'},{id:'3',axis:'outros'}],
+const d={rows:[{id:'1',axis:'progressao',modality:'Vertical'},{id:'2',axis:'tempo',category:'TS-01'},{id:'3',axis:'outros'},{id:'4',axis:'progressao',modality:''}],
  otherPublications:[{id:'pdf-ab',axis:'tempo',category:'ABONO_PERMANENCIA',validation:'pendente'},
                     {id:'pdf-po',axis:'outros',category:'',validation:'pendente'}]};
 painelSoEixos(d);process.stdout.write(JSON.stringify(d));"""

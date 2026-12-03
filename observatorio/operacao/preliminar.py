@@ -52,6 +52,18 @@ EVENTO_CAMPOS = ("id", "act", "suggestedAct", "date", "type", "validation", "dec
 
 # D-46 (02/12/2026, responsável): por enquanto só os 2 eixos vão ao ar. Nada é apagado do banco.
 EIXOS_NO_AR = ("progressao", "tempo")
+# D-50 (03/12/2026, responsável: "é só o dashboard desses eixos"): progressão sem Vertical/Horizontal identificado não
+# aparece no painel até a leitura identificar a modalidade (volta sozinha). Nada é apagado do banco.
+MODALIDADES_NO_AR = ("Vertical", "Horizontal")
+
+
+def fora_do_painel(r: dict) -> str | None:
+    """Motivo para a linha não ir ao painel, ou None se ela pertence aos 2 eixos com classificação completa."""
+    if r.get("axis") not in EIXOS_NO_AR:
+        return "eixo"
+    if r.get("axis") == "progressao" and r.get("modality") not in MODALIDADES_NO_AR:
+        return "modalidade"
+    return None
 
 
 def validar(pacote: dict) -> dict:
@@ -73,7 +85,7 @@ def validar(pacote: dict) -> dict:
             raise Recusado(f"decisão fora do período autorizado: {r['date']}")
         if r.get("validation") != "pendente" or r.get("natureza") != "original":
             raise Recusado("só decisões originais em conferência entram no preliminar")
-        if r.get("axis") not in EIXOS_NO_AR:
+        if fora_do_painel(r):
             raise Recusado("só os 2 eixos (Progressão Funcional e Tempo de Serviço/Contribuição) vão ao ar por enquanto")
     for ev in pacote.get("events") or []:
         extras_ev = set(ev) - set(EVENTO_CAMPOS)
@@ -119,7 +131,7 @@ def exportar(dados, inicio: date | None, fim: date | None, saida) -> dict:
             continue
         if r.get("natureza") != "original" or r.get("validation") != "pendente":
             continue
-        if r.get("axis") not in EIXOS_NO_AR:              # D-46: outras gerências, atos normativos, vacância etc. depois
+        if fora_do_painel(r):                  # D-46/D-50: só os 2 eixos, progressão com modalidade identificada
             continue
         proc = (r.get("process") or "").strip()
         codigo = pseud.setdefault(proc, f"P-{len(pseud) + 1:04d}") if proc else ""

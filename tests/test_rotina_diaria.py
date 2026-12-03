@@ -28,8 +28,9 @@ class TesteRotina(unittest.TestCase):
         with self.simular({}):
             r = rotina.executar(self.dados, hoje=date(2026, 11, 25))
         self.assertEqual([e["etapa"] for e in r["etapas"]],
-                         ["coleta", "reverificacao", "aplicar_revisao", "leitura_e_classificacao", "candidato_snapshot", "exportacao_csv",
-                          "gerar_revisao", "leitura_multipla", "reanalise", "backup_cifrado"])
+                         ["coleta", "reverificacao", "planilha_mae_do_drive", "aplicar_revisao", "leitura_e_classificacao", "candidato_snapshot", "exportacao_csv",
+                          "gerar_revisao", "leitura_multipla", "reanalise", "base_de_conferencia", "aprendizado",
+                          "planilha_mae_para_o_drive", "backup_cifrado"])
         self.assertEqual(r["janela"], {"inicio": "2026-11-22", "fim": "2026-11-25"})
         self.assertIn("--fonte", self.chamadas[0])
         self.assertEqual(r["codigo_de_saida"], saida.SUCESSO)
@@ -43,6 +44,23 @@ class TesteRotina(unittest.TestCase):
         self.assertNotIn("reverificacao", etapas)
         self.assertIn("leitura_e_classificacao", etapas)
         self.assertEqual(r["codigo_de_saida"], saida.NAO_EXECUTADO)
+
+    def test_sem_erro_0_no_gabarito_completo_nao_envia_o_painel(self):
+        from observatorio.nuvem import cloudflare as CF
+        with self.simular({"verificar-gabarito": saida.FALHA}), mock.patch.object(CF, "configurado", return_value=True):
+            r = rotina.executar(self.dados, hoje=date(2026, 11, 25))
+        comandos = [c[0] for c in self.chamadas]
+        self.assertIn("atualizar-base-conferencia", comandos)
+        self.assertIn("verificar-gabarito", comandos)
+        self.assertNotIn("enviar-nuvem", comandos)
+        envio = next(e for e in r["etapas"] if e["etapa"] == "painel_na_nuvem")
+        self.assertEqual(envio["situacao"], "NAO_ENVIADO")
+
+    def test_com_erro_0_envia_o_painel(self):
+        from observatorio.nuvem import cloudflare as CF
+        with self.simular({}), mock.patch.object(CF, "configurado", return_value=True):
+            rotina.executar(self.dados, hoje=date(2026, 11, 25))
+        self.assertIn("enviar-nuvem", [c[0] for c in self.chamadas])
 
     def test_falha_posterior_vira_falha_geral(self):
         with self.simular({"executar": saida.FALHA}):

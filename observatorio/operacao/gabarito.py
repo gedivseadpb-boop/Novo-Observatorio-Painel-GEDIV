@@ -19,7 +19,7 @@ from ..painel.exportacao import xlsx
 from . import precisao as P
 from .revisao_planilha import ler_xlsx
 
-ABAS = ("corrigida", "Amostra")
+ABAS = ("corrigida", "Amostra", "duvidas-para-conferir")   # 03/12: ela preenche a 1ª aba da planilha de dúvidas no Drive
 _RESPOSTA = ("Concorda (SIM/NAO)", "Confere? (Sim/Não)")
 COLUNAS = ["ID_Decisao", "Resenha", "Data_Publicacao", "Pagina_PDF", "Resposta", "Campo_Errado", "Correcao", "Observacao",
            "Servidor_Gabarito", "Cargo_Gabarito", "Matricula_Gabarito", "Processo_Gabarito", "Nivel_Classe_Gabarito",

@@ -517,11 +517,54 @@ REJEITADAS_NO_GABARITO = frozenset({
 })
 
 
-def rejeitadas_na_conferencia(pasta: Path) -> set[str]:
-    """Toda linha com resposta "Não" nas planilhas de conferência guardadas em <dados>/revisao, no gabarito
-    consolidado (<dados>/treino/gabarito-conferencias.xlsx) e na lista fixa acima. Basta um "Não" para a linha
-    ficar fora."""
-    ids: set[str] = set(REJEITADAS_NO_GABARITO)
+# Linhas 2 a 17 da planilha duvidas-para-conferir que a responsável declarou conferidas em 03/12/2026 ("DA LINHA 2 A 17
+# ESTA CONFERIDO"), com a coluna Concorda em branco. Republicações por incorreção (Resenha 165/2026 de 16/04, original
+# de 07/04; Resenhas 217/2026 e 175/2026, original de 08/04): a decisão conta uma vez (republicacao.consolidar).
+# Só ids, sem dados pessoais.
+CONFERIDAS_PELA_RESPONSAVEL = frozenset({
+    "1b71754d53d6ac426030", "e7faa86e795e0abb1d89", "ee76e438540727b3ccdc", "dfbfc78b1e9b8f678282",
+    "cdbce8790dc18c4192ac", "19e32d78aa0fa58e7010", "e81a57517cdcc9ca0d9c", "e9603b622d43062a6dc0",
+    "7c559c9b7a51f4412ce3", "ca820d7cacfcd38eca69", "1a9c1ac812f26b162fb0", "651399b8b63a484bebee",
+    "38f848bfd9ed90c4ee10", "49cc39817119e7b6f5c0", "d80c8d55e3e22c8fa41a", "2b2f2734925202df2113",
+})
+
+
+# Data da 1ª publicação das linhas 2 a 17 (coluna OBSERVAÇÃO dela: "Publicado no D.O.E Edição do dia 07/04/2026 [ou
+# 08/04/2026] Republicado por Incorreção"). D-19: a decisão republicada conta uma vez, com a data da 1ª publicação.
+DATA_DA_PRIMEIRA_PUBLICACAO_CONFERIDA = {
+    **{i: "2026-04-07" for i in ("1b71754d53d6ac426030", "e7faa86e795e0abb1d89", "ee76e438540727b3ccdc",
+                                 "dfbfc78b1e9b8f678282", "cdbce8790dc18c4192ac", "19e32d78aa0fa58e7010",
+                                 "e81a57517cdcc9ca0d9c", "e9603b622d43062a6dc0", "7c559c9b7a51f4412ce3")},
+    **{i: "2026-04-08" for i in ("ca820d7cacfcd38eca69", "1a9c1ac812f26b162fb0", "651399b8b63a484bebee",
+                                 "38f848bfd9ed90c4ee10", "49cc39817119e7b6f5c0", "d80c8d55e3e22c8fa41a",
+                                 "2b2f2734925202df2113")},
+}
+_REPUBLICADO_EM = re.compile(r"PUBLICAD[OA]\s+NO\s+D\W*O\W*E\W.{0,40}?(\d{2})/(\d{2})/(\d{4}).{0,80}?REPUBLICAD", re.S)
+
+
+def datas_da_primeira_publicacao(pasta: Path) -> dict[str, str]:
+    """{id: AAAA-MM-DD} tirado da OBSERVAÇÃO das conferências ("Publicado no D.O.E ... dd/mm/aaaa ... Republicado") e
+    da lista fixa acima. Só vale para linhas com "Sim"."""
+    datas = dict(DATA_DA_PRIMEIRA_PUBLICACAO_CONFERIDA)
+    try:
+        from . import gabarito
+    except ImportError:
+        return datas
+    for arq in sorted((pasta / "revisao").glob("*.xlsx")) if (pasta / "revisao").is_dir() else []:
+        try:
+            linhas = gabarito._linhas_do_arquivo(arq)
+        except Exception:
+            continue
+        for l in linhas:
+            texto = unicodedata.normalize("NFKD", f"{l.get('Observacao', '')} {l.get('Correcao', '')}").upper()
+            m = _REPUBLICADO_EM.search(texto)
+            if l.get("Resposta") == "SIM" and m:
+                datas[l["ID_Decisao"]] = f"{m.group(3)}-{m.group(2)}-{m.group(1)}"
+    return datas
+
+
+def _respostas_da_conferencia(pasta: Path, resposta: str) -> set[str]:
+    ids: set[str] = set()
     try:
         from . import gabarito
         from .revisao_planilha import ler_xlsx
@@ -529,20 +572,34 @@ def rejeitadas_na_conferencia(pasta: Path) -> set[str]:
         return ids
     for arq in sorted((pasta / "revisao").glob("*.xlsx")) if (pasta / "revisao").is_dir() else []:
         try:
-            ids |= {l["ID_Decisao"] for l in gabarito._linhas_do_arquivo(arq) if l.get("Resposta") == "NAO"}
+            ids |= {l["ID_Decisao"] for l in gabarito._linhas_do_arquivo(arq) if l.get("Resposta") == resposta}
         except Exception:
             continue
-    consolidado = pasta / "treino" / "gabarito-conferencias.xlsx"
-    if consolidado.is_file():
+    treino = pasta / "treino"
+    for consolidado in sorted(treino.glob("gabarito-*.xlsx")) if treino.is_dir() else []:
         try:
             linhas = ler_xlsx(consolidado, aba="Gabarito")
             cab = [h.strip() for h in linhas[0]] if linhas else []
             if "ID_Decisao" in cab and "Resposta" in cab:
                 a, b = cab.index("ID_Decisao"), cab.index("Resposta")
-                ids |= {l[a] for l in linhas[1:] if len(l) > max(a, b) and l[b].strip().upper() == "NAO"}
+                ids |= {l[a] for l in linhas[1:] if len(l) > max(a, b) and l[b].strip().upper() == resposta}
         except Exception:
             pass
     return ids
+
+
+def aprovadas_na_conferencia(pasta: Path) -> set[str]:
+    """Linhas que a responsável conferiu como certas ("Sim", ou a lista fixa acima). A conferência humana prevalece
+    (D-19): entram no painel mesmo sem consenso das leituras, desde que nenhum arquivo diga "Não" para elas. Se a base
+    mudar depois da conferência, a comparação com o gabarito completo trava a publicação."""
+    return (set(CONFERIDAS_PELA_RESPONSAVEL) | _respostas_da_conferencia(pasta, "SIM")) - rejeitadas_na_conferencia(pasta)
+
+
+def rejeitadas_na_conferencia(pasta: Path) -> set[str]:
+    """Toda linha com resposta "Não" nas planilhas de conferência guardadas em <dados>/revisao, no gabarito
+    consolidado (<dados>/treino/gabarito-conferencias.xlsx), no gabarito completo (<dados>/treino/gabarito-completo.xlsx,
+    que junta também as planilhas baixadas) e na lista fixa acima. Basta um "Não" para a linha ficar fora."""
+    return set(REJEITADAS_NO_GABARITO) | _respostas_da_conferencia(pasta, "NAO")
 
 
 # Regra da leitura inválida da página (03/12/2026). Na base real, milhares de decisões ficam DIVERGENTES nos três
@@ -640,7 +697,21 @@ def confirmadas(banco_caminho: str | Path) -> set[str] | None:
         if not con.execute("SELECT 1 FROM consenso LIMIT 1").fetchone():
             return None
         ids, _, _ = _avaliar(con)
-        ids -= rejeitadas_na_conferencia(Path(banco_caminho).parent)
+        aprovadas = aprovadas_na_conferencia(Path(banco_caminho).parent)
+        if aprovadas:
+            vigentes = {r[0] for r in con.execute("SELECT id FROM decisao WHERE vigente = 1")}
+            ids |= aprovadas & vigentes
+        pasta = Path(banco_caminho).parent
+        try:
+            from . import aprendizado
+            ap = aprendizado.estado(pasta)
+        except ImportError:
+            ap = {}
+        if ap.get("dispensadas"):          # padrão com 20+ SIM e nenhum NAO (aprendizado, 03/12/2026)
+            vigentes = {r[0] for r in con.execute("SELECT id FROM decisao WHERE vigente = 1")}
+            ids |= set(ap["dispensadas"]) & vigentes
+        ids -= set(ap.get("retidas_por_regra") or ())
+        ids -= rejeitadas_na_conferencia(pasta)
         return ids - _barradas_pela_resenha(con, ids)
 
 

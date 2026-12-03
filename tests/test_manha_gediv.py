@@ -10,6 +10,7 @@ from unittest import mock
 
 from observatorio.nucleo.banco import Banco
 from observatorio.nuvem import cloudflare as CF
+from observatorio.operacao import gabarito_completo as GC
 
 RAIZ = Path(__file__).resolve().parent.parent
 _spec = importlib.util.spec_from_file_location("manha_gediv", RAIZ / "scripts" / "manha_gediv.py")
@@ -42,7 +43,7 @@ class TestManha(unittest.TestCase):
             drive.mkdir()
             with mock.patch.object(CF, "enviar") as enviar, mock.patch.object(CF, "implantar") as implantar:
                 r = M.preparar(dados, mostrar=lambda *_: None, foto=False, abrir=lambda _: None, drive=drive,
-                               conferir=False)
+                               conferir=False, gabarito_extras=[])
             enviar.assert_not_called()
             implantar.assert_not_called()
             self.assertEqual(r["decisoes_no_painel"], 0)
@@ -53,7 +54,8 @@ class TestManha(unittest.TestCase):
     def test_publicar_sem_digitar_publicar_nao_envia(self):
         with tempfile.TemporaryDirectory() as t:
             dados = _dados(t)
-            with mock.patch.object(CF, "enviar") as enviar, mock.patch.object(CF, "implantar") as implantar:
+            with mock.patch.object(GC, "verificar", return_value={"situacao": "OK"}), \
+                    mock.patch.object(GC, "texto", return_value=[]), mock.patch.object(CF, "enviar") as enviar, mock.patch.object(CF, "implantar") as implantar:
                 r = M.publicar(dados, entrada=lambda _: "sim", mostrar=lambda *_: None)
             self.assertEqual(r["situacao"], "NAO_ENVIADO")
             enviar.assert_not_called()
@@ -62,7 +64,9 @@ class TestManha(unittest.TestCase):
     def test_publicar_envia_tela_completa_depois_de_publicar(self):
         with tempfile.TemporaryDirectory() as t:
             dados = _dados(t)
-            with mock.patch.object(CF, "enviar", return_value={"situacao": "ENVIADO"}) as enviar, \
+            with mock.patch.object(GC, "verificar", return_value={"situacao": "OK"}), \
+                    mock.patch.object(GC, "texto", return_value=[]), \
+                    mock.patch.object(CF, "enviar", return_value={"situacao": "ENVIADO"}) as enviar, \
                     mock.patch.object(CF, "implantar") as implantar, mock.patch.object(CF, "atualizar_login"), \
                     mock.patch.object(CF, "dominio", create=True) as dominio:
                 M.publicar(dados, entrada=lambda _: "publicar", mostrar=lambda *_: None)

@@ -3,12 +3,14 @@
 Passo 1, ``preparar`` (NÃO publica nada):
   1. guarda uma cópia de segurança do banco (dados/backups-manha/);
   2. roda a conferência das leituras na base real (conferir-leituras);
+  2b. compara com o GABARITO COMPLETO (todas as conferências respondidas, não só a amostra de 30) e grava o resultado
+     (só números) na pasta do projeto no Drive, com foto; linhas com "Não" em qualquer arquivo ficam fora do painel;
   3. regrava as planilhas do painel (só confirmadas) e a de situação das leituras, sem nome/matrícula/processo;
   4. monta a tela COMPLETA exatamente como iria ao ar (só confirmadas; zero é um estado válido);
   5. tira a foto dessa tela com o Edge/Chrome do próprio computador e guarda na pasta do projeto no Google Drive
      (se o "Google Drive para computador" estiver instalado) ou na Área de Trabalho, e abre a foto.
 
-Passo 2, ``publicar``: só depois de ela digitar PUBLICAR. Atualiza o programa do site (login) e envia a tela
+Passo 2, ``publicar``: só com erro 0 no gabarito completo, e só depois de ela digitar PUBLICAR. Atualiza o programa do site (login) e envia a tela
 completa. Não mexe em domínio nem em DNS.
 
     python scripts/manha_gediv.py preparar --dados C:\\GEDIV\\dados
@@ -33,6 +35,8 @@ sys.path.insert(0, str(RAIZ))
 
 PASTA_PROJETO = "01.PROJETO DOE GEDIV"
 NOME_FOTO = "DEPOIS - painel completo (foto do PC, NAO publicado).png"
+NOME_FOTO_GABARITO = "DEPOIS - conferencia com o gabarito completo.png"
+NOME_TXT_GABARITO = "RESULTADO - conferencia com o gabarito completo.txt"
 LARGURA, ALTURA = 1440, 2700
 
 
@@ -75,7 +79,28 @@ def navegador() -> str | None:
     return next((c for c in candidatos if c and Path(c).is_file()), None)
 
 
-def fotografar(html: Path, destino: Path, exe: str | None = None) -> Path | None:
+def _gravar_resultado_gabarito(linhas: list[str], dados: Path, drive: Path | None) -> None:
+    """Só números, nomes de arquivo e nº de resenha: vai para a pasta do projeto no Drive e vira a foto."""
+    import html as _h
+    pasta = dados / "exportacao"
+    pasta.mkdir(parents=True, exist_ok=True)
+    quando = datetime.now().strftime("%d/%m/%Y %H:%M")
+    texto = "\n".join([f"Conferência com o gabarito completo - {quando}"] + linhas) + "\n"
+    for alvo in [pasta / NOME_TXT_GABARITO] + ([drive / NOME_TXT_GABARITO] if drive else []):
+        try:
+            alvo.write_text(texto, encoding="utf-8")
+        except OSError:
+            pass
+    ok = any("ERRO 0" in l for l in linhas)
+    cor = "#1b7a3a" if ok else "#b3261e"
+    corpo = "".join(f"<p>{_h.escape(l)}</p>" for l in linhas)
+    (pasta / "resultado-gabarito.html").write_text(
+        "<!doctype html><meta charset='utf-8'><body style='font-family:Segoe UI,Arial,sans-serif;margin:40px;"
+        f"font-size:26px;line-height:1.4'><h1 style='color:{cor}'>Conferência com o gabarito completo</h1>"
+        f"<p style='color:#555'>{quando}</p>{corpo}</body>", encoding="utf-8")
+
+
+def fotografar(html: Path, destino: Path, exe: str | None = None, altura: int | None = None) -> Path | None:
     exe = exe or navegador()
     if not exe:
         return None
@@ -83,7 +108,7 @@ def fotografar(html: Path, destino: Path, exe: str | None = None) -> Path | None
     perfil = html.parent / "perfil-foto"
     extra = os.environ.get("GEDIV_NAVEGADOR_ARGS", "").split()    # só para testes fora do Windows
     cmd = [exe, *extra, "--headless", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check",
-           f"--user-data-dir={perfil}", f"--window-size={LARGURA},{ALTURA}", "--virtual-time-budget=15000",
+           f"--user-data-dir={perfil}", f"--window-size={LARGURA},{altura or ALTURA}", "--virtual-time-budget=15000",
            f"--screenshot={destino}", html.resolve().as_uri()]
     try:
         subprocess.run(cmd, check=False, capture_output=True, timeout=180)
@@ -109,24 +134,35 @@ def _abrir(caminho: Path) -> None:
         pass
 
 
+def _extras(drive: Path | None) -> list[Path]:
+    return [Path.home() / "Downloads"] + ([drive] if drive else [])
+
+
 def preparar(dados: Path, mostrar=print, foto: bool = True, abrir=_abrir, drive: Path | None = None,
-             conferir: bool = True) -> dict:
+             conferir: bool = True, gabarito_extras: list[Path] | None = None) -> dict:
     from observatorio.nuvem import cloudflare as CF
-    from observatorio.operacao import concordancia, painel_drive
+    from observatorio.operacao import concordancia, gabarito_completo, painel_drive
     r: dict = {}
-    mostrar("1/5 Guardando uma cópia de segurança do banco...")
+    mostrar("1/6 Guardando uma cópia de segurança do banco...")
     r["backup"] = str(copia_de_seguranca(dados))
     if conferir:
-        mostrar("2/5 Conferindo as leituras de cada página (pode levar vários minutos)...")
+        mostrar("2/6 Conferindo as leituras de cada página (pode levar vários minutos)...")
         res = concordancia.conferir(dados)
         r["conferencia"] = {k: v for k, v in res.items() if isinstance(v, (int, str))} if isinstance(res, dict) else {}
     drive = drive if drive is not None else pasta_drive()
     r["pasta_drive"] = str(drive) if drive else None
-    mostrar("3/5 Atualizando as planilhas (só decisões confirmadas; sem nome, matrícula ou processo)...")
+    mostrar("3/6 Comparando com o GABARITO COMPLETO (todas as linhas que você conferiu)...")
+    gab = gabarito_completo.verificar(dados, gabarito_extras if gabarito_extras is not None else _extras(drive))
+    r["gabarito_completo"] = gab
+    linhas_gab = gabarito_completo.texto(gab)
+    for l in linhas_gab:
+        mostrar("   " + l)
+    _gravar_resultado_gabarito(linhas_gab, dados, drive)
+    mostrar("4/6 Atualizando as planilhas (só decisões confirmadas; sem nome, matrícula ou processo)...")
     saida = (drive / "painel") if drive else (dados / "painel")
     r["planilhas"] = painel_drive.exportar(dados, saida)
     r["planilhas"]["pasta"] = str(saida)
-    mostrar("4/5 Montando a tela completa como iria ao ar (só confirmadas)...")
+    mostrar("5/6 Montando a tela completa como iria ao ar (só confirmadas)...")
     pacote = CF.gerar_completo(dados)
     html, _ = CF.montar_painel(pacote)
     previa = dados / "nuvem" / "previa-painel.html"
@@ -136,7 +172,17 @@ def preparar(dados: Path, mostrar=print, foto: bool = True, abrir=_abrir, drive:
     r["decisoes_no_painel"] = len(pacote["rows"])
     r["fora_sem_confirmacao"] = pacote.get("retidas_sem_consenso", 0)
     if foto:
-        mostrar("5/5 Tirando a foto da tela...")
+        mostrar("6/6 Tirando as fotos (resultado do gabarito e tela do painel)...")
+        foto_gab = fotografar(dados / "exportacao" / "resultado-gabarito.html", dados / "exportacao" / NOME_FOTO_GABARITO,
+                              altura=900)
+        if foto_gab:
+            alvo_gab = (drive / NOME_FOTO_GABARITO) if drive else (Path.home() / "Desktop" / NOME_FOTO_GABARITO)
+            try:
+                shutil.copyfile(foto_gab, alvo_gab)
+            except OSError:
+                alvo_gab = foto_gab
+            r["foto_gabarito"] = str(alvo_gab)
+            abrir(alvo_gab)
         local = dados / "exportacao" / NOME_FOTO
         tirada = fotografar(previa, local)
         if tirada:
@@ -155,6 +201,8 @@ def preparar(dados: Path, mostrar=print, foto: bool = True, abrir=_abrir, drive:
     mostrar(f"   Decisões confirmadas que iriam ao ar: {r['decisoes_no_painel']}")
     mostrar(f"   Ainda em conferência (fora do painel): {r['fora_sem_confirmacao']}")
     mostrar(f"   Foto: {r.get('foto') or 'não foi possível tirar; a tela foi aberta no navegador'}")
+    for l in linhas_gab:
+        mostrar("   " + l)
     mostrar("   NADA foi publicado. Para publicar, use o arquivo 2 - PUBLICAR.")
     (dados / "exportacao").mkdir(parents=True, exist_ok=True)
     (dados / "exportacao" / "manha-resultado.json").write_text(json.dumps(r, ensure_ascii=False, indent=1, default=str),
@@ -162,8 +210,16 @@ def preparar(dados: Path, mostrar=print, foto: bool = True, abrir=_abrir, drive:
     return r
 
 
-def publicar(dados: Path, entrada=input, mostrar=print) -> dict:
+def publicar(dados: Path, entrada=input, mostrar=print, gabarito_extras: list[Path] | None = None) -> dict:
     from observatorio.nuvem import cloudflare as CF
+    from observatorio.operacao import gabarito_completo
+    mostrar("Comparando com o GABARITO COMPLETO antes de publicar...")
+    gab = gabarito_completo.verificar(dados, gabarito_extras if gabarito_extras is not None else _extras(pasta_drive()))
+    for l in gabarito_completo.texto(gab):
+        mostrar(l)
+    if gab.get("situacao") != "OK":
+        mostrar("NADA foi enviado: a publicação só sai com erro 0 no gabarito completo.")
+        return {"situacao": "TRAVADO_PELO_GABARITO", "gabarito_completo": gab}
     pacote = CF.gerar_completo(dados)
     CF.montar_painel(pacote)                          # mesma validação do envio: se falhar, nada vai ao ar
     mostrar(f"Vão ao ar {len(pacote['rows'])} decisões confirmadas (só para quem tem login).")

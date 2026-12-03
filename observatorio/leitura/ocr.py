@@ -115,8 +115,52 @@ def corrigir_serie_processo(texto_ocr: str) -> str:
     return _ZERO_COMO_O_PROCESSO_OCR.sub(lambda m: m.group(1) + m.group(2).replace("O", "0"), corrigido)
 
 
+# Grade de tabela DESENHADA DENTRO da imagem (DOE 05/09/2026, p. 4: resenhas 489 a 494 da Polícia Civil, tabelas em
+# figura). Com as linhas da grade, o Tesseract lia só o cabeçalho e devolvia "E E E" no lugar de 120 linhas. Só traços
+# retos e longos somem (bem maiores que qualquer letra); o texto fica intacto.
+GRADE_HORIZONTAL_MIN = 100   # px seguidos de tinta numa linha (a 300 dpi, ~8 mm)
+GRADE_VERTICAL_MIN = 60      # px seguidos de tinta numa coluna (a 300 dpi, ~5 mm; maior que uma letra de título)
+
+
+def _trechos_longos(tinta, comprimento: int, eixo: int):
+    """Máscara dos pixels que pertencem a uma sequência de tinta de pelo menos `comprimento` px ao longo de `eixo`."""
+    import numpy as np
+    t = np.moveaxis(tinta, eixo, -1).astype(np.int32)
+    if t.shape[-1] < comprimento:
+        return np.zeros_like(tinta, dtype=bool)
+    acumulado = np.concatenate([np.zeros(t.shape[:-1] + (1,), np.int32), np.cumsum(t, axis=-1)], axis=-1)
+    inicio = (acumulado[..., comprimento:] - acumulado[..., :-comprimento]) == comprimento     # sequência começa em x
+    marcas = np.concatenate([np.zeros(t.shape[:-1] + (1,), np.int32), np.cumsum(inicio, axis=-1, dtype=np.int32)], axis=-1)
+    n = inicio.shape[-1]
+    idx = np.arange(t.shape[-1])
+    alto = np.minimum(idx + 1, n)
+    baixo = np.clip(idx - comprimento + 1, 0, n)
+    coberto = (marcas[..., alto] - marcas[..., baixo]) > 0
+    return np.moveaxis(coberto, -1, eixo)
+
+
+def sem_grade(imagem):
+    """Cópia da imagem sem as linhas retas e longas (grade de tabela, molduras). Sem numpy, devolve a própria imagem."""
+    try:
+        import numpy as np
+        from PIL import Image
+    except ImportError:
+        return imagem
+    if not hasattr(imagem, "convert"):        # não é imagem PIL (ex.: dublê de teste): nada a limpar
+        return imagem
+    cinza = np.asarray(imagem.convert("L"))
+    tinta = cinza < 128
+    mascara = _trechos_longos(tinta, GRADE_HORIZONTAL_MIN, 1) | _trechos_longos(tinta, GRADE_VERTICAL_MIN, 0)
+    if not mascara.any():
+        return imagem
+    limpa = np.array(imagem.convert("L"))
+    limpa[mascara] = 255
+    return Image.fromarray(limpa)
+
+
 def dados(imagem, config: str = ""):
     import pytesseract
+    imagem = sem_grade(imagem)
     resultado = _chamar(pytesseract.image_to_data, imagem, lang="por", config=config, output_type=pytesseract.Output.DICT)
     if isinstance(resultado, dict) and "text" in resultado:
         resultado["text"] = [corrigir_serie_processo(t) if isinstance(t, str) else t for t in resultado["text"]]
@@ -125,4 +169,5 @@ def dados(imagem, config: str = ""):
 
 def texto(imagem, config: str = "") -> str:
     import pytesseract
+    imagem = sem_grade(imagem)
     return corrigir_serie_processo(_chamar(pytesseract.image_to_string, imagem, lang="por", config=config))

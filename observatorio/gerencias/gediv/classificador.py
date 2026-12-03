@@ -46,11 +46,29 @@ PAT_OUTRA_GERENCIA = re.compile(r"GER(?:ENCIA|\.)\s+(?:EXECUTIVA|EXEC\.|OPERACIO
 PAT_DEREH = re.compile(r"\bDEREH\b|DIRETORI?A?\s+EXECUTIV[OA]\s+DE\s+RECURSOS\s+HUMANOS")
 PAT_CABECALHO_UNIDADE = re.compile(r"^(?:SECRETARIA\s+DE\s+ESTADO|DIRETORIA\s+EXECUTIVA|GER(?:ENCIA|\.)\s+(?:EXEC|OPER)|GOVERNO\s+DO\s+ESTADO)")
 PAT_OUTRA_SECRETARIA = re.compile(
-    r"^(?:O\s+)?SECRETARI[AO]\s+DE\s+ESTADO\s+D[AEO]S?\s+(?!ADMINISTRACAO\b)"
+    r"^(?:O\s+)?SECRETARI[AO]\s+DE\s+ESTADO\s+D[AEO]S?\s+(?!ADMINISTRACAO\b(?!\s+PENITENCIARIA))"
     r"|^(?:CASA\s+CIVIL|PROCURADORIA\s+GERAL|CONTROLADORIA\s+GERAL|DEFENSORIA\s+PUBLICA"
     r"|TRIBUNAL\s+DE\s+(?:JUSTICA|CONTAS)|MINISTERIO\s+PUBLICO|ASSEMBLEIA\s+LEGISLATIVA)\b"
 )
 PAT_PORTARIA_VIZINHA = re.compile(r"^\W*PORTARIA\s+N[O°.]*\s*:?\s*\d{1,5}\b|\bESTA\s+PORTARIA\s+ENTRA\s+EM\s+VIGOR\b")
+# "...por delegação de competência constante na / Portaria nº 2374/GS, datada de 18/07/88": a linha quebrada pela largura
+# da coluna começa com "Portaria nº", mas é CITAÇÃO no preâmbulo, não o início de uma portaria vizinha (achado real:
+# 16 resenhas da GEDIV, de 06/05 a 12/11/2026, cortadas ali e jogadas em "Outras publicações").
+PAT_FIM_DE_CITACAO = re.compile(r"\b(?:NA|DA|A|NO|DO|DE|PELA|PELO|CONFORME|CONSTANTE|E|COM|EM|SEGUNDO|VIA)\W*$")
+PAT_PORTARIA_CITADA = re.compile(r"^\W*PORTARIA\s+N[O°.]*\s*:?\s*\d{1,5}\s*/\s*[A-Z]{1,10}\b(?!\s*/?\s*20\d{2})\W*(?:DATADA|DE\s+\d)")
+
+
+def _portaria_vizinha(linhas: list[Linha], j: int) -> bool:
+    """A linha j abre (ou encerra) uma portaria vizinha, e não apenas cita uma portaria no meio de uma frase."""
+    n = linhas[j].norm
+    if not PAT_PORTARIA_VIZINHA.search(n):
+        return False
+    if re.match(r"^\W*PORTARIA", n) and (PAT_PORTARIA_CITADA.match(n)
+                                         or (j and PAT_FIM_DE_CITACAO.search(linhas[j - 1].norm))):
+        return False
+    return True
+
+
 PAT_BORDA_GRADE = re.compile(r"[|¦│┃\[\]!]+")
 PAT_PUBLIQUE = re.compile(r"^\W*PUBLIQUE-?\s?SE")
 PAT_MOBILIARIO = re.compile(r"^(?:\d{1,3}\s+)?JOAO\s+PESSOA\s*-\s*[\w-]+\s*,\s*\d{1,2}\s+DE\s+\w+\s+DE\s+20\d{2}"
@@ -201,6 +219,12 @@ def _id(*partes) -> str:
     return hashlib.sha256("|".join(str(p) for p in partes).encode("utf-8")).hexdigest()[:20]
 
 
+_AGNOMES = {"NETO", "NETA", "FILHO", "FILHA", "JUNIOR", "SOBRINHO", "SOBRINHA", "SEGUNDO", "TERCEIRO"}
+PAT_PROCESSO_SEM_NUMERO = re.compile(r"\b([A-Z]{2,6}\s*-\s*(?:PSE|PRC|OFI)\s*-)(?=\s|$)")
+PAT_PROCESSO_SEM_NUMERO_TEXTO = re.compile(r"\b([A-Za-z]{2,6}\s*-\s*(?:PSE|PRC|OFI|pse|prc|ofi)\s*-)(?=\s|$)")
+PAT_NUMERO_DO_PROCESSO_NA_LINHA = re.compile(r"^(20\d{2})\s*/\s*(\d{3,9})\b")
+
+
 def _linhas(paginas) -> list[Linha]:
     saida = []
     for numero, texto in paginas:
@@ -217,6 +241,26 @@ def _linhas(paginas) -> list[Linha]:
                              or (re.fullmatch(r"(?:.*\s)?PORTARIA", anterior.norm) and re.match(r"N[O°.]+\s*\d{1,5}\s*/\s*20\d{2}", norm))):
                 # cabeçalho quebrado pela largura da coluna: "RESENHA Nº" (ou "PORTARIA", "PORTARIA Nº") numa linha e o
                 # número na seguinte
+                anterior.texto, anterior.norm = f"{anterior.texto} {limpa}", f"{anterior.norm} {norm}"
+                continue
+            if anterior and len(PAT_PROCESSO_SEM_NUMERO.findall(anterior.norm)) == 1:
+                resto_num = PAT_NUMERO_DO_PROCESSO_NA_LINHA.match(norm)
+                if resto_num:
+                    # Número do processo quebrado pela largura da coluna: "SAD-PSE- SEC.EST.FAZENDA 1473891 NOME 220/2026"
+                    # e, na linha de baixo, "2026/17550" (DOE 02/09/2026, Resenha 437/2026: 16 abonos perdidos).
+                    numero_proc = f"{resto_num.group(1)}/{resto_num.group(2)}"
+                    anterior.norm = PAT_PROCESSO_SEM_NUMERO.sub(lambda m: m.group(1) + numero_proc, anterior.norm, count=1)
+                    anterior.texto = PAT_PROCESSO_SEM_NUMERO_TEXTO.sub(lambda m: m.group(1) + numero_proc, anterior.texto, count=1)
+                    sobra = norm[resto_num.end():].strip()
+                    if not sobra:
+                        continue
+                    sobra_texto = re.sub(r"^\S+\s*/\s*\S+\s*", "", limpa).strip() or sobra
+                    saida.append(Linha(numero, sobra_texto, sobra))   # o que vinha ao lado (fim do nome, da lotação)
+                    continue
+            if (anterior and anterior.pagina == numero and re.fullmatch(r"SECRETARIA\s+DE\s+ESTADO", anterior.norm)
+                    and re.match(r"D[AEO]S?\s+[A-Z]", norm)):
+                # nome da secretaria quebrado em duas linhas no alto da coluna ("Secretaria de Estado" / "da Administração
+                # Penitenciária", DOE 19/08/2026, p. 5): unido, para que o cabeçalho de outra unidade encerre o ato anterior
                 anterior.texto, anterior.norm = f"{anterior.texto} {limpa}", f"{anterior.norm} {norm}"
                 continue
             saida.append(Linha(numero, limpa, norm))
@@ -295,7 +339,7 @@ def _fim(linhas: list[Linha], inicio: int, marco: int, proximo: int, tipo: str) 
             return j, None
         if tipo == "RESENHA" and _chave_do_cabecalho(n) == _chave_do_cabecalho(linhas[marco].norm):
             continue                     # cabeçalho do próprio ato repetido na continuação (ver _continuacao_repetida)
-        if tipo == "RESENHA" and j > marco + 1 and PAT_PORTARIA_VIZINHA.search(n):
+        if tipo == "RESENHA" and j > marco + 1 and _portaria_vizinha(linhas, j):
             return j, None
         if tipo == "RESENHA" and ja_teve_processo and re.search(r"\bNO\s+USO\s+DAS?\s+ATRIBUICOES\b", n):
             return j, None
@@ -321,7 +365,7 @@ def _cauda_do_ato(linhas: list[Linha], fim: int, proximo: int, limite: int = 6) 
     for j in range(fim, min(proximo, fim + limite, len(linhas))):
         n = linhas[j].norm
         if (PAT_OUTRA_SECRETARIA.match(n) or _resenha_no_cabecalho(n) or _portaria_no_cabecalho(n)
-                or PAT_PORTARIA_VIZINHA.search(n)
+                or _portaria_vizinha(linhas, j)
                 or n.startswith(("GOVERNO DO", "SECRETARIA DE ESTADO"))
                 or (PAT_OUTRA_GERENCIA.match(n) and not PAT_GEDIV.search(n))):
             break
@@ -838,6 +882,8 @@ def _decisoes(ato: Ato, corpo: list[Linha], chave_arquivo: str) -> list[Decisao]
                 cargo = _limpar_cargo(f"{cargo} {' '.join(abaixo[corte:])}")
             elif servidor and cargo and corte == 0:
                 cargo = _limpar_cargo(f"{cargo} {' '.join(abaixo)}")
+            elif servidor and len(abaixo) == 1 and abaixo[0] in _AGNOMES and servidor.split()[-1] not in _AGNOMES:
+                servidor = _limpar_servidor(f"{servidor} {abaixo[0]}")       # "... DE OLIVEIRA" + "NETO" que desceu de linha
             elif servidor and servidor.split()[-1] in _CONECTIVOS and abaixo:
                 servidor = _limpar_servidor(f"{servidor} {abaixo[0]}")       # "... DOS" + sobrenome que desceu de linha
             # Etapa 05.3.5: vale para os dois eixos. Em tabela que a leitura não reconheceu pela geometria (nenhuma
@@ -856,9 +902,39 @@ def _decisoes(ato: Ato, corpo: list[Linha], chave_arquivo: str) -> list[Decisao]
                 servidor = matricula = None
                 separacao_duvidosa = "lista com o nome antes do processo e linha fora do padrão; nome e matrícula não lidos, conferir no PDF"
             cargo = lotacao = None
+        # Conferência 03/12/2026 (Resenha 455/2026, DOE 19/08): célula do nome centralizada na linha da tabela, com o
+        # nome partido por hífen ACIMA da linha do processo ("ERICO DJAN CORTE DE ALEN-") e o fim ABAIXO dela ("CAR").
+        # Só o hífen no fim da linha de cima garante que a palavra continua embaixo; sem ele nada é juntado.
+        nome_partido = None
+        if (not servidor and linha_cabecalho_nome_antes is None and i > 0 and continuacao
+                and not (n and marcos[n - 1][0] >= i - 1)):
+            acima = _limpar_bordas(corpo[i - 1].norm).strip()
+            abaixo_nome = _limpar_bordas(continuacao[0]).strip()
+            if (re.fullmatch(r"[A-Z][A-Z .']{3,80}[A-Z]-", acima) and re.fullmatch(r"[A-Z]{2,20}", abaixo_nome)
+                    and not re.search(r"\b(?:PROCESSO|NOME|MATRICULA|CARGO|LOTACAO|PARECER|DESPACHO)\b", acima)):
+                nome_partido = servidor = _limpar_servidor(acima[:-1] + abaixo_nome)
+                detalhe = {k: v for k, v in detalhe.items() if k != "linha_quebrada"}
         if nivel_atual_primeiro and "nivel_anterior" in detalhe:
             detalhe = _nivel_na_ordem_do_cabecalho(detalhe)
+        nivel_ilegivel = None
+        if ato.eixo == C.PROGRESSAO and not any(k in detalhe for k in ("nivel_anterior", "nivel_atual", "classe_anterior", "classe_posterior")):
+            # DOE 05/09/2026, p. 4 (tabelas em figura): "NIVELI NIVELZ", "NIVEL? NIVEL3". O nível foi publicado, mas o OCR
+            # trocou dígitos por letras. Nada é adivinhado: o resto sai do cargo e do nome, e a decisão fica para conferir.
+            for campo in ("cargo", "servidor"):
+                valor = cargo if campo == "cargo" else servidor
+                achado_nivel = re.search(r"(?:^|\s)NIVE[L1I]\S*", valor or "")
+                if achado_nivel:
+                    nivel_ilegivel = (nivel_ilegivel or "") + valor[achado_nivel.start():].strip() + " "
+                    limpo = valor[:achado_nivel.start()].strip() or None
+                    if campo == "cargo":
+                        cargo = _limpar_cargo(limpo) if limpo else None
+                    else:
+                        servidor = _limpar_servidor(limpo) if limpo else None
         pendencias = []
+        if nivel_ilegivel:
+            pendencias.append(f"nível publicado, mas lido com falha (\"{nivel_ilegivel.strip()[:40]}\"); conferir no PDF")
+        if nome_partido:
+            pendencias.append("nome lido em duas linhas, acima e abaixo da linha do processo (palavra partida por hífen); conferir no PDF")
         if achado.processo is None:
             pendencias.append("processo não reconhecido na linha; registrado como ausente, sem número presumido"
                               + (f" (grafia publicada: {achado.lido})" if achado.lido else ""))
@@ -888,6 +964,15 @@ def _decisoes(ato: Ato, corpo: list[Linha], chave_arquivo: str) -> list[Decisao]
         trecho = " ⏎ ".join(l.texto for l in corpo[i:i + 1 + len(continuacao)])[:400]
         decisoes.append(Decisao(_id(chave_arquivo, ato.id, chave if processo is None else processo, ordem), ato.id, linha.pagina,
                                 processo, servidor, matricula, lotacao, cargo, detalhe, resultado, trecho))
+    if ato.eixo == C.PROGRESSAO and decisoes:
+        # Se a maior parte das linhas do ato traz a evolução (nível ou classe), a linha que veio sem ela perdeu-a na leitura.
+        campos = ("nivel_anterior", "nivel_atual", "classe_anterior", "classe_posterior")
+        com_evolucao = sum(any(k in d.detalhe for k in campos) for d in decisoes)
+        if com_evolucao * 2 >= len(decisoes):
+            for d in decisoes:
+                if not any(k in d.detalhe for k in campos) and not any("nível publicado" in p for p in d.detalhe.get("pendencias", [])):
+                    d.detalhe = {**d.detalhe, "pendencias": [*d.detalhe.get("pendencias", []),
+                                 "evolução (nível ou classe) não lida nesta linha, embora o ato a publique; conferir no PDF"]}
     return decisoes
 
 

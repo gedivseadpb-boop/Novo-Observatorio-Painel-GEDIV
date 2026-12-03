@@ -47,10 +47,10 @@ def _conta_cloudflare() -> None:
         os.environ["CLOUDFLARE_ACCOUNT_ID"] = contas[0]["id"]
 
 
-def _atualizar_planilhas(pasta_painel: Path) -> list[str]:
+def _atualizar_planilhas(pasta_painel: Path, nomes=PLANILHAS) -> list[str]:
     """Regrava no Drive os arquivos da planilha do painel que já existem lá (criados uma vez pelo computador)."""
     feitos = []
-    for nome in PLANILHAS:
+    for nome in nomes:
         local = pasta_painel / nome
         if not local.is_file():
             continue
@@ -68,6 +68,22 @@ def _atualizar_planilhas(pasta_painel: Path) -> list[str]:
             r.read()
         feitos.append(nome)
     return feitos
+
+
+RELATORIO_FORA = "linhas-fora-do-painel-conferencia.csv"
+
+
+def _subir_relatorio_fora_do_painel(dados: Path) -> int | None:
+    """Relatório PRIVADO (com nomes) das linhas conferidas que ficaram fora do painel: vai só para o arquivo de mesmo
+    nome no Drive dela. No registro público sai apenas a contagem."""
+    from observatorio.operacao import gabarito_completo
+    from observatorio.painel.exportacao import csv as _csv
+    linhas = gabarito_completo.fora_do_painel(dados)
+    with tempfile.TemporaryDirectory() as tmp:
+        local = Path(tmp) / RELATORIO_FORA
+        local.write_bytes(_csv(linhas))
+        feitos = _atualizar_planilhas(Path(tmp), (RELATORIO_FORA,))
+    return len(linhas) - 1 if feitos else None
 
 
 def _contagens(pasta: Path) -> dict:
@@ -161,6 +177,13 @@ def principal() -> int:
         encerradas = releitura.encerrar_lidas(dados)   # lidas na nuvem: não voltam à fila (o PDF não é guardado)
         print(f"LIDAS_NA_NUVEM: {encerradas} edição(ões) lidas e conferidas sem guardar o PDF", flush=True)
         planilhas = [] if os.environ.get("GEDIV_NUVEM_TESTE") == "1" else _atualizar_planilhas(painel)
+        if os.environ.get("GEDIV_NUVEM_TESTE") != "1":
+            try:
+                n = _subir_relatorio_fora_do_painel(dados)
+                print(f"FORA_DO_PAINEL: {n if n is not None else 'relatório não atualizado'} linha(s) conferidas "
+                      "fora do painel (detalhe só no Drive)", flush=True)
+            except Exception as erro:                  # o relatório não pode impedir a base de voltar ao Drive
+                print(f"FORA_DO_PAINEL: relatório não atualizado ({type(erro).__name__})", flush=True)
         estado.subir(dados, versao)
         codigo = resultado["codigo_de_saida"]
         info = {"dia": hoje.isoformat(), "janela": resultado["janela"], "codigo": codigo,

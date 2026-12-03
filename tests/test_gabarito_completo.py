@@ -189,3 +189,19 @@ class TesteLinhaQueNaoBateFicaForaDoPainel(unittest.TestCase):
             r = GC.verificar(self.dados, [])
         self.assertEqual(r["erradas_que_iriam_ao_painel"], 0, r)
         self.assertEqual(r["situacao"], "OK", r)
+
+    def test_relatorio_privado_mostra_a_que_ia_ao_painel(self):
+        (a, pa, sa), (b, pb, sb) = self.d[0], self.d[1]
+        self._gravar_gabarito([[a, "Resenha 301/2026", pa, "NOME QUE VOCE CONFERIU", "SIM", ""],
+                               [b, "Resenha 301/2026", pb, sb, "SIM", ""]])
+        with mock.patch.object(K, "confirmadas", lambda banco, aplicar_gabarito=True: {a, b} if not aplicar_gabarito else {b}):
+            linhas = GC.fora_do_painel(self.dados)
+        self.assertEqual(linhas[0], GC.CABECALHO_FORA)
+        self.assertEqual(len(linhas), 2)
+        l = dict(zip(GC.CABECALHO_FORA, linhas[1]))
+        self.assertEqual((l["Campo"], l["Na sua conferência"], l["Ia ao painel sem esta regra?"], l["ID_Decisao"]),
+                         ("Servidor", "NOME QUE VOCE CONFERIU", "SIM", a))
+        self.assertEqual(l["Por que ficou fora"], "a base mudou depois que você conferiu")
+
+    def test_relatorio_sem_gabarito_so_cabecalho(self):
+        self.assertEqual(GC.fora_do_painel(self.dados), [GC.CABECALHO_FORA])

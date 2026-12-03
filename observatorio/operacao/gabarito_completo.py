@@ -147,26 +147,62 @@ def _planilha_para_medir(linhas: list[dict], destino: Path) -> Path:
     return destino
 
 
+def _gabarito_gravado(dados) -> list[dict]:
+    treino = Path(dados) / "treino"
+    por_id: dict[str, dict] = {}
+    for a in sorted(treino.glob("gabarito-completo*.xlsx")) if treino.is_dir() else []:
+        for l in _do_consolidado(a):
+            atual = por_id.get(l["ID_Decisao"])
+            if atual is None or atual["Resposta"] != "NAO":          # basta um "Não" para valer o "Não"
+                por_id[l["ID_Decisao"]] = l
+    return list(por_id.values())
+
+
+def _medir_gravado(dados, modo):
+    import tempfile
+    from . import precisao
+    linhas = _gabarito_gravado(dados)
+    if not linhas:
+        return None
+    with tempfile.TemporaryDirectory() as tmp:
+        planilha = _planilha_para_medir(linhas, Path(tmp) / "gabarito-para-medir.xlsx")
+        return precisao.medir(planilha, dados, so_divergentes=modo)
+
+
+CABECALHO_FORA = ["Resenha", "Data", "Página", "Campo", "Na base agora", "Na sua conferência", "Por que ficou fora",
+                  "Ia ao painel sem esta regra?", "ID_Decisao"]
+
+
+def fora_do_painel(dados) -> list[list]:
+    """Relatório PRIVADO (tem nomes; vai só para o Drive dela, nunca para o GitHub): cada linha conferida que não bate
+    com a base e por isso fica fora do painel. A coluna "Ia ao painel sem esta regra?" mostra a(s) que travavam o envio."""
+    from . import concordancia
+    r = _medir_gravado(dados, "detalhes")
+    if not isinstance(r, dict):
+        return [CABECALHO_FORA]
+    sem_regra = concordancia.confirmadas(Path(dados) / "observatorio.sqlite3", aplicar_gabarito=False) or set()
+    linhas = []
+    for d in r["divergencias"]:
+        resenha, data, pagina, campo, atual, certo, situacao, i = (list(d) + [""] * 8)[:8]
+        motivo = ("você marcou que não é servidor" if campo.startswith("Linha falsa")
+                  else "a base mudou depois que você conferiu" if situacao.startswith("REGRESS")
+                  else "a base ainda não tem o valor que você conferiu")
+        linhas.append([resenha, data, pagina, campo, atual, certo, motivo, "SIM" if i in sem_regra else "não", i])
+    for i, onde in r["sem_valor"].items():
+        for o in onde:
+            resenha, _, campo = o.partition(" · ")
+            linhas.append([resenha, "", "", campo, "", "", "você marcou NÃO sem dizer o valor certo",
+                           "SIM" if i in sem_regra else "não", i])
+    linhas.sort(key=lambda l: (l[7] != "SIM", l[0], l[3]))
+    return [CABECALHO_FORA] + linhas
+
+
 def divergentes(dados) -> set[str]:
     """Ids de decisões vigentes que NÃO batem com o gabarito completo já gravado (<dados>/treino/gabarito-completo*.xlsx):
     "Sim" cujo valor na base mudou depois da conferência, "Não" cuja correção a base ainda não tem, "Não" sem o valor
     certo e linha falsa. Erro 0 (03/12/2026): essas linhas ficam FORA do painel em vez de travar o painel inteiro.
     Sem gabarito gravado, devolve vazio (a verificação do gabarito continua travando o envio)."""
-    import tempfile
-    from . import precisao
-    treino = Path(dados) / "treino"
-    arquivos = sorted(treino.glob("gabarito-completo*.xlsx")) if treino.is_dir() else []
-    por_id: dict[str, dict] = {}
-    for a in arquivos:
-        for l in _do_consolidado(a):
-            atual = por_id.get(l["ID_Decisao"])
-            if atual is None or atual["Resposta"] != "NAO":          # basta um "Não" para valer o "Não"
-                por_id[l["ID_Decisao"]] = l
-    if not por_id:
-        return set()
-    with tempfile.TemporaryDirectory() as tmp:
-        planilha = _planilha_para_medir(list(por_id.values()), Path(tmp) / "gabarito-para-medir.xlsx")
-        ids = precisao.medir(planilha, dados, so_divergentes=True)
+    ids = _medir_gravado(dados, True)
     return ids if isinstance(ids, set) else set()
 
 

@@ -207,6 +207,8 @@ def medir(arquivo, dados, so_divergentes: bool = False):
                                      gabarito, "REGRESSÃO (antes certo)" if a_ok else "ainda errado", reg[0]])
         por_confianca[nivel_de.get(reg[0], "BAIXA")].append(linha_ok)
     ids_errados = {d[7] for d in divergencias if d[7]} | ids_sem_valor
+    if so_divergentes == "detalhes":            # para o relatório PRIVADO da responsável (vai só ao Drive dela)
+        return {"divergencias": divergencias, "sem_valor": {i: sorted(v) for i, v in onde_sem_valor.items()}}
     if so_divergentes:
         return ids_errados
     # Erro 0 (D-42): o que importa é se alguma linha errada passaria pela trava do painel (consenso das leituras).

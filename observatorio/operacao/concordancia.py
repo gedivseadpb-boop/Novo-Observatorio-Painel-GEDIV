@@ -688,7 +688,7 @@ def _avaliar(con) -> tuple[set[str], set[str], dict[tuple, set[str]]]:
     return ids | soltas, soltas, invalidos
 
 
-def confirmadas(banco_caminho: str | Path) -> set[str] | None:
+def confirmadas(banco_caminho: str | Path, aplicar_gabarito: bool = True) -> set[str] | None:
     """Ids das decisões que vão ao painel: consenso das leituras (regra 1.1, leitura inválida da página) ou da
     reanálise, e nº da resenha coerente com a página. None se a conferência nunca rodou."""
     with closing(sqlite3.connect(f"file:{Path(banco_caminho).as_posix()}?mode=ro", uri=True)) as con:
@@ -712,11 +712,9 @@ def confirmadas(banco_caminho: str | Path) -> set[str] | None:
             ids |= set(ap["dispensadas"]) & vigentes
         ids -= set(ap.get("retidas_por_regra") or ())
         ids -= rejeitadas_na_conferencia(pasta)
-        try:                               # erro 0: linha que não bate com o gabarito dela fica fora do painel
+        if aplicar_gabarito:               # erro 0: linha que não bate com o gabarito dela fica fora do painel
             from . import gabarito_completo
             ids -= gabarito_completo.divergentes(pasta)
-        except ImportError:
-            pass
         return ids - _barradas_pela_resenha(con, ids)
 
 

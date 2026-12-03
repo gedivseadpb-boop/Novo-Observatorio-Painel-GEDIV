@@ -23,9 +23,16 @@ class TesteTipoDeTempoDeServico(unittest.TestCase):
         self.assertIsNone(sub)
         self.assertIn("TS-06", pend)
 
-    def test_desistencia_de_licenca_para_atividade_politica_nao_e_um_dos_8_tipos(self):
+    def test_desistencia_de_licenca_para_atividade_politica_e_ts04(self):
+        # Decisão da GEDIV (03/12/2026): "é desistência de licença no tempo de serviço".
         pre = C.normalizar("despachou o Processo de DESISTÊNCIA DA LICENÇA PARA ATIVIDADE POLÍTICA, abaixo relacionado")
-        self.assertIsNone(C.avaliar_subcategoria(pre)[0])
+        self.assertEqual(C.avaliar_subcategoria(pre), ("TS-04", None))
+        self.assertEqual(C.avaliar_subcategoria(C.compactar(pre), compacto=True), ("TS-04", None))
+
+    def test_desistencia_de_licenca_especial_continua_pendente(self):
+        sub, pend = C.avaliar_subcategoria(C.normalizar("DEFERIU os processos de DESISTÊNCIA DE LICENÇA ESPECIAL"))
+        self.assertIsNone(sub)
+        self.assertIn("TS-04 exige", pend)
 
 
 def _horizontal_ast(num: str, cabecalho: str, linhas: list[str]) -> str:

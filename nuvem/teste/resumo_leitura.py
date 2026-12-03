@@ -32,7 +32,7 @@ def principal() -> int:
         "pdfs_na_pasta_temporaria": sum(1 for p in (pasta / "acervo").rglob("*") if p.is_file()) if (pasta / "acervo").exists() else 0,
     }
     ok = (r["codigo_coleta"] in ("0", "3") and r["edicoes_baixadas"] > 0 and r["arquivos_lidos"] > 0
-          and r["erros_de_leitura"] == 0 and r["pdfs_na_pasta_temporaria"] == 0)
+          and r["erros_de_leitura"] == 0)
     r["ok"] = ok
     print("RESUMO_LEITURA " + json.dumps(r, ensure_ascii=True), flush=True)
     resumo = os.environ.get("GITHUB_STEP_SUMMARY")

@@ -21,7 +21,7 @@ from pathlib import Path
 
 from ..gerencias.gediv import catalogo as C
 from ..painel.exportacao import xlsx
-from . import checagem_painel
+from . import checagem_painel, duplicidade
 
 COLUNAS = ["Data", "Resenha", "Órgão", "Página", "Nome", "Matrícula", "Grupo", "Eixo", "Tipo", "Resultado",
            "Classe ou nível anterior", "Classe ou nível novo", "Link do Diário", "Código da decisão"]
@@ -94,6 +94,10 @@ LEIA_ME = [
     ["Entrada", "Todas as decisões dos 2 eixos lidas do Diário. A coluna 'Vai ao painel?' diz SIM ou NÃO e, quando é "
                 "NÃO, 'Por que não vai' explica."],
     ["Conferir por ato", "As decisões que ficaram fora, juntas por resenha/portaria. Resolve-se lendo o ato uma vez."],
+    ["Duplicidades e republicações", "A mesma pessoa (pela MATRÍCULA) mais de uma vez. Mesma progressão publicada de "
+                                     "novo em outro ato conta uma vez, a mais nova. Mesmo ato duas vezes ou indeferida "
+                                     "repetida ficam no painel e estão aqui para conferir. Republicação com o mesmo "
+                                     "número de resenha já conta uma vez só."],
     ["Totais", "As contagens da aba Publicada, como nos cartões do painel."],
     ["Listas oficiais", "Os únicos valores aceitos em Eixo, Tipo, Resultado, Grupo, Classe e Nível."],
     ["", ""],
@@ -149,13 +153,14 @@ def gerar(dados: str | Path, pacote: dict) -> tuple[bytes, dict]:
     banco = Path(dados) / "observatorio.sqlite3"
     ids_painel = {r.get("id") for r in (pacote.get("rows") or [])}
     barr = checagem_painel.barradas(banco)
+    dup = duplicidade.analisar(banco)
     publicadas, entrada = [], []
     por_ato: dict[tuple, Counter] = defaultdict(Counter)
     ato_info: dict[tuple, list] = {}
     for r in _decisoes(banco):
         linha = _linha(r)
         vai = r["id"] in ids_painel
-        porque = "" if vai else (barr.get(r["id"]) or FORA_SEM_MOTIVO)
+        porque = "" if vai else (barr.get(r["id"]) or dup["repetidas"].get(r["id"]) or FORA_SEM_MOTIVO)
         entrada.append(linha + ["SIM" if vai else "NÃO", porque])
         if vai:
             publicadas.append(linha)
@@ -168,14 +173,25 @@ def gerar(dados: str | Path, pacote: dict) -> tuple[bytes, dict]:
     for chave in sorted(por_ato, key=lambda k: (-sum(por_ato[k].values()), k)):
         motivos = "; ".join(f"{n} — {m}" for m, n in por_ato[chave].most_common())
         conferir.append(ato_info[chave] + [sum(por_ato[chave].values()), motivos])
+    por_id = {e[13]: e for e in entrada}
+    duplic = [["Situação", "Data", "Resenha", "Página", "Nome", "Matrícula", "Grupo", "Tipo", "Resultado",
+               "Classe ou nível anterior", "Classe ou nível novo", "Vai ao painel?", "Por que não vai", "Código da decisão"]]
+    for g in dup["grupos"]:
+        for i in g["ids"]:
+            e = por_id.get(i)
+            if e:
+                duplic.append([g["tipo"], e[0], e[1], e[3], e[4], e[5], e[6], e[8], e[9], e[10], e[11], e[14], e[15], i])
+        duplic.append([""] * 14)
     conteudo = xlsx({
         "Leia-me": LEIA_ME,
         "Publicada": [COLUNAS] + publicadas,
         "Entrada": [COLUNAS + ["Vai ao painel?", "Por que não vai"]] + entrada,
         "Conferir por ato": conferir,
+        "Duplicidades e republicações": duplic,
         "Totais": _totais(publicadas),
         "Listas oficiais": _listas(),
     })
     resumo = {"publicadas": len(publicadas), "entrada": len(entrada), "atos_a_conferir": len(conferir) - 1,
-              "barradas_pela_checagem": len(barr), "sem_correspondencia": len(ids_painel - {e[13] for e in entrada})}
+              "barradas_pela_checagem": len(barr), "repetidas_fora": len(dup["repetidas"]),
+              "grupos_duplicidade": len(dup["grupos"]), "sem_correspondencia": len(ids_painel - {e[13] for e in entrada})}
     return conteudo, resumo

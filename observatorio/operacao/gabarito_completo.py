@@ -269,3 +269,85 @@ def texto(r: dict) -> list[str]:
         saida.append("   RESULTADO: HÁ ERRO. A publicação fica travada.")
         saida += [f"     resenha {k}: {v}" for k, v in list(r.get("onde", {}).items())[:10]]
     return saida
+
+
+_COLUNA_DO_GABARITO = {"Servidor": "Servidor_Gabarito", "Cargo": "Cargo_Gabarito", "Matricula": "Matricula_Gabarito",
+                       "Processo": "Processo_Gabarito", "Nivel/Classe": "Nivel_Classe_Gabarito"}
+_COLUNA_DA_BASE = {"Servidor": "servidor", "Cargo": "cargo", "Matricula": "matricula", "Processo": "processo"}
+_ROMANO = re.compile(r"^(?:X|IX|IV|V?I{0,3})$")
+
+
+def _de_para(valor: str) -> tuple[str, str] | None:
+    partes = [p.strip().upper() for p in re.split(r"→|->|\bPARA\b", valor or "") if p.strip()]
+    return (partes[0], partes[1]) if len(partes) == 2 else None
+
+
+def restaurar_da_conferencia(dados, autor: str = "conferencia-da-responsavel") -> dict:
+    """O que ela conferiu é a verdade (03/12/2026). Uma releitura posterior às vezes lê PIOR a mesma página (campo vazio,
+    nome cortado, um dígito a mais) e a linha caía fora do painel como "a base mudou depois que você conferiu". Aqui o
+    valor conferido volta para a base: "Sim" devolve o valor que ela viu, "Não" com Campo=valor devolve a correção dela.
+    "Não" sem o valor certo, linha falsa e instruções como "(deixar em branco...)" não mudam nada. Cada troca fica na
+    auditoria (valor anterior e novo). Devolve só contagens."""
+    import json
+    import sqlite3
+    from contextlib import closing
+    from . import precisao as P
+    banco = Path(dados) / "observatorio.sqlite3"
+    linhas = _gabarito_gravado(dados)
+    contagem = {"conferidas": len(linhas), "decisoes_restauradas": 0, "campos_restaurados": 0}
+    por_campo: dict[str, int] = {}
+    if not linhas or not banco.is_file():
+        return {**contagem, "por_campo": por_campo}
+    agora = datetime.now().isoformat(timespec="seconds")
+    with closing(sqlite3.connect(banco)) as con:
+        con.row_factory = sqlite3.Row
+        for l in linhas:
+            resp = l.get("Resposta")
+            if resp not in ("SIM", "NAO"):
+                continue
+            if resp == "NAO" and "NAO E SERVIDOR" in P._sem_acento(l.get("Correcao", "")).replace("  ", " "):
+                continue
+            corr = P.corrigidos(l.get("Correcao", "")) if resp == "NAO" else {}
+            if resp == "NAO" and not corr:
+                continue
+            reg = con.execute("SELECT id, servidor, cargo, matricula, processo, detalhe FROM decisao "
+                              "WHERE id = ? AND vigente = 1", (l.get("ID_Decisao", ""),)).fetchone()
+            if reg is None:
+                continue
+            mudou = False
+            for campo, col_gab in _COLUNA_DO_GABARITO.items():
+                certo = P._sem_instrucao(corr.get(campo, l.get(col_gab, "")))
+                if not certo:
+                    continue
+                if campo == "Nivel/Classe":
+                    atual = P._nivel(reg["detalhe"])
+                    dp = _de_para(certo)
+                    if P._equivale(atual, certo, campo) or not dp:
+                        continue
+                    try:
+                        det = json.loads(reg["detalhe"] or "{}")
+                    except ValueError:
+                        det = {}
+                    det = det if isinstance(det, dict) else {}
+                    romano = all(_ROMANO.match(x) for x in dp)
+                    chaves = ("nivel_anterior", "nivel_atual") if romano else ("classe_anterior", "classe_posterior")
+                    det[chaves[0]], det[chaves[1]] = dp
+                    novo, coluna = json.dumps(det, ensure_ascii=False), "detalhe"
+                    anterior = reg["detalhe"]
+                else:
+                    coluna = _COLUNA_DA_BASE[campo]
+                    anterior = reg[coluna]
+                    if P._equivale(anterior or "", certo, campo):
+                        continue
+                    novo = certo
+                con.execute(f"UPDATE decisao SET {coluna} = ? WHERE id = ?", (novo, reg["id"]))
+                con.execute("INSERT INTO auditoria (momento, autor, acao, alvo_tipo, alvo_id, anterior, posterior, "
+                            "justificativa) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                            (agora, autor, "RESTAURAR_CONFERIDO", "decisao", reg["id"], anterior, novo,
+                             f"{campo}: valor conferido ({resp}) volta para a base"))
+                por_campo[campo] = por_campo.get(campo, 0) + 1
+                contagem["campos_restaurados"] += 1
+                mudou = True
+            contagem["decisoes_restauradas"] += mudou
+        con.commit()
+    return {**contagem, "por_campo": por_campo}

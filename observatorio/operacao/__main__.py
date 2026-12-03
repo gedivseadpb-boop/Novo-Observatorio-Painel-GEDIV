@@ -58,6 +58,8 @@
     python -m observatorio.operacao aprender --dados PASTA
     python -m observatorio.operacao completar-matriculas --dados PASTA
         padrões dispensados (20 SIM, nenhum NAO), correções aprendidas (3x) e placar mensal
+    python -m observatorio.operacao restaurar-conferidos --dados PASTA
+        devolve à base o valor que ela conferiu quando uma releitura leu pior (com auditoria; só contagens na saída)
     python -m observatorio.operacao verificar-gabarito --dados PASTA
         compara a base com TODAS as linhas conferidas; código 0 só com erro 0 (trava do envio do painel)
     python -m observatorio.operacao medir-precisao --arquivo PLANILHA.xlsx --dados PASTA
@@ -129,7 +131,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="observatorio.operacao", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("comando", choices=["executar", "demonstracao", "publicar-snapshot-publico", "gerar-candidato-snapshot",
                                         "promover-snapshot-publico", "revogar-snapshot-publico", "backup", "verificar-backup", "restaurar",
-                                        "rotina-diaria", "exportar-csv", "exportar-preliminar", "exportar-painel", "enviar-nuvem", "exportar-publico", "descartar-pdfs", "diagnostico", "conferir-planilha", "conferir-leituras", "reanalisar", "triagem", "selecionar-treino", "diagnostico-desconhecidos", "diagnostico-painel", "lupa-leitura", "segundo-leitor", "mostrar-ato", "reler-edicoes", "tentativas", "copiar-edicao", "gerar-duvidas", "amostra-auditoria", "medir-precisao", "consolidar-gabarito", "atualizar-base-conferencia", "verificar-gabarito", "baixar-base-conferencia", "subir-base-conferencia", "aprender", "completar-matriculas", "aplicar-duvidas", "variacoes-tec", "relatorio-republicacao", "ficha-treino", "abrir-treino", "gerar-revisao", "aplicar-revisao", "configurar-revisao", "agendar-windows", "prova-coleta", "validar-real", "ouro", "corpus",
+                                        "rotina-diaria", "exportar-csv", "exportar-preliminar", "exportar-painel", "enviar-nuvem", "exportar-publico", "descartar-pdfs", "diagnostico", "conferir-planilha", "conferir-leituras", "reanalisar", "triagem", "selecionar-treino", "diagnostico-desconhecidos", "diagnostico-painel", "lupa-leitura", "segundo-leitor", "mostrar-ato", "reler-edicoes", "tentativas", "copiar-edicao", "gerar-duvidas", "amostra-auditoria", "medir-precisao", "consolidar-gabarito", "atualizar-base-conferencia", "verificar-gabarito", "restaurar-conferidos", "baixar-base-conferencia", "subir-base-conferencia", "aprender", "completar-matriculas", "aplicar-duvidas", "variacoes-tec", "relatorio-republicacao", "ficha-treino", "abrir-treino", "gerar-revisao", "aplicar-revisao", "configurar-revisao", "agendar-windows", "prova-coleta", "validar-real", "ouro", "corpus",
                                         "sonda", "coletar-dia", "coletar-intervalo", "cobertura", "reabrir", "liberar-fonte"])
     ap.add_argument("origem", nargs="?")
     ap.add_argument("--dados", default="dados")
@@ -223,6 +225,10 @@ def main(argv=None) -> int:
         r = base_conferencia.acrescentar(a.dados, a.arquivo)
         print(json.dumps({k: v for k, v in r.items()}, ensure_ascii=False, indent=2))
         return saida.SUCESSO if r["situacao"] in ("CRIADA", "ACRESCENTADAS", "SEM_NOVIDADE") else saida.CONCLUIDO_COM_PENDENCIAS
+    if a.comando == "restaurar-conferidos":
+        from . import gabarito_completo
+        print(json.dumps(gabarito_completo.restaurar_da_conferencia(a.dados), ensure_ascii=False))
+        return 0
     if a.comando == "verificar-gabarito":
         from . import base_conferencia, gabarito_completo
         pasta = base_conferencia.pasta_do_projeto()

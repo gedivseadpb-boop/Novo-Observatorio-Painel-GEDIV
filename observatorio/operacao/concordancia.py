@@ -719,7 +719,11 @@ def confirmadas(banco_caminho: str | Path, aplicar_gabarito: bool = True) -> set
         # nível I–X (horizontal: 1 por vez, fora do GAJ). O que não passa fica fora até ela marcar SIM.
         from . import checagem_painel
         ids -= set(checagem_painel.barradas(banco_caminho)) - set(aprovadas or ())
-        return ids - _barradas_pela_resenha(con, ids)
+        ids -= _barradas_pela_resenha(con, ids)
+        # Duplicidade (03/12/2026, critério dela: a matrícula): a mesma progressão da mesma pessoa publicada de novo
+        # em outro ato conta uma vez só, a mais nova. O resto (mesmo ato, indeferidas repetidas) só vai a conferir.
+        from . import duplicidade
+        return ids - set(duplicidade.analisar(banco_caminho, ids)["repetidas"])
 
 
 def leitura_invalida(banco_caminho: str | Path) -> dict:

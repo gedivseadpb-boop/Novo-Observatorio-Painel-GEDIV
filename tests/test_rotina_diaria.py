@@ -29,7 +29,7 @@ class TesteRotina(unittest.TestCase):
             r = rotina.executar(self.dados, hoje=date(2026, 11, 25))
         self.assertEqual([e["etapa"] for e in r["etapas"]],
                          ["coleta", "reverificacao", "planilha_mae_do_drive", "matriculas_completadas", "aplicar_revisao", "leitura_e_classificacao", "candidato_snapshot", "exportacao_csv",
-                          "gerar_revisao", "leitura_multipla", "reanalise", "base_de_conferencia", "aprendizado",
+                          "gerar_revisao", "leitura_multipla", "reanalise", "restaurar_conferidos", "base_de_conferencia", "aprendizado",
                           "planilha_mae_para_o_drive", "backup_cifrado"])
         self.assertEqual(r["janela"], {"inicio": "2026-11-22", "fim": "2026-11-25"})
         self.assertIn("--fonte", self.chamadas[0])

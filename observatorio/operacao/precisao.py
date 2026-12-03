@@ -55,6 +55,15 @@ def corrigidos(texto: str) -> dict[str, str]:
     return saida
 
 
+def _sem_instrucao(v: str) -> str:
+    """A planilha de conferência traz textos de instrução no lugar de um valor vazio, como "(deixar em branco, o ato não
+    informa cargo)". Isso é vazio, não um valor: compará-lo com a base vazia dava falsa divergência (03/12/2026)."""
+    t = _sem_acento(v or "").upper().strip()
+    if t.startswith("(") and ("DEIXAR EM BRANCO" in t or "NAO INFORMA" in t or "EM BRANCO" in t):
+        return ""
+    return (v or "").strip()
+
+
 def _equivale(valor: str, gabarito: str, campo: str) -> bool:
     """Igualdade sem acento e pontuação. Em Nível/Classe, se o gabarito traz SÓ a classe de destino ("D"), a leitura
     mais completa ("A → D") também vale: não é erro ler a classe de origem além do que a conferência registrou."""
@@ -190,8 +199,8 @@ def medir(arquivo, dados, so_divergentes: bool = False):
         linha_ok = True
         valores_atuais = {"Servidor": reg[2], "Cargo": reg[4], "Matricula": reg[3], "Processo": reg[1], "Nivel/Classe": _nivel(reg[5])}
         for campo in CAMPOS:
-            antigo = pegar(l, _COLUNA_PLANILHA[campo])
-            gabarito = corr.get(campo, antigo)
+            antigo = _sem_instrucao(pegar(l, _COLUNA_PLANILHA[campo]))
+            gabarito = _sem_instrucao(corr.get(campo, antigo))
             if not gabarito:
                 continue
             total[campo] += 1

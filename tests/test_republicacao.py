@@ -194,7 +194,11 @@ class TesteCaruimboLogoAbaixoDaTabela(unittest.TestCase):
         self.assertEqual(len(marcador), 1)
         self.assertIn("republicada por incorreção", marcador[0]["titulo"])
         dados = adaptador.projetar_para_dashboard_2910(resp, outras, [])
+        # D-48: o aviso é eixo "outros" e fica fora do painel por enquanto (nada apagado).
+        self.assertEqual([x for x in dados.get("otherPublications", []) if x.get("actType") == "REPUBLICADO_POR_INCORRECAO"], [])
+        dados = adaptador.projetar_para_dashboard_2910(resp, outras, [], eixos_no_painel=("progressao", "tempo", "outros"))
         linhas = [x for x in dados.get("otherPublications", []) if x.get("actType") == "REPUBLICADO_POR_INCORRECAO"]
+        self.assertEqual(len(linhas), 1)
         self.assertTrue(all(x["merit"] == "outro" for x in linhas))                 # o aviso não é uma decisão
         banco.fechar()
 

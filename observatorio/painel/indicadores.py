@@ -305,10 +305,53 @@ def normalizar_filtros(bruto: dict, perfil: str) -> dict:
         "vinculo": bruto.get("vinculo") if bruto.get("vinculo") in ("EXPRESSO", "NAO_EXPRESSO") else None,
         "cartao": bruto.get("cartao") if bruto.get("cartao") in CARTOES else None,
         "busca": (bruto.get("busca") or "").strip()[:80] or None,
+        # D-48 (filtro inteligente): vários valores no mesmo campo valem juntos (OU); campos diferentes, todos (E).
+        "eixos": [e for e in _lista(bruto.get("eixos")) if e in C.EIXOS],
+        "modalidades": [m for m in _lista(bruto.get("modalidades")) if m in C.MODALIDADES or m == SEM_MODALIDADE],
+        "niveis": [n for n in _lista(bruto.get("niveis")) if n in FILTROS_NIVEL_ACEITOS or _RE_NIVEL_H.match(n)],
+        "resultados": [r for r in _lista(bruto.get("resultados")) if r in C.RESULTADOS],
+        "orgaos": _valores(bruto.get("orgao")),
+        "servidores": _valores(bruto.get("servidor")),
+        "matriculas": _valores(bruto.get("matricula")),
+        "processos": _valores(bruto.get("processo")),
     }
     if perfil != GERENCIA_PERFIL:               # sem autorização: só agregados conferidos, sem busca individual
         f["escopo"], f["busca"] = "conferido", None
+        f["servidores"], f["matriculas"], f["processos"] = [], [], []
     return f
+
+
+SEM_MODALIDADE = "SEM_MODALIDADE"
+NAO_INFORMADO_FILTRO = "__NI__"          # valor do filtro inteligente para "não informado" (órgão, servidor, matrícula, processo)
+_RE_NIVEL_H = re.compile(r"^H:(?:SEM|[A-Z0-9 ]{1,12})$")
+_ROMANOS_H = ("", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X")
+
+
+def _valores(valor) -> list[str]:
+    """Valores de texto livre (órgão, nome, matrícula, processo): um por parâmetro repetido, sem cortar em vírgulas."""
+    if valor is None or valor == "":
+        return []
+    itens = valor if isinstance(valor, (list, tuple)) else [valor]
+    return [str(v).strip()[:120] for v in itens if str(v).strip()][:200]
+
+
+def _nivel_horizontal(linha: dict) -> str:
+    """Mesma regra da tela (horizontalLevelOf): "NÍVEL 4" e "IV" contam juntos; sem nível lido = "H:SEM"."""
+    det = linha.get("detalhe") if isinstance(linha.get("detalhe"), dict) else {}
+    bruto = str(det.get("nivel_atual") or "").strip()
+    m = re.match(r"^NIVEL (\d+)$", bruto)
+    if m and int(m.group(1)) < len(_ROMANOS_H) and _ROMANOS_H[int(m.group(1))]:
+        bruto = _ROMANOS_H[int(m.group(1))]
+    return f"H:{bruto}" if bruto else "H:SEM"
+
+
+def _orgao_filtro(linha: dict) -> str:
+    """Mesma regra da tela: lotação ou, sem ela, o órgão do sufixo da resenha."""
+    return (str(linha.get("lotacao") or "").strip() or str(linha.get("sufixo") or "").strip(" -/")) or NAO_INFORMADO_FILTRO
+
+
+def _no_conjunto(valor, conjunto: list[str]) -> bool:
+    return (str(valor or "").strip() or NAO_INFORMADO_FILTRO) in conjunto
 
 
 def _linhas(banco: Banco) -> list[dict]:
@@ -373,10 +416,45 @@ def _passa(linha: dict, f: dict) -> bool:
         return False
     if f["vinculo"] and linha["vinculo"] != f["vinculo"]:
         return False
+    if not _passa_filtro_inteligente(linha, f):
+        return False
     if f["busca"]:
         alvo = _sem_acento(" ".join(str(linha.get(c) or "") for c in ("resenha", "processo", "servidor", "matricula", "lotacao", "cargo")))
         if _sem_acento(f["busca"]) not in alvo:
             return False
+    return True
+
+
+def _passa_filtro_inteligente(linha: dict, f: dict) -> bool:
+    """D-48: campos do filtro inteligente (vários valores = qualquer um deles). Campo vazio não filtra."""
+    if f.get("eixos") and linha["eixo"] not in f["eixos"]:
+        return False
+    if f.get("modalidades"):
+        if linha["eixo"] != C.PROGRESSAO or (linha["modalidade"] or SEM_MODALIDADE) not in f["modalidades"]:
+            return False
+    if f.get("niveis"):
+        if linha["eixo"] != C.PROGRESSAO:
+            return False
+        if linha["modalidade"] == C.VERTICAL:
+            info = linha.get("nivel_info") or classificar_nivel_vertical(linha)
+            cat = info.get("categoria") or "NAO_DETERMINADO"
+            ok = cat in f["niveis"] or ("NAO_IDENTIFICADO" in f["niveis"] and info.get("nivel") == "NAO_IDENTIFICADO")
+        elif linha["modalidade"] == C.HORIZONTAL:
+            ok = _nivel_horizontal(linha) in f["niveis"]
+        else:
+            ok = False
+        if not ok:
+            return False
+    if f.get("resultados") and linha["resultado"] not in f["resultados"]:
+        return False
+    if f.get("orgaos") and _orgao_filtro(linha) not in f["orgaos"]:
+        return False
+    if f.get("servidores") and not _no_conjunto(linha.get("servidor"), f["servidores"]):
+        return False
+    if f.get("matriculas") and not _no_conjunto(linha.get("matricula"), f["matriculas"]):
+        return False
+    if f.get("processos") and not _no_conjunto(linha.get("processo"), f["processos"]):
+        return False
     return True
 
 

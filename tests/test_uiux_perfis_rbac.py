@@ -563,10 +563,13 @@ class TestUiUxPerfisRBAC(unittest.TestCase):
                 self.assertFalse(d_ger["backend"]["ehAdmin"])
                 # Etapa 4B: `outra_publicacao` (incluindo Abono de Permanência) fica isolada em `otherPublications`,
                 # sem contaminar `rows` (decisões primárias GEDIV) e sem jamais introduzir TS-08.
+                # D-48: o Abono de Permanência é Tempo de Serviço (eixo "tempo"), nunca "outros", e segue pendente.
                 self.assertEqual([r for r in d_ger["rows"] if r["category"] == "ABONO_PERMANENCIA"], [])
                 abono_pubs = [p for p in d_ger["otherPublications"] if p["category"] == "ABONO_PERMANENCIA"]
                 self.assertEqual(len(abono_pubs), 1)
-                self.assertEqual(abono_pubs[0]["axis"], "outros")
+                self.assertEqual(abono_pubs[0]["axis"], "tempo")
+                self.assertEqual(abono_pubs[0]["validation"], "pendente")
+                self.assertEqual([p for p in d_ger["otherPublications"] if p["axis"] not in ("progressao", "tempo")], [])
                 self.assertFalse(any("TS-08" in str(r) for r in d_ger["rows"]))
                 self.assertFalse(any("TS-08" in str(p) for p in d_ger["otherPublications"]))
 

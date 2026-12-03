@@ -33,6 +33,15 @@ from ..nucleo.banco import (
 )
 from . import indicadores
 
+# D-48 (03/12/2026) · O painel mostra SÓ os 2 eixos da GEDIV, por enquanto. Palavras da responsável: "tirar alguns itens
+# da busca, como atos, normas, por enquanto, depois a gente vai ter uma outra aba para isso." Portarias, atos normativos,
+# leis/decretos, alterações de lei, republicações e "Tema GEDIV fora dos eixos" (eixo "outros") continuam no banco e na
+# coleta; só não chegam ao painel (lista, busca, cartões, gráficos, filtros e exportações).
+# PARA REATIVAR numa aba própria: acrescente "outros" aqui e rode `python scripts/construir_painel_unificado.py`
+# (a mesma constante controla a tela: aba, opção do eixo e legenda voltam a aparecer).
+EIXOS_NO_PAINEL: tuple[str, ...] = ("progressao", "tempo")
+EIXO_BACKEND = {"progressao": C.PROGRESSAO, "tempo": C.TEMPO, "outros": "OUTROS"}
+
 # Equivalências documentais comprovadas no catálogo oficial (catalogo.py):
 EQUIVALENCIAS_COMPROVADAS = {
     "SAUDE": "SSA",
@@ -304,11 +313,18 @@ def _eh_abono_permanencia(o: dict) -> bool:
 
 
 def projetar_para_dashboard_2910(painel_resp: dict, outras_resp: list[dict] | None = None,
-                                 linhas_rejeitadas: list[dict] | None = None) -> dict:
+                                 linhas_rejeitadas: list[dict] | None = None, *,
+                                 eixos_no_painel: tuple[str, ...] | None = None) -> dict:
     """Converte a resposta de `indicadores.painel()` (+ `outras_publicacoes()`) para o contrato `window.GEDIV_BOOTSTRAP`
     consumido pelo dashboard unificado GEDIV, usando fonte única de cálculo (sem contaminação dos totais de
     decisões por `outra_publicacao`, que permanecem preservadas em `otherPublications`).
+
+    D-48: só chegam ao painel os eixos de `eixos_no_painel` (padrão `EIXOS_NO_PAINEL`: Progressão e Tempo de Serviço).
+    O Abono de Permanência é sempre Tempo de Serviço (subcategoria ABONO_PERMANENCIA), inclusive o lido fora das
+    tabelas (`outra_publicacao`), que segue em `otherPublications` com eixo "tempo" e validação "pendente": nunca entra no
+    escopo confirmado nem nos totais de decisões calculados aqui.
     """
+    eixos_ok = tuple(eixos_no_painel if eixos_no_painel is not None else EIXOS_NO_PAINEL)
     meta_b = painel_resp.get("meta") or {}
     cob_b = meta_b.get("cobertura") or {}
     apoio_b = painel_resp.get("apoio") or {}
@@ -341,6 +357,12 @@ def projetar_para_dashboard_2910(painel_resp: dict, outras_resp: list[dict] | No
             if rc["id"] not in ids_vistos:
                 rows_conv.append(rc)
                 ids_vistos.add(rc["id"])
+    rows_conv = [r for r in rows_conv if r["axis"] in eixos_ok]          # D-48: nada fora dos eixos do painel
+    # Processos que já têm decisão de Abono de Permanência: a mesma concessão lida fora das tabelas não aparece duas vezes.
+    procs_abono_decisao = {re.sub(r"\s+", "", str(r.get("process") or "")).upper()
+                           for r in rows_conv if r["axis"] == "tempo" and r["category"] == "ABONO_PERMANENCIA"} - {""}
+    abono_repetido = 0
+    ocultas_d48 = 0
 
     # 2. `outra_publicacao` (Abono de Permanência, Alterações de Lei, Portarias, Atos Normativos,
     #    Republicado por Incorreção, Tema Fora dos Eixos) fica estritamente em `otherPublications`!
@@ -363,6 +385,11 @@ def projetar_para_dashboard_2910(painel_resp: dict, outras_resp: list[dict] | No
             if eh_abono and not eh_ind and o.get("pdf_no_acervo") in abono_ind_refs:
                 continue
             ids_outras_vistos.add(oid)
+            # D-48: Abono de Permanência é Tempo de Serviço; o resto (portarias, normas, republicações...) é "outros".
+            eixo_o = "tempo" if eh_abono else "outros"
+            if eixo_o not in eixos_ok:
+                ocultas_d48 += 1
+                continue
             trecho = o.get("trecho") or ""
             meta_o = {}
             if trecho.startswith("<!--GEDIV_META:") and "-->\n" in trecho:
@@ -386,6 +413,9 @@ def projetar_para_dashboard_2910(painel_resp: dict, outras_resp: list[dict] | No
             res_lbl_o = meta_o.get("resenha") or str(o.get("titulo") or "").replace("Resenha ", "") or o.get("nome_tipo") or "Publicação GEDIV"
             url_of = str(o.get("url_oficial") or "").split("#")[0]
             sem_resultado = str(o.get("tipo") or "") in ("REPUBLICADO_POR_INCORRECAO", "PORTARIA", "ATO_NORMATIVO", "ALTERACAO_LEI")
+            if eh_abono and re.sub(r"\s+", "", proc).upper() in procs_abono_decisao:
+                abono_repetido += 1
+                continue
             res_txt = "NAO_INFORMADO" if sem_resultado else meta_o.get("resultado") or (
                 "DEFERIDO" if "DEFERI" in trecho.upper() and "INDEFERI" not in trecho.upper()
                 else ("INDEFERIDO" if "INDEFERI" in trecho.upper() else "NAO_INFORMADO")
@@ -407,7 +437,7 @@ def projetar_para_dashboard_2910(painel_resp: dict, outras_resp: list[dict] | No
                 "registration": mat,
                 "lotacao": "",
                 "cargo": "",
-                "axis": "outros",
+                "axis": eixo_o,
                 "modality": "",
                 "condition": "NAO_INFORMADA",
                 "group": "",
@@ -491,6 +521,9 @@ def projetar_para_dashboard_2910(painel_resp: dict, outras_resp: list[dict] | No
             "total": len(other_pubs_conv),
             "abonoPermanencia": sum(1 for x in other_pubs_conv if x["category"] == "ABONO_PERMANENCIA"),
             "porTipo": dict(Counter(x["actType"] for x in other_pubs_conv)),
+            "abonoEmTempoDeServico": sum(1 for x in other_pubs_conv if x["axis"] == "tempo"),
+            "abonoRepetidoEmDecisao": abono_repetido,
+            "ocultasPorEnquanto": ocultas_d48,
         }
         if individual
         else {"total": 0, "abonoPermanencia": 0, "porTipo": {}}

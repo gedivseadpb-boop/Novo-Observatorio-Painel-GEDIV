@@ -2796,6 +2796,12 @@ function openReviewModal(targetType,items){
     _spec.loader.exec_module(_cam)
     html = _cam.aplicar(html)
 
+    # Filtro inteligente e só os 2 eixos (D-48, 03/12/2026): também sem tocar no cabeçalho e sem cores novas.
+    _spec_fx = _ilu.spec_from_file_location("camada_filtro_inteligente", pathlib.Path(__file__).with_name("camada_filtro_inteligente.py"))
+    _fx = _ilu.module_from_spec(_spec_fx)
+    _spec_fx.loader.exec_module(_fx)
+    html = _fx.aplicar(html)
+
     # Verificar que nenhuma cor nova foi introduzida e que nenhum dado pessoal permaneceu no HTML
     new_colors = {c.lower() for c in hex_pattern.findall(html)}
     added_colors = new_colors - orig_colors

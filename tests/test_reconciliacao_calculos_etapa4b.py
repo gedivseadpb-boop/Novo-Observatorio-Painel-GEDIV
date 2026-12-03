@@ -296,7 +296,13 @@ class TesteReconciliacaoEtapa4B(unittest.TestCase):
         self.assertEqual(proj["dashboard"]["views"]["conferido"]["metrics"]["republicacoes"], 1)
         self.assertEqual(proj["dashboard"]["views"]["conferido"]["metrics"]["retificacoes"], 0)
         self.assertEqual(len(proj["rows"]), 3)
-        self.assertTrue(any(o["actType"] == "REPUBLICADO_POR_INCORRECAO" for o in proj["otherPublications"]))
+        # D-48: o aviso de republicação é eixo "outros": fica fora do painel por enquanto, mas continua lido e
+        # volta assim que "outros" for reativado (nada é apagado).
+        self.assertFalse(any(o["actType"] == "REPUBLICADO_POR_INCORRECAO" for o in proj["otherPublications"]))
+        self.assertGreaterEqual(proj["otherPublicationsSummary"]["ocultasPorEnquanto"], 1)
+        proj_todos = adaptador.projetar_para_dashboard_2910(p, outras_resp=indicadores.outras_publicacoes(self.banco, GER),
+                                                            eixos_no_painel=("progressao", "tempo", "outros"))
+        self.assertTrue(any(o["actType"] == "REPUBLICADO_POR_INCORRECAO" for o in proj_todos["otherPublications"]))
 
     # 4. Retificação que modifica um resultado (preservando histórico original)
     def test_04_retificacao_modifica_resultado_e_preserva_historico(self):

@@ -468,6 +468,10 @@ def criar_manipulador(pasta_dados: Path, token_gerencia: str | None = None, orig
                 return self._json({"itens": indicadores.outras_publicacoes(banco, perfil)})
             if rota == "/api/exportar":
                 self._exigir_gerencia()
+                # D-48: a exportação só leva os eixos que o painel mostra (atos, normas e afins ficam para a aba futura).
+                if "outros" not in adaptador.EIXOS_NO_PAINEL:
+                    consulta = {**consulta, "eixos": consulta.get("eixos") or
+                                ",".join(adaptador.EIXO_BACKEND[e] for e in adaptador.EIXOS_NO_PAINEL)}
                 projecao = indicadores.painel(banco, consulta, perfil)
                 nome = f"painel-gediv-{projecao['meta']['escopo']}-{date.today().isoformat()}"
                 with banco.con:

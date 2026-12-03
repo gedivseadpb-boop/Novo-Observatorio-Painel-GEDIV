@@ -113,7 +113,7 @@ CARGOS = [
     "PERITO OFICIAL", "AGENTE OPERACIONAL DE POLICIA", "ASSISTENTE ADMINISTRATIVO", "BIOQUIMICO", "FONOAUDIOLOGO",
     "ENGENHEIRO", "ATENDENTE", "ARQUIVISTA", "MUSICO", "TECNICO EM COMUNICACAO SOCIAL",
     "AUDITOR FISCAL MERCADORIAS EM TRANSITO", "AGENTE DE ATIVIDADES ADMINISTRATIVAS", "INVESTIGADOR",
-    "PROFESSOR", "TECNICO",
+    "ECONOMISTA", "PROFESSOR DE ORQUESTRA", "PROF ORQUESTRA", "PROFESSOR", "TECNICO",
 ]
 _PALAVRAS_CARGO = sorted({p for c in CARGOS for p in c.split() if len(p) > 2})
 # Palavras que nunca fazem parte de um nome de pessoa nas tabelas (vêm de outras colunas coladas).
@@ -137,6 +137,29 @@ def _palavra_de_cargo(p: str) -> str | None:
     return proximas[0] if proximas else None
 
 
+def juntar_letras_espacadas(palavras: list[str]) -> tuple[list[str], bool]:
+    """OCR que espaça as letras do cargo: "T E C N IC O" -> "TECNICO", "A D M IN IS TRATIVO" -> "ADMINISTRATIVO".
+    Só junta pedaços curtos (até 2 letras, o último pode ser maior) quando o resultado é EXATAMENTE uma palavra de
+    cargo conhecida; o resto fica como estava (letras de classe, por exemplo)."""
+    out, i, mexeu = [], 0, False
+    while i < len(palavras):
+        achou = None
+        if len(palavras[i]) <= 2:
+            for j in range(len(palavras), i + 1, -1):
+                pedacos = palavras[i:j]
+                if all(len(x) <= 2 for x in pedacos[:-1]) and "".join(pedacos) in _PALAVRAS_CARGO:
+                    achou = j
+                    break
+        if achou:
+            out.append("".join(palavras[i:achou]))
+            i, mexeu = achou, True
+        else:
+            out.append(palavras[i])
+            i += 1
+    return out, mexeu
+
+
+CONECTIVOS = ("DE", "DA", "DO", "DOS", "DAS", "E")
 _ABREV_BASICA = ("AS", "ASS", "BAS", "B", "BA")   # "BÁSICA" cortada pela coluna estreita
 
 
@@ -186,6 +209,9 @@ def separar_nome_e_cargo(nome, cargo=None) -> tuple[str, str | None, bool]:
     while corte > 2 and (_palavra_de_cargo(palavras[corte - 1]) or palavras[corte - 1] in ("DE", "DA", "EM")
                          or palavras[corte - 1] in _ABREV_BASICA or re.fullmatch(r"BAS[IL]{1,3}", palavras[corte - 1])):
         corte -= 1
+    # cargo nenhum começa por "DE"/"DA": o conectivo antes do cargo é do nome ("FERREIRA DE ⏎ PONTES")
+    while corte < len(palavras) and palavras[corte] in CONECTIVOS:
+        corte += 1
     # só corta se o que sobrou no fim formar um cargo reconhecido
     resto = " ".join(palavras[corte:])
     if corte < len(palavras):
@@ -195,12 +221,30 @@ def separar_nome_e_cargo(nome, cargo=None) -> tuple[str, str | None, bool]:
     return " ".join(palavras), (consertar_cargo(cargo) if cargo else None), False
 
 
+def nome_colado(nome, vocabulario) -> str | None:
+    """Proposta de nome com duas palavras grudadas pela leitura ("IGORWESLLEY" -> "IGOR WESLLEY"), ou None.
+    ``vocabulario``: quantas vezes cada palavra aparece nos nomes do próprio banco. Só propõe quando a palavra quase
+    não existe sozinha e as duas metades existem várias vezes. É só PROPOSTA: nomes reais como JOSEMARY também
+    caem aqui, por isso quem decide é o segundo motor de OCR, que lê a imagem (ver lupa_confirmacao)."""
+    palavras = norm(nome).split()
+    mudou = False
+    for k, t in enumerate(palavras):
+        if len(t) < 7 or vocabulario.get(t, 0) > 1 or _palavra_de_cargo(t) == t:
+            continue
+        opcoes = sorted(((min(vocabulario.get(t[:i], 0), vocabulario.get(t[i:], 0)), t[:i], t[i:])
+                         for i in range(3, len(t) - 2)), reverse=True)
+        if opcoes and opcoes[0][0] >= 2:
+            palavras[k] = f"{opcoes[0][1]} {opcoes[0][2]}"
+            mudou = True
+    return " ".join(palavras) if mudou else None
+
+
 def nome_valido(nome) -> bool:
     n = norm(nome)
     if not NOME.match(n) or len(n.split()) < 2:
         return False
     palavras = set(n.split())
-    if palavras & PALAVRAS_DE_OUTRAS_COLUNAS:
+    if palavras & PALAVRAS_DE_OUTRAS_COLUNAS or n.split()[-1] in CONECTIVOS:
         return False
     # nome não termina em palavra de cargo (cargo colado)
     return not _palavra_de_cargo(n.split()[-1]) or n.split()[-1] in ("NETO", "FILHO", "JUNIOR", "SOBRINHO")
@@ -263,6 +307,15 @@ def _primeira_linha(trecho: str) -> str:
     return str(trecho or "").split("⏎")[0]
 
 
+def continuacao_da_tabela(texto: str) -> bool:
+    """A linha de baixo só continua o nome/cargo se for linha de tabela: sem minúsculas (o carimbo "Publicado no
+    D.O.E. edição do dia..." vem em minúsculas), sem data, sem palavras de carimbo."""
+    bruto = str(texto or "")
+    if re.search(r"[a-zà-ú]", bruto) or re.search(r"\d{1,2}/\d{1,2}/\d{2,4}", bruto):
+        return False
+    return not re.search(r"PUBLICAD|REPUBLIC|EDICAO|INCORREC|D\.?O\.?E", norm(bruto))
+
+
 def reler(layout: str, trecho: str, data_publicacao: str | None = None) -> Linha:
     """Relê a linha da tabela coluna por coluna, conforme o modelo da resenha."""
     linha = Linha(layout)
@@ -287,6 +340,14 @@ def reler(layout: str, trecho: str, data_publicacao: str | None = None) -> Linha
             resto = [w for w in resto_txt.split() if re.search(r"[A-Z]", w) and re.fullmatch(r"[A-Z'.:-]+", w)]
             # "BASIII" = "BAS" + nível "III" colados
             resto = [("BAS" if re.fullmatch(r"BAS[IL]{1,3}", w) else w) for w in resto]
+            resto, espacadas = juntar_letras_espacadas(resto)
+            if continuacao and not continuacao_da_tabela(continuacao):
+                continuacao = ""
+            elif continuacao:
+                cont_palavras, esp2 = juntar_letras_espacadas(norm(continuacao).split())
+                continuacao, espacadas = " ".join(cont_palavras), espacadas or esp2
+            if espacadas:
+                linha.consertos.append("letras do cargo espaçadas pela leitura")
             # classes/níveis no fim: letras A-E isoladas ou romanos
             fim = []
             while resto and (re.fullmatch(r"[A-J]|[IVX]{1,4}|[LI]{2,3}|\d", resto[-1])):
@@ -308,6 +369,9 @@ def reler(layout: str, trecho: str, data_publicacao: str | None = None) -> Linha
             romanos = [x.replace("L", "I") for x in fim if re.fullmatch(r"[IVXL]{1,4}", x)]
             if len(letras) == 2:
                 c["classe_anterior"], c["classe_posterior"] = letras
+            elif len(letras) == 1:
+                # a coluna "classe anterior" veio ilegível ("<l<", "|"): fica só a de destino
+                c["classe_posterior"] = letras[0]
             if len(romanos) == 2 and all(r in ROMANOS for r in romanos):
                 c["nivel_anterior"], c["nivel_atual"] = romanos
     elif layout in ("TS-01",):

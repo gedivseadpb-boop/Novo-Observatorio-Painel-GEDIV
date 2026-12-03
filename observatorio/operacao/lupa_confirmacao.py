@@ -82,38 +82,69 @@ def situacao(linha, falhas_estrutura: list[str], leitores: list[str] | None, div
     return CONFIRMADA
 
 
+def _ler(con, extra: dict) -> dict:
+    """Uma passada por todas as decisões vigentes: {id: dict(layout, linha, falhas, situacao, proposta_nome)}."""
+    from . import segundo_leitor as S
+    tem_consenso = bool(con.execute("SELECT 1 FROM sqlite_master WHERE name = 'consenso'").fetchone())
+    invalidos, pagina_de = K._leitores_invalidos_por_pagina(con) if tem_consenso else ({}, {})
+    juncao = ("LEFT JOIN consenso k ON k.decisao_id = d.id" if tem_consenso else "")
+    campos_k = (", k.leitores, k.divergencias" if tem_consenso else ", NULL AS leitores, NULL AS divergencias")
+    linhas = [dict(r) for r in con.execute(
+        "SELECT d.id, d.ato_id, d.trecho, d.servidor, d.processo, d.matricula, a.eixo, a.modalidade, a.subcategoria, "
+        f"a.data_publicacao, a.texto AS ato_texto{campos_k} FROM decisao d JOIN ato a ON a.id = d.ato_id {juncao} "
+        "WHERE d.vigente = 1")]
+    vocabulario = Counter()
+    for r in linhas:
+        vocabulario.update(set(L.norm(r["servidor"]).split()))
+    # ofício coletivo (ex.: SDS-OFI-2026/02280, Polícia Civil): um processo para várias pessoas da MESMA resenha
+    atos_do_processo = defaultdict(set)
+    for r in linhas:
+        atos_do_processo[L.norm(r["processo"]).replace(" ", "")].add(r["ato_id"])
+    out = {}
+    for r in linhas:
+        layout = L.layout_de(r["eixo"], r["modalidade"], r["subcategoria"], r["trecho"])
+        linha = L.reler(layout, r["trecho"], r["data_publicacao"])
+        falhas = linha.falhas + L.conferir_hierarquia(r["ato_texto"], r["eixo"], r["subcategoria"])
+        try:
+            leitores = json.loads(r["leitores"]) if r["leitores"] else None
+            div = json.loads(r["divergencias"] or "{}")
+        except ValueError:
+            leitores, div = None, {}
+        proc = L.norm(r["processo"]).replace(" ", "")
+        if "-OFI-" in proc and len(atos_do_processo[proc]) == 1 and div.get("regras"):
+            div["regras"] = [x for x in div["regras"] if x != "mesmo processo com outra matrícula"]
+        votos = extra.get(r["id"], {})
+        if leitores is not None and votos:
+            leitores = [*leitores, S.NOME]
+            for campo in CAMPOS:
+                if campo in votos and not votos[campo]:
+                    div.setdefault(campo, []).append(S.NOME)
+        ruins = invalidos.get(pagina_de.get(r["id"]), set())
+        st = situacao(linha, falhas, leitores, div, ruins)
+        proposta = L.nome_colado(linha.campos.get("servidor") or r["servidor"], vocabulario)
+        if proposta and st == CONFIRMADA:
+            # nome possivelmente colado: só o segundo motor (que lê a imagem) decide se é "IGOR WESLLEY" ou "JOSEMARY"
+            if votos.get("servidor_separado"):
+                linha.campos["servidor"] = proposta
+                linha.consertos.append("nome colado separado (confirmado pelo segundo motor)")
+            elif not votos.get("servidor"):
+                st = RETIDA_LEITORES
+        out[r["id"]] = {"layout": layout, "linha": linha, "falhas": falhas, "situacao": st, "proposta_nome": proposta}
+    return out
+
+
+def ler_todas(banco_caminho: str | Path, usar_segundo_leitor: bool = True) -> dict:
+    from . import segundo_leitor as S
+    extra = S.votos(Path(banco_caminho).parent) if usar_segundo_leitor else {}
+    with closing(sqlite3.connect(f"file:{Path(banco_caminho).as_posix()}?mode=ro", uri=True)) as con:
+        con.row_factory = sqlite3.Row
+        return _ler(con, extra)
+
+
 def avaliar(banco_caminho: str | Path, usar_segundo_leitor: bool = True) -> dict:
     """{decisao_id: (layout, situação, [motivos])} para todas as decisões vigentes. Com o segundo leitor, o voto dele
     (arquivo à parte, ``segundo_leitor``) entra como mais um leitor da imagem."""
-    from . import segundo_leitor as S
-    extra = S.votos(Path(banco_caminho).parent) if usar_segundo_leitor else {}
-    out = {}
-    uri = f"file:{Path(banco_caminho).as_posix()}?mode=ro"
-    with closing(sqlite3.connect(uri, uri=True)) as con:
-        con.row_factory = sqlite3.Row
-        tem_consenso = bool(con.execute("SELECT 1 FROM sqlite_master WHERE name = 'consenso'").fetchone())
-        invalidos, pagina_de = K._leitores_invalidos_por_pagina(con) if tem_consenso else ({}, {})
-        juncao = ("LEFT JOIN consenso k ON k.decisao_id = d.id" if tem_consenso else "")
-        campos_k = (", k.leitores, k.divergencias" if tem_consenso else ", NULL AS leitores, NULL AS divergencias")
-        for r in con.execute(
-                "SELECT d.id, d.trecho, a.eixo, a.modalidade, a.subcategoria, a.data_publicacao, a.texto AS ato_texto"
-                f"{campos_k} FROM decisao d JOIN ato a ON a.id = d.ato_id {juncao} WHERE d.vigente = 1"):
-            layout = L.layout_de(r["eixo"], r["modalidade"], r["subcategoria"], r["trecho"])
-            linha = L.reler(layout, r["trecho"], r["data_publicacao"])
-            falhas = linha.falhas + L.conferir_hierarquia(r["ato_texto"], r["eixo"], r["subcategoria"])
-            try:
-                leitores = json.loads(r["leitores"]) if r["leitores"] else None
-                div = json.loads(r["divergencias"] or "{}")
-            except ValueError:
-                leitores, div = None, {}
-            if leitores is not None and r["id"] in extra:
-                leitores = [*leitores, S.NOME]
-                for campo, achou in extra[r["id"]].items():
-                    if not achou:
-                        div.setdefault(campo, []).append(S.NOME)
-            ruins = invalidos.get(pagina_de.get(r["id"]), set())
-            out[r["id"]] = (layout, situacao(linha, falhas, leitores, div, ruins), falhas)
-    return out
+    return {i: (v["layout"], v["situacao"], v["falhas"]) for i, v in ler_todas(banco_caminho, usar_segundo_leitor).items()}
 
 
 def confirmadas(banco_caminho: str | Path) -> set[str]:

@@ -110,6 +110,41 @@ class TesteHierarquiaELei(unittest.TestCase):
         self.assertFalse(L.ato_completo("... tabela cortada"))
 
 
+class TestePadroesDoGabarito(unittest.TestCase):
+    """Padrões de erro da conferência dela (aba "corrigida", 03/12). Nomes fictícios."""
+
+    def test_letras_espacadas_do_cargo(self):
+        c = L.reler("PROGRESSAO_VERTICAL", "SAD-PSE-2026/07301 176***-* MARIA DE LIMA SOUZA T E C N IC O A D "
+                    "⏎ A D M IN IS TRATIVO").campos
+        self.assertEqual((c["servidor"], c["cargo"], c["classe_anterior"], c["classe_posterior"]),
+                         ("MARIA DE LIMA SOUZA", "TECNICO ADMINISTRATIVO", "A", "D"))
+
+    def test_conectivo_fica_no_nome(self):
+        c = L.reler("PROGRESSAO_VERTICAL", "SAD-PSE-2026/04767 176***-* JOAO RENATO FERREIRA DE TECNICO A E "
+                    "⏎ PONTES ADMINISTRATIVO").campos
+        self.assertEqual(c["servidor"], "JOAO RENATO FERREIRA DE PONTES")
+        self.assertFalse(L.nome_valido("JOAO RENATO FERREIRA DE"))
+
+    def test_carimbo_nao_continua_o_nome(self):
+        c = L.reler("PROGRESSAO_VERTICAL", "SAD-PSE-2026/04346 178***-* JOSE PEREIRA DA SILVA TECNICO "
+                    "ADMINISTRATIVO A D ⏎ Publicado no D.O.E. edição do dia: 11/04/2026").campos
+        self.assertEqual(c["servidor"], "JOSE PEREIRA DA SILVA")
+
+    def test_so_a_classe_de_destino(self):
+        c = L.reler("PROGRESSAO_VERTICAL", "SAD-PSE-2026/03956 175***-* ANA BRAGA FERNANDES TECNICO "
+                    "ADMINISTRATIVO <l< D").campos
+        self.assertEqual((c.get("classe_anterior"), c["classe_posterior"]), (None, "D"))
+
+    def test_nome_colado_e_so_proposta(self):
+        voc = {"IGOR": 7, "WESLLEY": 2, "GONZAGA": 5, "JOSE": 30, "MARY": 3, "SILVA": 90}
+        self.assertEqual(L.nome_colado("IGORWESLLEY GONZAGA", voc), "IGOR WESLLEY GONZAGA")
+        self.assertEqual(L.nome_colado("IGOR GONZAGA", voc), None)
+        self.assertEqual(L.nome_colado("PROFESSOR SILVA", voc), None)
+
+    def test_cargo_economista(self):
+        self.assertEqual(L.separar_nome_e_cargo("ALCEU AMARO FILHO ECONOMISTA")[:2], ("ALCEU AMARO FILHO", "ECONOMISTA"))
+
+
 class TesteConfirmacao(unittest.TestCase):
     def test_um_leitor_sozinho_nao_segura(self):
         leitores = ["leitor_principal", "pypdf", "pdfium", "ocr", "ocr_psm6"]

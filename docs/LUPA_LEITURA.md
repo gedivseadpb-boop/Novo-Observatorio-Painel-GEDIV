@@ -51,3 +51,15 @@ linhas da resenha 214 que são da 204 (a trava D-45 foi feita para esse caso; ro
 - 12 que hoje passariam e a lupa segura (dígito perdido no processo, total de dias que não bate, cargo desconhecido).
 - A trava D-45 precisa do texto das páginas, que não está no banco de teste: o número final sai no PC
   (`MEDIR-LUPA.bat`).
+
+## Gabarito da conferência dela (aba "corrigida", 237 linhas conferidas no PDF, 03/12)
+Padrões ajustados: letras do cargo espaçadas pelo OCR ("T E C N IC O"), conectivo do nome levado para o cargo
+("FERREIRA DE ⏎ PONTES"), carimbo "Publicado no D.O.E." lido como continuação do nome, só a classe de destino legível,
+cargos ECONOMISTA e PROFESSOR DE ORQUESTRA, ofício coletivo (um processo -OFI- para várias pessoas da mesma resenha) e
+nome colado ("IGORWESLLEY"): a lupa só propõe a separação; quem decide é o segundo motor de OCR (nomes reais como
+JOSEMARY também parecem colados). Sem o segundo motor, o nome suspeito fica retido.
+
+Na cópia de teste estão 63 dos 82 erros e 153 dos 155 certos (as outras linhas mudaram de identificação depois da
+releitura). Resultado: 63 de 63 erros barrados (42) ou corrigidos pela lupa (21); 142 de 153 certos passam (os 11
+retidos são de leitores que não concordam; o segundo motor pode liberá-los no PC). Os valores corrigidos só chegam ao
+painel quando a exportação usar a leitura da lupa (integração com o ramo staging, a decidir).

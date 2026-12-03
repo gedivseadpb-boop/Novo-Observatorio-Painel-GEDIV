@@ -118,7 +118,7 @@ def conferir(dados: str | Path, limite: int | None = None, leitor=ler_pagina, av
     from . import lupa_confirmacao as LC
     pasta = Path(dados)
     banco = pasta / "observatorio.sqlite3"
-    av = LC.avaliar(banco, usar_segundo_leitor=False)
+    lidas = LC.ler_todas(banco, usar_segundo_leitor=False)
     feitos = set(votos(pasta))
     with closing(sqlite3.connect(f"file:{banco.as_posix()}?mode=ro", uri=True)) as con:
         con.row_factory = sqlite3.Row
@@ -126,9 +126,17 @@ def conferir(dados: str | Path, limite: int | None = None, leitor=ler_pagina, av
             "SELECT d.id, d.sha256, d.pagina, d.processo, d.matricula, d.servidor, g.metodo FROM decisao d "
             "LEFT JOIN pagina g ON g.sha256 = d.sha256 AND g.numero = d.pagina WHERE d.vigente = 1 "
             "ORDER BY d.sha256, d.pagina")]
-    alvo = {d["id"] for d in todas if d["id"] in av and (
-        av[d["id"]][1] == LC.RETIDA_LEITORES
-        or (av[d["id"]][1] == LC.CONFIRMADA and "OCR" in (d["metodo"] or "").upper()))}
+    alvo = set()
+    for d in todas:
+        v = lidas.get(d["id"])
+        if not v:
+            continue
+        # vota no nome como a lupa o leu (sem o cargo colado), que é o que vai ao painel
+        d["servidor"] = v["linha"].campos.get("servidor") or d["servidor"]
+        d["proposta_nome"] = v["proposta_nome"]
+        if (v["situacao"] == LC.RETIDA_LEITORES or v["proposta_nome"]
+                or (v["situacao"] == LC.CONFIRMADA and "OCR" in (d["metodo"] or "").upper())):
+            alvo.add(d["id"])
     linhas = [d for d in todas if d["id"] in alvo and d["id"] not in feitos]
     if limite:
         linhas = linhas[:limite]
@@ -139,16 +147,15 @@ def conferir(dados: str | Path, limite: int | None = None, leitor=ler_pagina, av
     inicio = time.time()
     for n, chave in enumerate(paginas, 1):
         caminho = acervo.caminho(chave[0])
+        textos[chave] = None
         if not caminho.is_file():
-            textos[chave] = None
             conta["paginas_sem_pdf"] += 1
-            continue
-        try:
-            textos[chave] = leitor(caminho, chave[1])
-            conta["paginas_lidas"] += 1
-        except Exception as e:                       # página corrompida, falta de memória: não vota
-            textos[chave] = None
-            conta[f"erro_{type(e).__name__}"] += 1
+        else:
+            try:
+                textos[chave] = leitor(caminho, chave[1])
+                conta["paginas_lidas"] += 1
+            except Exception as e:                   # página corrompida, falta de memória: não vota
+                conta[f"erro_{type(e).__name__}"] += 1
         if aviso and (n % 10 == 0 or n == len(paginas)):
             aviso(f"  segundo leitor: {n} de {len(paginas)} páginas ({int(time.time() - inicio)} s)", flush=True)
     with closing(_abrir_votos(pasta)) as out, out:
@@ -157,8 +164,10 @@ def conferir(dados: str | Path, limite: int | None = None, leitor=ler_pagina, av
             if texto is None:
                 continue
             achou = votos_achados(d, texto)
+            if d.get("proposta_nome"):
+                achou["servidor_separado"] = votos_achados(dict(d, servidor=d["proposta_nome"]), texto).get("servidor", False)
             conta["decisoes_conferidas"] += 1
-            conta["decisoes_com_tudo_achado"] += all(achou.values())
+            conta["decisoes_com_tudo_achado"] += all(achou.get(c, True) for c in K.CAMPOS)
             out.execute("INSERT INTO voto VALUES (?,?,?,?,?,datetime('now')) ON CONFLICT (decisao_id) DO UPDATE SET "
                         "sha256 = excluded.sha256, pagina = excluded.pagina, versao = excluded.versao, "
                         "achou = excluded.achou, em = excluded.em",

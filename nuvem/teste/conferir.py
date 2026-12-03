@@ -63,19 +63,27 @@ def conferir_google() -> None:
 # 2) Cloudflare ----------------------------------------------------------------------
 def conferir_cloudflare() -> None:
     token = os.environ.get("CLOUDFLARE_API_TOKEN", "")
-    conta = os.environ.get("CLOUDFLARE_ACCOUNT_ID", "")
-    if not token or not conta:
-        anotar("Cloudflare: chave guardada no GitHub", False, "token ou Account ID ausente no GitHub")
+    if not token:
+        anotar("Cloudflare: chave guardada no GitHub", False, "chave ausente no GitHub")
         return
     cab = {"Authorization": "Bearer " + token}
     base = "https://api.cloudflare.com/client/v4"
+    # A conta é descoberta pela própria chave, para o identificador nunca aparecer no registro público.
+    status, _, corpo = pedir(f"{base}/accounts?per_page=50", cabecalhos=cab)
+    contas = [c["id"] for c in json.loads(corpo or b"{}").get("result") or []] if status == 200 else []
+    conta = contas[0] if contas else ""
     status, _, corpo = pedir(f"{base}/user/tokens/verify", cabecalhos=cab)
     valido = status == 200 and json.loads(corpo or b"{}").get("result", {}).get("status") == "active"
     if not valido:
         status, _, corpo = pedir(f"{base}/accounts/{conta}/tokens/verify", cabecalhos=cab)
         valido = status == 200 and json.loads(corpo or b"{}").get("result", {}).get("status") == "active"
     anotar("Cloudflare: chave guardada no GitHub", valido, "chave ativa" if valido else f"HTTP {status}")
-    status, _, _ = pedir(f"{base}/accounts/{conta}/pages/projects/{PROJETO_PAINEL}", cabecalhos=cab)
+    status = 0
+    for candidata in contas:
+        status, _, _ = pedir(f"{base}/accounts/{candidata}/pages/projects/{PROJETO_PAINEL}", cabecalhos=cab)
+        if status == 200:
+            conta = candidata
+            break
     anotar("Cloudflare: alcançar o projeto do painel", status == 200, f"HTTP {status} (só leitura)")
     status, _, _ = pedir(f"{base}/accounts/{conta}/storage/kv/namespaces?per_page=5", cabecalhos=cab)
     anotar("Cloudflare: alcançar o armazenamento do painel", status == 200, f"HTTP {status} (só leitura)")

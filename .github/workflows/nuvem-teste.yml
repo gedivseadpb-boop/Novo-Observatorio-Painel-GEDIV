@@ -31,7 +31,6 @@ jobs:
     env:
       PYTHONIOENCODING: utf-8
       SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -61,7 +60,7 @@ jobs:
         continue-on-error: true
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-        run: supabase functions deploy porta --project-ref "$SUPABASE_PROJECT_REF" --no-verify-jwt --use-api
+        run: supabase functions deploy porta --project-ref "$SUPABASE_PROJECT_REF" --no-verify-jwt --use-api --yes
 
       - name: Conferências (Google, Cloudflare, porta)
         env:

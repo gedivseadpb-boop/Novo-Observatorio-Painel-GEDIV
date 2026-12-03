@@ -44,6 +44,7 @@ python -m observatorio.web.usuarios --dados C:\GEDIV\dados criar ylena --nome "Y
 ```
 python -m observatorio.web --dados C:\GEDIV\dados
 ```
+   Se aparecer "O painel NÃO foi aberto: a porta 8000 deste computador já está em uso.", é outra janela do painel ainda aberta (às vezes com versão antiga): feche-a, ou copie o comando do PowerShell que a própria mensagem mostra, e rode de novo o comando acima.
 
 **Como saber se deu certo:** a cobertura mostra os dias COMPLETO ou SEM_PUBLICACAO_LISTADA (os 3 últimos dias ficam BAIXADO_SEM_VARREDURA_COMPLETA, o que é normal: janela de suplementos); o painel abre com os números reais na área da gerência; as decisões aparecem como "em conferência".
 

@@ -19,12 +19,16 @@ dados: tudo vem desta API, depois do login.
 from __future__ import annotations
 
 import base64
+import errno
 import hashlib
 import hmac
 import json
 import mimetypes
 import os
 import re
+import socket
+import sys
+import traceback
 from collections.abc import Mapping
 from datetime import date
 from http.cookies import SimpleCookie
@@ -36,7 +40,7 @@ from .. import NOME, __version__
 from .contas import AcessoNegado, Contas
 from ..gerencias.gediv import catalogo
 from ..nucleo.acervo import Acervo
-from ..nucleo.banco import Banco
+from ..nucleo.banco import Banco, EsquemaMaisNovo
 from ..painel import adaptador, documental, exportacao, indicadores
 from ..processos import planilha as processos_planilha
 from ..revisao import servico
@@ -351,8 +355,13 @@ def criar_manipulador(pasta_dados: Path, token_gerencia: str | None = None, orig
                 self._json({"erro": str(e)}, 422)
             except (BrokenPipeError, ConnectionResetError):
                 pass
-            except Exception as e:  # nunca devolver rastros internos
-                self._json({"erro": "falha interna", "tipo": type(e).__name__}, 500)
+            except Exception as e:  # nunca devolver rastros internos ao navegador; o detalhe vai só para o console
+                resposta = {"erro": "falha interna", "tipo": type(e).__name__}
+                dica = _dica_falha_interna(e)
+                if dica:
+                    resposta["dica"] = dica
+                _registrar_falha_interna(self.command, urlsplit(self.path).path, dica)
+                self._json(resposta, 500)
             finally:
                 if banco is not None:
                     banco.fechar()
@@ -793,8 +802,117 @@ def validar_ambiente_producao(
         )
 
 
+# --- porta ocupada e falhas internas -------------------------------------------------------------------------
+
+# Windows: com SO_REUSEADDR (padrão do http.server) um segundo servidor consegue ocupar a MESMA porta e o antigo
+# continua respondendo. SO_EXCLUSIVEADDRUSE (só existe no Windows) impede isso.
+_OPCAO_EXCLUSIVA = getattr(socket, "SO_EXCLUSIVEADDRUSE", None)
+_ERROS_PORTA_OCUPADA = {errno.EADDRINUSE, 10048, 10013}     # 10048 WSAEADDRINUSE, 10013 WSAEACCES (porta exclusiva)
+
+
+class PortaOcupada(OSError):
+    """Outro programa (quase sempre uma janela antiga do painel) já escuta na porta pedida."""
+
+    def __init__(self, endereco: str, porta: int):
+        self.endereco = endereco
+        self.porta = porta
+        super().__init__(errno.EADDRINUSE, f"a porta {porta} já está em uso por outro programa")
+
+
+def comando_liberar_porta(porta: int) -> str:
+    """Comando do PowerShell que encerra SÓ o processo que escuta nesta porta."""
+    return (f"Get-NetTCPConnection -LocalPort {int(porta)} -State Listen | "
+            "ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }")
+
+
+def mensagem_porta_ocupada(porta: int, comando_painel: str = "python -m observatorio.web") -> str:
+    """Texto para quem não é programador: o que aconteceu e o que fazer, com um comando pronto para copiar."""
+    return "\n".join([
+        f"O painel NÃO foi aberto: a porta {porta} deste computador já está em uso.",
+        "Quase sempre é outra janela do painel que ficou aberta (às vezes minimizada ou atrás de outras)",
+        "e continua respondendo com uma versão antiga do programa.",
+        "",
+        "O que fazer:",
+        "  1. Feche as outras janelas do PowerShell em que o painel está rodando (ou aperte Ctrl+C nelas).",
+        f"  2. Se não encontrar a janela, copie e cole no PowerShell o comando abaixo. Ele encerra só o que está usando a porta {porta}:",
+        "",
+        f"     {comando_liberar_porta(porta)}",
+        "",
+        "  3. Rode de novo o comando do painel:",
+        "",
+        f"     {comando_painel}",
+    ])
+
+
+def _erro_de_porta_ocupada(e: OSError) -> bool:
+    return isinstance(e, OSError) and (e.errno in _ERROS_PORTA_OCUPADA or getattr(e, "winerror", None) in _ERROS_PORTA_OCUPADA)
+
+
+def _endereco_para_sondar(endereco: str) -> str:
+    if endereco in ("", "0.0.0.0"):
+        return "127.0.0.1"
+    if endereco == "::":
+        return "::1"
+    return endereco
+
+
+def _porta_em_uso(endereco: str, porta: int, espera: float = 0.5) -> bool:
+    """Verdadeiro se algo já ACEITA conexões em (endereco, porta). Funciona igual no Windows, Linux e macOS."""
+    if not porta:
+        return False                       # porta 0: o sistema escolhe uma livre
+    try:
+        with socket.create_connection((_endereco_para_sondar(endereco), porta), timeout=espera):
+            return True
+    except OSError:
+        return False
+
+
+def _exigir_porta_livre(endereco: str, porta: int) -> None:
+    if _porta_em_uso(endereco, porta):
+        raise PortaOcupada(endereco, porta)
+
+
+def _configurar_socket_exclusivo(sock, opcao=_OPCAO_EXCLUSIVA) -> None:
+    if opcao is not None:
+        sock.setsockopt(socket.SOL_SOCKET, opcao, 1)
+
+
+class _ServidorHTTP(ThreadingHTTPServer):
+    """ThreadingHTTPServer que não divide a porta com outro processo (no Windows usa SO_EXCLUSIVEADDRUSE)."""
+
+    # No Linux/macOS SO_REUSEADDR não deixa dois servidores escutarem no mesmo endereço e só evita esperar o
+    # TIME_WAIT ao reabrir; no Windows ele permitiria a porta duplicada, por isso fica desligado lá.
+    allow_reuse_address = _OPCAO_EXCLUSIVA is None
+
+    def server_bind(self):
+        _configurar_socket_exclusivo(self.socket)
+        super().server_bind()
+
+
+def _dica_falha_interna(e: BaseException) -> str | None:
+    if isinstance(e, EsquemaMaisNovo):
+        return ("O banco de dados foi atualizado por uma versão mais nova do programa e este painel é de uma versão "
+                "antiga. Feche as janelas antigas do painel, rode git pull e abra o painel de novo.")
+    return None
+
+
+def _registrar_falha_interna(metodo: str, rota: str, dica: str | None) -> None:
+    """Console do servidor: explicação curta + rastro técnico. Só a rota (sem parâmetros de busca, que podem ter nomes)."""
+    linhas = [f"[painel] Falha interna ao atender {metodo} {rota}. O navegador recebeu apenas \"falha interna\"."]
+    if dica:
+        linhas.append(f"[painel] Dica: {dica}")
+    linhas.append("[painel] Detalhes técnicos (para quem dá suporte):")
+    try:
+        print("\n".join(linhas), file=sys.stderr, flush=True)
+        traceback.print_exc(file=sys.stderr)
+        sys.stderr.flush()
+    except Exception:
+        pass
+
+
 def criar_servidor(pasta_dados: str | Path, token_gerencia: str | None = None, endereco: str = "127.0.0.1", porta: int = 8000,
                    origens_admin=(), *, exigir_token_32: bool = False, modo_producao: bool = False) -> ThreadingHTTPServer:
+    """Cria o servidor. Levanta `PortaOcupada` se outro programa já escuta na porta (nada é alterado)."""
     validar_ambiente_producao(
         habilitar_token_tecnico=bool(token_gerencia),
         exigir_producao=modo_producao,
@@ -807,8 +925,16 @@ def criar_servidor(pasta_dados: str | Path, token_gerencia: str | None = None, e
         )
         if len(token_gerencia) < min_len:
             raise ValueError(f"a credencial da gerência precisa de pelo menos {min_len} caracteres")
+    # Antes de tocar no banco: se outro painel (talvez de uma versão antiga) já escuta nesta porta, recusar.
+    # Migrar o banco com o painel antigo ainda aberto faria o antigo responder "falha interna".
+    _exigir_porta_livre(endereco, porta)
     Banco(Path(pasta_dados) / "observatorio.sqlite3").fechar()        # cria ou atualiza o esquema antes de atender
-    servidor = ThreadingHTTPServer((endereco, porta), criar_manipulador(Path(pasta_dados), token_gerencia or "", origens_admin,
-                                                                      modo_producao=modo_producao))
+    manipulador = criar_manipulador(Path(pasta_dados), token_gerencia or "", origens_admin, modo_producao=modo_producao)
+    try:
+        servidor = _ServidorHTTP((endereco, porta), manipulador)
+    except OSError as e:
+        if _erro_de_porta_ocupada(e):
+            raise PortaOcupada(endereco, porta) from e
+        raise
     servidor.daemon_threads = True
     return servidor

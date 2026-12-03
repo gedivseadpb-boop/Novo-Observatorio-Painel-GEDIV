@@ -29,6 +29,11 @@ from pathlib import Path
 
 VERSAO_ESQUEMA = 11
 
+
+class EsquemaMaisNovo(RuntimeError):
+    """O banco foi gravado por uma versão MAIS NOVA do programa (quem está rodando é uma versão antiga)."""
+
+
 DESCOBERTA = "DESCOBERTA"
 BAIXADA = "BAIXADA"
 FALHA_DOWNLOAD = "FALHA_DOWNLOAD"
@@ -667,7 +672,7 @@ class Banco:
         """
         versao = self.con.execute("PRAGMA user_version").fetchone()[0]
         if versao > VERSAO_ESQUEMA:
-            raise RuntimeError(f"esquema {versao} é mais novo que este programa ({VERSAO_ESQUEMA})")
+            raise EsquemaMaisNovo(f"esquema {versao} é mais novo que este programa ({VERSAO_ESQUEMA})")
         pendentes = estruturas_pendentes(self.con)
         if not pendentes and versao == VERSAO_ESQUEMA:
             return

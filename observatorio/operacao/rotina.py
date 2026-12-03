@@ -208,6 +208,9 @@ def executar(dados: str | Path, *, fontes=("auniao",), dias_recuo: int = 3, reve
         if (pasta / "observatorio.sqlite3").is_file():
             # 03/12/2026: a planilha mãe de conferência fica no Drive; é o gabarito (SIM/NAO dela) desta coleta
             etapa("planilha_mae_do_drive", ["baixar-base-conferencia", "--dados", str(pasta)])
+            # 03/12/2026, ajuste único: matrículas cortadas completadas pelos PDFs (v2) entram na planilha mãe,
+            # só em linhas ainda sem resposta; sobe junto pela regra dos 30 minutos
+            etapa("matriculas_completadas", ["completar-matriculas", "--dados", str(pasta)])
             etapa("aplicar_revisao", ["aplicar-revisao", "--dados", str(pasta)])
             etapa("leitura_e_classificacao", ["executar", "--dados", str(pasta)])
             etapa("candidato_snapshot", ["gerar-candidato-snapshot", "--dados", str(pasta)])

@@ -135,6 +135,25 @@ def subir(dados) -> dict:
     return {"situacao": "REGRAVADA", "versao": depois["version"], "id_ok": novo.get("id") == agora["id"]}
 
 
+def baixar_arquivo(id_: str, destino: Path) -> dict:
+    """Baixa uma cópia de outro .xlsx da pasta do projeto (só leitura; nada é regravado nele)."""
+    if not ativo():
+        return {"situacao": "SEM_TOKEN"}
+    try:
+        info = _info(id_)
+    except ErroDrive:
+        return {"situacao": "INDISPONIVEL"}
+    if info.get("trashed") or info.get("mimeType") != XLSX:
+        return {"situacao": "INDISPONIVEL"}
+    destino = Path(destino)
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    tmp = destino.with_suffix(".baixando")
+    with _pedir(f"{API}/{info['id']}?alt=media&supportsAllDrives=true", tempo=600) as r:
+        tmp.write_bytes(r.read())
+    os.replace(tmp, destino)
+    return {"situacao": "BAIXADA"}
+
+
 def subir_regras(arquivo: Path) -> dict:
     """Regrava regras-aprendidas.xlsx no Drive (só atualiza; precisa existir um único arquivo com esse nome)."""
     if not ativo():

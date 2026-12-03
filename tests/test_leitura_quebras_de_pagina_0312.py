@@ -155,3 +155,20 @@ class TesteNivelDaPoliciaCivilLidoPeloOcr(unittest.TestCase):
     def test_nivel_acima_do_ultimo_da_policia_civil_vai_para_conferir(self):
         d = self._decisoes(["SSP-OFI-2099-90503 950.953-3 PESSOA FICTICIA ALTO Investigador de Policia Civil NIVEL 5 NIVEL 6"])[0]
         self.assertIn("último do PCCR do grupo GPC", " ".join(d.detalhe["pendencias"]))
+
+
+class TesteClasseAcimaDaMatriz(unittest.TestCase):
+    def test_classe_alem_da_ultima_do_grupo_vai_para_conferir(self):
+        texto = (
+            CABECALHO
+            + "RESENHA Nº 960/2099 - DEREH/GS/SEAD EXPEDIENTE DO DIA: 05-09-2099\n"
+            "O SECRETARIO DE ESTADO DA ADMINISTRACAO DEFERIU os Processos de PROGRESSAO FUNCIONAL VERTICAL do Grupo SEI\n"
+            "Processo Matricula Nome Cargo Classe Anterior Classe Atual\n"
+            "SAD-PSE-2099/96001 950.961-1 PESSOA FICTICIA SEI ANALISTA DE SISTEMAS B C\n"
+            "SAD-PSE-2099/96002 950.962-2 PESSOA FICTICIA ALEM ANALISTA DE SISTEMAS C D\n"
+            "PUBLIQUE-SE\n"
+        )
+        decs = classificar([(1, texto)], "arq-960").decisoes
+        self.assertEqual(len(decs), 2)
+        self.assertFalse(decs[0].detalhe.get("pendencias"))
+        self.assertIn("última do PCCR do grupo SEI (C)", " ".join(decs[1].detalhe["pendencias"]))

@@ -506,9 +506,15 @@ PAT_NIVEIS_NUMERADOS = re.compile(r"(?:^|\s)(NIVEL\s*\d{1,2})\s+(NIVEL\s*\d{1,2}
 # algarismo por letra parecida (DOE 05/09/2026: "NÍVELI NÍVELZ" = 1 → 2, "NÍVEL4 NÍVELS" = 4 → 5).
 PAT_NIVEIS_OCR = re.compile(r"(?:^|\s)NIVE[L1I]\s*(?:[-,.=]\s*)?([0-9IZSL])\s+(?:[-,.=]\s+)?NIVE[L1I]\s*(?:[-,.=]\s*)?([0-9IZSL])$")
 _DIGITO_DO_OCR = {"I": 1, "L": 1, "Z": 2, "S": 5}
-# Último nível de referência de cada PCCR (só onde a lei foi lida): Polícia Civil, GPC = V (Lei 12.455/2022, art. 5º);
-# Polícia Penal, GAJ = VII, classes A a E (Lei 11.359/2019, art. 5º). Nível acima disso não existe: vai para conferir.
-NIVEL_MAXIMO_POR_GRUPO = {"GPC": 5, "GAJ": 7}
+# Matriz de cada PCCR (Portal PCCR da Paraíba, base conferida em 01/12/2026, e as leis-base): Progressão HORIZONTAL muda
+# o NÍVEL na mesma classe; VERTICAL muda a CLASSE (mantendo o nível; na Polícia Civil volta ao nível I da classe seguinte).
+# Quando o grupo tem subgrupos de tamanhos diferentes, vale o MAIOR (nenhum caso legítimo é marcado). Nível ou classe
+# acima do último da matriz não existe: vai para conferir. GPC: 5 classes (4ª a Especial) x I-V (Lei 12.455/2022);
+# GAJ: A-E x I-VII (Lei 11.359/2019); MAG: A-E x I-IX (Lei 13.258/2024); AST: A-F x I-VII; ACI: A-G x I-VII.
+NIVEL_MAXIMO_POR_GRUPO = {"GPC": 5, "GAJ": 7, "MAG": 9, "AST": 7, "SSA": 7, "SFT": 7, "ANS": 7, "OSPB": 7, "SAT": 7,
+                          "ACI": 7, "CEHAP": 7, "DPS": 7, "FAP": 7, "INT": 7, "PPGG": 7, "SEI": 7}
+CLASSE_MAXIMA_POR_GRUPO = {"GAJ": "E", "MAG": "E", "AST": "F", "SSA": "D", "SFT": "E", "ANS": "E", "OSPB": "E", "SAT": "E",
+                           "ACI": "G", "CEHAP": "C", "DPS": "C", "FAP": "E", "INT": "E", "PPGG": "E", "SEI": "C"}
 
 
 def _limpar_bordas(texto: str) -> str:
@@ -638,6 +644,10 @@ def _observar_evolucao(anterior: str, posterior: str, ordem) -> list[str]:
     a, p = _posicao(anterior, ordem), _posicao(posterior, ordem)
     if a is None or p is None:
         return [f"valor fora da faixa esperada ({anterior} → {posterior}); mantido como publicado"]
+    if ordem is _CLASSES and p != a:
+        # Regra da GEDIV (03/12/2026): na VERTICAL a pessoa vai de uma classe para QUALQUER outra, conforme o curso ou a
+        # titulação ("do A para o B, do A para o C, do C para o B"). Salto e volta não são erro.
+        return []
     if p <= a:
         return [f"evolução sem avanço ({anterior} → {posterior}); mantida como publicada, conferir no PDF"]
     if p - a > 1:
@@ -955,6 +965,15 @@ def _decisoes(ato: Ato, corpo: list[Linha], chave_arquivo: str) -> list[Decisao]
         maximo = NIVEL_MAXIMO_POR_GRUPO.get(ato.grupo or "")
         if maximo and any(_ROMANOS.get(detalhe.get(k) or "", 0) > maximo for k in ("nivel_anterior", "nivel_atual")):
             pendencias.append(f"nível acima do último do PCCR do grupo {ato.grupo} ({_ROMANO_POR_NUMERO[maximo]}); conferir no PDF")
+        if ato.modalidade == C.HORIZONTAL and detalhe.get("nivel_anterior") in _ROMANOS and detalhe.get("nivel_atual") in _ROMANOS \
+                and _ROMANOS[detalhe["nivel_atual"]] != _ROMANOS[detalhe["nivel_anterior"]] + 1:
+            # Regra da GEDIV (03/12/2026): "os níveis só vão de 1 para 2 na progressão horizontal" (um nível por vez).
+            pendencias.append(f"progressão horizontal sobe um nível por vez, mas foi lido {detalhe['nivel_anterior']} → "
+                              f"{detalhe['nivel_atual']}; conferir no PDF")
+        ultima_classe = CLASSE_MAXIMA_POR_GRUPO.get(ato.grupo or "")
+        if ultima_classe and any(len(detalhe.get(k) or "") == 1 and detalhe[k] > ultima_classe
+                                 for k in ("classe_anterior", "classe_posterior")):
+            pendencias.append(f"classe acima da última do PCCR do grupo {ato.grupo} ({ultima_classe}); conferir no PDF")
         if nivel_ilegivel:
             pendencias.append(f"nível publicado, mas lido com falha (\"{nivel_ilegivel.strip()[:40]}\"); conferir no PDF")
         if nome_partido:

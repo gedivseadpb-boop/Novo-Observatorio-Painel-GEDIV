@@ -75,8 +75,11 @@ class TesteClassificador(unittest.TestCase):
         r = um(T.HORIZONTAL_GAJ)
         ato = r.atos[0]
         self.assertEqual((ato.eixo, ato.modalidade, ato.grupo, ato.condicao), (C.PROGRESSAO, C.HORIZONTAL, "GAJ", "NAO_INFORMADA"))
-        self.assertEqual(r.decisoes[0].detalhe, {"nivel_anterior": "I", "nivel_atual": "III",
-                                                     "observacoes": ["salto de 2 posições (I → III); mantido como publicado"]})
+        self.assertEqual({k: v for k, v in r.decisoes[0].detalhe.items() if k != "pendencias"},
+                         {"nivel_anterior": "I", "nivel_atual": "III",
+                          "observacoes": ["salto de 2 posições (I → III); mantido como publicado"]})
+        # Regra da GEDIV (03/12/2026): a horizontal sobe um nível por vez; I → III vai para conferir.
+        self.assertIn("um nível por vez", " ".join(r.decisoes[0].detalhe["pendencias"]))
         self.assertEqual(r.decisoes[0].cargo, "POLICIAL PENAL")
 
     def test_resenha_com_tres_linhas_e_dois_processos_distintos(self):
@@ -87,8 +90,8 @@ class TesteClassificador(unittest.TestCase):
     @C.homologacoes_temporarias("TEC. ADM", "STF")  # cenário com equivalências homologadas pela GEDIV
     def test_progressao_vertical_traz_classe_anterior_e_posterior(self):
         r = um(T.VERTICAL_SEM_GEDIV)
-        self.assertEqual(r.decisoes[0].detalhe, {"classe_anterior": "A", "classe_posterior": "F",
-                                                     "observacoes": ["salto de 5 posições (A → F); mantido como publicado"]})
+        # Regra da GEDIV (03/12/2026): na vertical a classe pode ir para qualquer outra (A → F não é erro).
+        self.assertEqual(r.decisoes[0].detalhe, {"classe_anterior": "A", "classe_posterior": "F"})
         # Etapa 4B: "TEC. ADM" compatível com cargo administrativo normaliza para AST preservando a expressão original.
         self.assertEqual((r.atos[0].modalidade, r.atos[0].grupo, r.atos[0].grupo_expressao), (C.VERTICAL, "AST", "TEC. ADM"))
 
@@ -250,8 +253,7 @@ class TesteFormatosVistosEmTextoReal(unittest.TestCase):
     def test_cabecalho_de_pagina_colado_ao_fim_da_linha_nao_entra_no_registro(self):
         d = self.vertical("SAD-PSE-2026/90024 900024-5 PESSOA FICTICIA TECNICO ADMINISTRATIVO A EDiário Ofi cial João Pessoa - Sábado, 10 de Outubro de 2026 3").decisoes[0]
         self.assertEqual((d.servidor, d.cargo, d.detalhe), ("PESSOA FICTICIA", "TECNICO ADMINISTRATIVO",
-                                                            {"classe_anterior": "A", "classe_posterior": "E",
-                                                             "observacoes": ["salto de 4 posições (A → E); mantido como publicado"]}))
+                                                            {"classe_anterior": "A", "classe_posterior": "E"}))
 
 
 class TesteAchadosDoPdfOficial(unittest.TestCase):

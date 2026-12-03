@@ -61,7 +61,9 @@ class TesteClasseENivelComoPublicados(unittest.TestCase):
         self.assertEqual(self.ev("TECNICO III IV", C.HORIZONTAL), {"nivel_anterior": "III", "nivel_atual": "IV"})
 
     def test_saltos_sao_mantidos_e_sinalizados(self):
-        for cauda, modalidade, campos in (("TECNICO A E", C.VERTICAL, ("A", "E")), ("PENAL III VII", C.HORIZONTAL, ("III", "VII")),
+        # Regra da GEDIV (03/12/2026): só a HORIZONTAL anda um nível por vez; na VERTICAL, A → E não é salto a sinalizar.
+        self.assertEqual(self.ev("TECNICO A E", C.VERTICAL), {"classe_anterior": "A", "classe_posterior": "E"})
+        for cauda, modalidade, campos in (("PENAL III VII", C.HORIZONTAL, ("III", "VII")),
                                           ("PENAL II V", C.HORIZONTAL, ("II", "V"))):
             with self.subTest(cauda=cauda):
                 d = self.ev(cauda, modalidade)
@@ -69,9 +71,8 @@ class TesteClasseENivelComoPublicados(unittest.TestCase):
                 self.assertIn("salto", d["observacoes"][0])
 
     def test_regressao_e_valor_fora_da_faixa_sao_mantidos_e_sinalizados(self):
-        d = self.ev("TECNICO C B", C.VERTICAL)
-        self.assertEqual((d["classe_anterior"], d["classe_posterior"]), ("C", "B"))
-        self.assertIn("sem avanço", d["observacoes"][0])
+        d = self.ev("TECNICO C B", C.VERTICAL)              # GEDIV 03/12/2026: "do C para o B" é possível na vertical
+        self.assertEqual(d, {"classe_anterior": "C", "classe_posterior": "B"})
         d = self.ev("TECNICO A G", C.VERTICAL)
         self.assertEqual((d["classe_anterior"], d["classe_posterior"]), ("A", "G"))
         self.assertIn("fora da faixa", d["observacoes"][0])

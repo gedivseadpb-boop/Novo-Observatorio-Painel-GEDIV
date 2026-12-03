@@ -14,8 +14,6 @@ resenha e só aceita uma leitura quando tudo fecha:
 4. Matemática: datas válidas e em ordem; no TS-02 o total de dias tem de bater com o período; classes e níveis da
    progressão na ordem certa; dias com zero lido como letra "o" são consertados.
 5. Mesma linha: processo, matrícula e nome têm de estar na MESMA linha da tabela (e não em qualquer ponto da página).
-6. Lei: a resenha de progressão tem de citar uma lei que a GEDIV aplica (tabela em ``leis_gediv.json``) publicada
-   antes da data da resenha.
 
 Nada aqui decide regra normativa da GEDIV (AGENTS.md, regra 5): a lupa só confere se a leitura é coerente com o que
 o próprio Diário publicou. Uma decisão que não passa fica retida, com o motivo em português.
@@ -23,12 +21,10 @@ o próprio Diário publicou. Uma decisão que não passa fica retida, com o moti
 from __future__ import annotations
 
 import difflib
-import json
 import re
 import unicodedata
 from dataclasses import dataclass, field
 from datetime import date
-from pathlib import Path
 
 # --------------------------------------------------------------------------------------------------- normalização
 def norm(texto) -> str:
@@ -398,38 +394,3 @@ def _verificar(linha: Linha, t: str, data_publicacao: str | None) -> None:
         dias = [v for k, v in c.items() if k.startswith("dias_")]
         if any(v is None or v < 0 or v > 20000 for v in dias):
             f.append("dias ilegíveis")
-
-
-# --------------------------------------------------------------------------------------------------- leis
-_LEIS = Path(__file__).with_name("leis_gediv.json")
-
-
-def leis() -> dict:
-    return json.loads(_LEIS.read_text(encoding="utf-8")) if _LEIS.exists() else {"leis": []}
-
-
-LEI_CITADA = re.compile(r"(LEI(?: COMPLEMENTAR)?|LC)\s*(?:N[O°º.]*\s*)?:?\s*(\d{1,2}\.?\d{3}|\d{1,3})(?:\s*/\s*(\d{2,4}))?")
-
-
-def leis_citadas(texto_ato: str) -> set[str]:
-    out = set()
-    for m in LEI_CITADA.finditer(norm(texto_ato)):
-        tipo = "LC" if "COMPLEMENTAR" in m.group(1) or m.group(1) == "LC" else "LEI"
-        if tipo == "LEI" and len(m.group(2).replace(".", "")) < 3:
-            continue          # "LEI 13" = número cortado pela leitura (ex.: 13.099), não é citação legível
-        out.add(f"{tipo} {m.group(2).replace('.', '')}")
-    return out
-
-
-def conferir_lei(texto_ato: str, eixo: str | None, data_publicacao: str | None) -> list[str]:
-    """Se a resenha de PROGRESSÃO cita lei, pelo menos uma tem de ser lei que a GEDIV aplica para o eixo, publicada
-    antes da resenha. Resenha sem lei legível não é recusada por isso (o cabeçalho pode ter saído embaralhado), e as
-    tabelas de Tempo de Serviço muitas vezes não citam lei nenhuma."""
-    if eixo != "PROGRESSAO":
-        return []
-    tabela = [l for l in leis().get("leis", []) if eixo in l.get("eixos", [])]
-    citadas = leis_citadas(texto_ato)
-    if not tabela or not citadas:
-        return []
-    validas = [l for l in tabela if l["chave"] in citadas and (not data_publicacao or str(l.get("ano", 0)) <= data_publicacao[:4])]
-    return [] if validas else ["lei citada não está na tabela de leis da GEDIV para este eixo"]

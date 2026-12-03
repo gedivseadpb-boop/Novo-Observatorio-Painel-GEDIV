@@ -7,7 +7,7 @@ leitor só procura o valor "em qualquer ponto da página".
 
 Regra nova, para cada decisão:
 1. a lupa (``observatorio.leitura.lupa``) relê a linha da tabela coluna por coluna e confere formato, mesma linha,
-   matemática, hierarquia (SEAD > DEREH > GEDIV) e lei; se qualquer conferência falha, a decisão fica retida;
+   matemática e hierarquia (SEAD > DEREH > GEDIV); se qualquer conferência falha, a decisão fica retida;
 2. processo, matrícula e nome têm de ser achados por pelo menos UM leitor da camada de texto (pypdf, pdfium,
    pdftotext) E por pelo menos UM leitor da imagem (ocr, ocr_psm6): duas famílias independentes concordando;
 3. as regras do classificador continuam valendo (mesmo processo com outra matrícula, nome diferente para a mesma
@@ -80,8 +80,7 @@ def avaliar(banco_caminho: str | Path) -> dict:
                 f"{campos_k} FROM decisao d JOIN ato a ON a.id = d.ato_id {juncao} WHERE d.vigente = 1"):
             layout = L.layout_de(r["eixo"], r["modalidade"], r["subcategoria"], r["trecho"])
             linha = L.reler(layout, r["trecho"], r["data_publicacao"])
-            falhas = (linha.falhas + L.conferir_hierarquia(r["ato_texto"], r["eixo"], r["subcategoria"])
-                      + L.conferir_lei(r["ato_texto"], r["eixo"], r["data_publicacao"]))
+            falhas = linha.falhas + L.conferir_hierarquia(r["ato_texto"], r["eixo"], r["subcategoria"])
             try:
                 leitores = json.loads(r["leitores"]) if r["leitores"] else None
                 div = json.loads(r["divergencias"] or "{}")

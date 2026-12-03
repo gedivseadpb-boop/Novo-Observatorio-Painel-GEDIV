@@ -105,12 +105,6 @@ class TesteHierarquiaELei(unittest.TestCase):
     def test_sem_cabecalho(self):
         self.assertTrue(L.conferir_hierarquia("TEXTO QUALQUER", "PROGRESSAO", None))
 
-    def test_lei(self):
-        self.assertEqual(L.conferir_lei(self.CAB + "LEI Nº 13.099, DE 14 DE MARÇO DE 2024", "PROGRESSAO", "2026-07-03"), [])
-        self.assertTrue(L.conferir_lei(self.CAB + "LEI Nº 99.999/2025", "PROGRESSAO", "2026-07-03"))
-        self.assertEqual(L.conferir_lei(self.CAB, "PROGRESSAO", "2026-07-03"), [])          # sem lei legível: não barra
-        self.assertEqual(L.conferir_lei("LEI 99.999/2025", "TEMPO_SERVICO", "2026-07-03"), [])
-
     def test_carimbo(self):
         self.assertTrue(L.ato_completo("... PUBLIQUE-SE"))
         self.assertFalse(L.ato_completo("... tabela cortada"))

@@ -18,8 +18,6 @@ aceita uma decisão quando tudo fecha.
 - **Mesma linha:** processo e matrícula têm de estar na mesma linha da tabela.
 - **Cargo:** separado do nome com vocabulário dos cargos publicados; conserta a letra comida pelo recorte
   ("ROFESSO DUCACAO ASS" → PROFESSOR DE EDUCACAO BASICA). Cargo desconhecido retém a decisão (não inventa).
-- **Lei:** se a resenha de progressão cita lei, uma delas tem de estar em `observatorio/leitura/leis_gediv.json`
-  (18 leis lidas no próprio Diário, com ano e eixo) e ser anterior à resenha.
 - **Republicação:** só com o carimbo de republicação + mesma resenha + mesmo processo. Mesmo servidor com outro processo,
   meses depois, é decisão nova. As 97 republicações do banco de teste seguem essa regra.
 

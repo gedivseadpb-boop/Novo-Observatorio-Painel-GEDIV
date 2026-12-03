@@ -3,7 +3,7 @@
 Base para a leitura do robô. Fontes: leis-base no SAPL/ALPB e Portal PCCR da Paraíba (dados conferidos em 01/12/2026).
 
 ## Regras da GEDIV (palavras da responsável, 03/12/2026)
-- Vertical e horizontal valem para **todos os grupos**; só o GAJ tem regra diferente.
+- Vertical e horizontal valem para **todos os grupos**; só o GAJ tem regra diferente: a vertical depende de vaga na classe (confirmado por ela em 03/12/2026).
 - **Horizontal:** "os níveis só vão de 1 para 2" — um nível por vez (n → n+1). Salto, volta ou sem avanço = conferir.
 - **Vertical:** "a pessoa pode estar no A e ir para qualquer outro, dependendo da especialização ou do curso" (A→B, A→C, C→B).
 - Desistência de licença para atividade política entra como Desistência (TS-04): "o benefício mesmo é a desistência".

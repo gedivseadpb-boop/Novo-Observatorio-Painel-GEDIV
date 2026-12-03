@@ -24,7 +24,7 @@ class TesteTipoDeTempoDeServico(unittest.TestCase):
         self.assertIn("TS-06", pend)
 
     def test_desistencia_de_licenca_para_atividade_politica_e_ts04(self):
-        # Decisão da GEDIV (03/12/2026): "é desistência de licença no tempo de serviço".
+        # Decisão da GEDIV (03/12/2026): "o benefício mesmo é a desistência".
         pre = C.normalizar("despachou o Processo de DESISTÊNCIA DA LICENÇA PARA ATIVIDADE POLÍTICA, abaixo relacionado")
         self.assertEqual(C.avaliar_subcategoria(pre), ("TS-04", None))
         self.assertEqual(C.avaliar_subcategoria(C.compactar(pre), compacto=True), ("TS-04", None))

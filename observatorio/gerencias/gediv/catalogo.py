@@ -291,7 +291,7 @@ SUBCATEGORIAS = (
     Subcategoria("TS-03", "Licença para Tratar de Interesses Particulares",
                  r"LICENCA\s+(?:PARA\s+)?(?:TRATO|TRATAR)\s+DE\s+INTERESSES?\s+PARTICULAR"),
     # TS-04 exige que a licença objeto da desistência seja a de interesses particulares (Etapa 05.3.4) ou, por decisão
-    # da GEDIV em 03/12/2026, a licença para atividade política ("é desistência de licença no tempo de serviço").
+    # da GEDIV em 03/12/2026, a licença para atividade política ("o benefício mesmo é a desistência").
     Subcategoria("TS-04", "Desistência de Licença de Interesse Particular",
                  r"DESISTENCIA\s+D[AE]\s+LICENCA\s+(?:\S+\s+){0,8}?(?:INTERESSES?\s+PARTICULAR|ATIVIDADES?\s+POLITICA)"),
     Subcategoria("TS-05", "Licença Especial", r"LICENCA\s+ESPECIAL"),

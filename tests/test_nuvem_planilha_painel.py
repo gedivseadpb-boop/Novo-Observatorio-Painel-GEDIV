@@ -1,4 +1,5 @@
-"""Planilha PRIVADA com o que iria ao painel (dados FICTÍCIOS) e painel retido por ordem dela."""
+"""Planilha PRIVADA "PAINEL - dados publicados GEDIV" (base SINTÉTICA) e painel retido por ordem dela."""
+import sqlite3
 import sys
 import tempfile
 import unittest
@@ -7,27 +8,40 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RAIZ / "nuvem" / "producao"))
 import rodar  # noqa: E402
+from observatorio.operacao import planilha_painel, previa_sintetica  # noqa: E402
 from observatorio.operacao.revisao_planilha import ler_xlsx  # noqa: E402
 
 
 class TestPlanilhaDoPainel(unittest.TestCase):
-    def test_uma_linha_por_decisao_e_totais(self):
-        pacote = {"rows": [{"id": "1", "date": "2026-11-03", "axis": "Progressão", "groupLabel": "G1", "modality": "Vertical",
-                            "merit": "deferido", "actType": "Portaria"},
-                           {"id": "2", "date": "2026-12-01", "axis": "Progressão", "groupLabel": "G2", "modality": "Horizontal",
-                            "merit": "deferido", "actType": "Portaria", "extra": ["a"]}]}
+    def test_abas_publicada_entrada_ato_totais_listas(self):
         with tempfile.TemporaryDirectory() as tmp:
-            arq = Path(tmp) / "p.xlsx"
-            arq.write_bytes(rodar.planilha_do_painel(pacote))
-            dec = ler_xlsx(arq, aba="Decisoes")
+            pasta = Path(tmp)
+            previa_sintetica.criar_base_local_sintetica(pasta, publicar_snapshot=False)
+            with sqlite3.connect(pasta / "observatorio.sqlite3") as con:
+                ids = [r[0] for r in con.execute("SELECT id FROM decisao WHERE vigente = 1 ORDER BY id")]
+            painel = set(ids[:5])
+            conteudo, resumo = planilha_painel.gerar(pasta, {"rows": [{"id": i} for i in painel]})
+            arq = pasta / "p.xlsx"
+            arq.write_bytes(conteudo)
+            pub = ler_xlsx(arq, aba="Publicada")
+            ent = ler_xlsx(arq, aba="Entrada")
+            ato = ler_xlsx(arq, aba="Conferir por ato")
             tot = ler_xlsx(arq, aba="Totais")
-        self.assertEqual(len(dec), 3)
-        self.assertEqual(dec[0][:2], ["id", "date"])
-        self.assertIn("extra", dec[0])
-        plano = [[str(c) for c in l] for l in tot]
-        self.assertEqual(plano[0][1], "2")
-        self.assertIn(["Progressão", "2"], plano)
-        self.assertIn(["2026-11", "1"], plano)
+            listas = ler_xlsx(arq, aba="Listas oficiais")
+            leia = ler_xlsx(arq, aba="Leia-me")
+        self.assertEqual(pub[0], planilha_painel.COLUNAS)
+        self.assertEqual({l[13] for l in pub[1:]}, painel)
+        self.assertEqual(resumo["publicadas"], 5)
+        self.assertEqual(sum(1 for l in ent[1:] if l[14] == "SIM"), 5)
+        self.assertTrue(all(l[15] for l in ent[1:] if l[14] == "NÃO"))          # toda linha fora diz o porquê
+        self.assertEqual(sum(int(l[4]) for l in ato[1:]), len(ent) - 1 - 5)    # fora do painel, agrupado por ato
+        self.assertEqual(str(tot[0][1]), "5")
+        self.assertIn("Classe (vertical)", listas[0])
+        texto = " ".join(str(c) for l in leia for c in l)
+        self.assertIn("actType", texto)                                          # explica o nome que ela não entendeu
+        for l in pub[1:]:                                                        # só valores das listas oficiais
+            self.assertIn(l[7], ("Progressão", "Tempo de serviço"))
+            self.assertNotIn("PLENA", " ".join(str(c) for c in l))
 
     def test_publicacao_desligada_por_ordem_dela(self):
         self.assertEqual(rodar.PUBLICAR_PAINEL, "0")

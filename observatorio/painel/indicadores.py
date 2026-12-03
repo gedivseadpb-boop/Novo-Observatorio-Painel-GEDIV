@@ -137,7 +137,9 @@ def classificar_nivel_vertical(linha: dict) -> dict:
             observacao=f"Progressão vertical com destino {cp}; classe anterior não lida na extração, conferir no PDF.",
         )
     if ca in _CLASSES_VALIDAS and cp in _CLASSES_VALIDAS:
-        if ca < cp:
+        # Regra dela (03/12/2026): na vertical a pessoa vai de qualquer classe para qualquer outra (A→C, C→B),
+        # conforme o curso ou a especialização. Só a mesma classe dos dois lados fica para conferência.
+        if ca != cp:
             return _ret_nivel(
                 categoria=cp,
                 nivel=cp,

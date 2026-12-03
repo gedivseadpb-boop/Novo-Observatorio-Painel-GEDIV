@@ -27,12 +27,12 @@ JUST_SINT = "Registro exclusivamente sintético para demonstração e homologaç
 
 REFERENCIA_VERTICAL = {
     "total_vertical": 42,
-    "classificados": 29,
+    "classificados": 30,   # 03/12/2026: C→B vale (regra dela); era 29
     "indeferidos": 7,
     "nao_determinados": 2,
-    "inconsistentes": 2,
+    "inconsistentes": 1,
     "nao_aplica": 2,
-    "nao_identificados": 13,
+    "nao_identificados": 12,
 }
 
 

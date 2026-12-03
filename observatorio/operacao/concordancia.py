@@ -715,6 +715,10 @@ def confirmadas(banco_caminho: str | Path, aplicar_gabarito: bool = True) -> set
         if aplicar_gabarito:               # erro 0: linha que não bate com o gabarito dela fica fora do painel
             from . import gabarito_completo
             ids -= gabarito_completo.divergentes(pasta)
+        # Checagem pelas listas oficiais (03/12/2026): grupo, tipo, classe A–F (vertical: qualquer classe para outra),
+        # nível I–X (horizontal: 1 por vez, fora do GAJ). O que não passa fica fora até ela marcar SIM.
+        from . import checagem_painel
+        ids -= set(checagem_painel.barradas(banco_caminho)) - set(aprovadas or ())
         return ids - _barradas_pela_resenha(con, ids)
 
 

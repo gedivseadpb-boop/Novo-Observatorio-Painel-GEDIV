@@ -26,7 +26,8 @@ from . import concordancia, csv_diario, preliminar
 ARQUIVO_CSV = "painel-observatorio.csv"
 ARQUIVO_JSON = "preliminar.json"
 COLUNAS = ("id", "date", "resenha", "orgao", "actType", "axis", "modality", "condition", "groupLabel", "category",
-           "merit", "page", "url", "process", "levelFrom", "levelTo", "levelLabel", "conferencia_automatica",
+           "merit", "page", "url", "process", "levelFrom", "levelTo", "nivelDe", "nivelPara", "levelLabel",
+           "conferencia_automatica",
            "motivo_conferencia")
 
 
@@ -121,7 +122,9 @@ def exportar(dados: str | Path, saida: str | Path, inicio: date | None = None, f
     for r in sorted(pacote["rows"], key=lambda r: (r.get("date") or "", str(r.get("id")))):
         nivel, motivo = conf.get(r["id"], ("BAIXA", "decisão sem conferência automática"))
         altas += nivel == "ALTA"
-        linhas.append([_texto(r.get(c)) for c in COLUNAS[:-2]] + [nivel, motivo])
+        det = r.get("detalhe") if isinstance(r.get("detalhe"), dict) else {}
+        linha = dict(r, nivelDe=det.get("nivel_anterior") or "", nivelPara=det.get("nivel_atual") or "")
+        linhas.append([_texto(linha.get(c)) for c in COLUNAS[:-2]] + [nivel, motivo])
     conteudo = _csv(linhas)
     texto = conteudo.decode("utf-8")
     for padrao, motivo in preliminar.PROIBIDOS:

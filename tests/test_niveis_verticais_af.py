@@ -62,9 +62,14 @@ class TestNiveisVerticaisAF(unittest.TestCase):
         self.assertEqual(r_ndet["nivel"], "NAO_IDENTIFICADO")
         self.assertEqual(r_ndet["motivo"], "ocr_ou_incompleto")
 
+        # Regra dela (03/12/2026): na vertical vale ir de qualquer classe para outra (D → B, C → B)
+        r_volta = indicadores.classificar_nivel_vertical(
+            _linha_vertical("DEFERIDO", {"classe_anterior": "D", "classe_posterior": "B"})
+        )
+        self.assertEqual((r_volta["categoria"], r_volta["motivo"], r_volta["transicao"]), ("B", "ok", "D → B"))
+
         # 4. Inconsistências na identificação ou sequência A–F
         for det_inc, trecho_inc, trans_esp in (
-            ({"classe_anterior": "D", "classe_posterior": "B"}, "", "D → B"),
             ({"classe_anterior": "C", "classe_posterior": "C"}, "", "C → C"),
             ({"classe_anterior": "E", "classe_posterior": "G"}, "", "E → G"),
             ({"classe_anterior": "C", "classe_posterior": ""}, "", "C → ?"),
@@ -199,12 +204,12 @@ class TestNiveisVerticaisAF(unittest.TestCase):
                 self.assertEqual(res["total_progressao"], 19)
                 self.assertEqual(res["total_horizontal"], 2)
                 self.assertEqual(res["total_vertical"], 17)
-                self.assertEqual(res["classificados"], 6)
+                self.assertEqual(res["classificados"], 7)
                 self.assertEqual(res["indeferidos"], 5)
                 self.assertEqual(res["nao_determinados"], 2)
-                self.assertEqual(res["inconsistentes"], 2)
+                self.assertEqual(res["inconsistentes"], 1)
                 self.assertEqual(res["nao_aplica"], 2)
-                self.assertEqual(res["nao_identificados"], 11)
+                self.assertEqual(res["nao_identificados"], 10)
                 self.assertEqual(
                     res["classificados"] + res["indeferidos"] + res["nao_determinados"] + res["inconsistentes"] + res["nao_aplica"],
                     res["total_vertical"],
@@ -212,23 +217,23 @@ class TestNiveisVerticaisAF(unittest.TestCase):
 
                 por_sit = {x["codigo"]: x["total"] for x in p["series"]["por_situacao_nivel_vertical"]}
                 self.assertEqual(sum(por_sit.values()), 17)
-                self.assertEqual(por_sit["B"], 1)
+                self.assertEqual(por_sit["B"], 2)   # D→B vale desde 03/12 (regra dela)
                 self.assertEqual(por_sit["C"], 5)
                 self.assertEqual(por_sit["INDEFERIDO"], 5)
                 self.assertEqual(por_sit["NAO_DETERMINADO"], 2)
-                self.assertEqual(por_sit["INCONSISTENTE"], 2)
+                self.assertEqual(por_sit["INCONSISTENTE"], 1)
                 self.assertEqual(por_sit["NAO_APLICA"], 2)
 
                 # Filtros do backend por cada situação + legado NI
                 for filtro_nv, esp in (
-                    ("B", 1),
+                    ("B", 2),
                     ("C", 5),
                     ("INDEFERIDO", 5),
                     ("NAO_DETERMINADO", 2),
-                    ("INCONSISTENTE", 2),
+                    ("INCONSISTENTE", 1),
                     ("NAO_APLICA", 2),
-                    ("NI", 11),
-                    ("NAO_IDENTIFICADO", 11),
+                    ("NI", 10),
+                    ("NAO_IDENTIFICADO", 10),
                 ):
                     pf = indicadores.painel(banco, {"escopo": "conferido", "nivel": filtro_nv}, indicadores.GERENCIA_PERFIL)
                     self.assertEqual(pf["indicadores"]["decisoes"], esp, f"Filtro nivel={filtro_nv} falhou")
@@ -240,7 +245,7 @@ class TestNiveisVerticaisAF(unittest.TestCase):
                     if row["modality"] == "Vertical":
                         st = row["levelStatus"]
                         status_counts[st] = status_counts.get(st, 0) + 1
-                self.assertEqual(status_counts, {"B": 1, "C": 5, "INDEFERIDO": 5, "NAO_DETERMINADO": 2, "INCONSISTENTE": 2, "NAO_APLICA": 2})
+                self.assertEqual(status_counts, {"B": 2, "C": 5, "INDEFERIDO": 5, "NAO_DETERMINADO": 2, "INCONSISTENTE": 1, "NAO_APLICA": 2})
 
                 # Snapshot público protegido (limiar >= 5 + supressão secundária + validação completa)
                 snap_pub = indicadores.gerar_snapshot_publico(banco)

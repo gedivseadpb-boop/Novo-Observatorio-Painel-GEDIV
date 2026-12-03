@@ -76,10 +76,6 @@ PLANILHA_DO_PAINEL = "PAINEL - dados publicados GEDIV.xlsx"
 # 03/12/2026, ordem dela: "vai ficar retido até eu ver essa planilha para corrigir". A leitura continua; o envio do
 # painel só volta quando ela autorizar (trocar para "1").
 PUBLICAR_PAINEL = "0"
-_TOTAIS = (("Eixo", "axis"), ("Grupo", "groupLabel"), ("Tipo", "modality"), ("Resultado", "merit"),
-           ("Tipo de ato", "actType"))
-
-
 def _pacote_do_painel(dados: Path) -> dict:
     """Exatamente o pacote que o envio do painel mandaria (com nomes se a tela completa já foi liberada)."""
     from observatorio.nuvem import cloudflare as CF
@@ -92,36 +88,15 @@ def _pacote_do_painel(dados: Path) -> dict:
     return json.loads((dados / "exportacao" / "preliminar.json").read_text(encoding="utf-8"))
 
 
-def planilha_do_painel(pacote: dict) -> bytes:
-    """Aba Decisoes (uma linha por decisão que iria ao painel) e aba Totais (contagens por eixo, grupo, tipo, resultado,
-    tipo de ato e mês). PRIVADA: vai só para o Drive dela."""
-    from collections import Counter
-    from observatorio.painel.exportacao import xlsx
-    linhas = pacote.get("rows") or []
-    colunas: list[str] = []
-    for r in linhas:
-        for k in r:
-            if k not in colunas:
-                colunas.append(k)
-    texto = lambda v: json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list)) else ("" if v is None else v)  # noqa: E731
-    decisoes = [colunas] + [[texto(r.get(c)) for c in colunas] for r in linhas]
-    totais = [["Total de decisões que iriam ao painel", len(linhas)], ["", ""]]
-    for titulo, chave in _TOTAIS:
-        totais.append([titulo, "Decisões"])
-        totais += [[str(k or "(vazio)"), n] for k, n in sorted(Counter(r.get(chave) for r in linhas).items(),
-                                                                 key=lambda x: (-x[1], str(x[0])))]
-        totais.append(["", ""])
-    totais.append(["Mês", "Decisões"])
-    totais += [[k or "(sem data)", n] for k, n in sorted(Counter((r.get("date") or "")[:7] for r in linhas).items())]
-    return xlsx({"Decisoes": decisoes, "Totais": totais})
-
-
-def _subir_planilha_do_painel(dados: Path) -> int | None:
-    pacote = _pacote_do_painel(dados)
+def _subir_planilha_do_painel(dados: Path) -> dict | None:
+    """Planilha PRIVADA "PAINEL - dados publicados GEDIV" (abas Publicada, Entrada, Conferir por ato, Totais, Listas
+    oficiais). No registro público saem só os números."""
+    from observatorio.operacao import planilha_painel
+    conteudo, resumo = planilha_painel.gerar(dados, _pacote_do_painel(dados))
     with tempfile.TemporaryDirectory() as tmp:
-        (Path(tmp) / PLANILHA_DO_PAINEL).write_bytes(planilha_do_painel(pacote))
+        (Path(tmp) / PLANILHA_DO_PAINEL).write_bytes(conteudo)
         feitos = _atualizar_planilhas(Path(tmp), (PLANILHA_DO_PAINEL,))
-    return len(pacote.get("rows") or []) if feitos else None
+    return resumo if feitos else None
 
 
 def _subir_relatorio_fora_do_painel(dados: Path) -> int | None:
@@ -249,7 +224,7 @@ def principal() -> int:
         if os.environ.get("GEDIV_NUVEM_TESTE") != "1":
             try:
                 n = _subir_planilha_do_painel(dados)
-                print(f"PLANILHA_DO_PAINEL: {n if n is not None else 'não atualizada'} decisão(ões) "
+                print(f"PLANILHA_DO_PAINEL: {json.dumps(n) if n is not None else 'não atualizada'} "
                       "(detalhe só no Drive)", flush=True)
             except Exception as erro:
                 print(f"PLANILHA_DO_PAINEL: não atualizada ({type(erro).__name__})", flush=True)

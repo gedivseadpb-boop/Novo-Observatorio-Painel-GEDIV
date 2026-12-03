@@ -51,12 +51,12 @@ class TestSincronizacaoSinteticoCanonico(unittest.TestCase):
 
             # Distribuição exata de referência dos 42 registros verticais
             self.assertEqual(res_local_nv["total_vertical"], 42)
-            self.assertEqual(res_local_nv["classificados"], 29)
+            self.assertEqual(res_local_nv["classificados"], 30)
             self.assertEqual(res_local_nv["indeferidos"], 7)
             self.assertEqual(res_local_nv["nao_determinados"], 2)
-            self.assertEqual(res_local_nv["inconsistentes"], 2)
+            self.assertEqual(res_local_nv["inconsistentes"], 1)
             self.assertEqual(res_local_nv["nao_aplica"], 2)
-            self.assertEqual(res_local_nv["nao_identificados"], 13)
+            self.assertEqual(res_local_nv["nao_identificados"], 12)
             self.assertEqual(
                 res_local_nv["classificados"]
                 + res_local_nv["indeferidos"]
@@ -73,7 +73,7 @@ class TestSincronizacaoSinteticoCanonico(unittest.TestCase):
 
             res_pub_nv = snap_pub["painel"]["series"]["resumo_nivel_vertical"]
             self.assertEqual(res_pub_nv["total_vertical"], 40)       # 42 -> faixa de 5
-            self.assertEqual(res_pub_nv["classificados"], 25)        # 29 -> faixa de 5
+            self.assertEqual(res_pub_nv["classificados"], 30)        # 30 -> faixa de 5 (C→B vale desde 03/12)
             self.assertEqual(res_pub_nv["nao_identificados"], 10)    # 13 -> faixa de 5
             self.assertEqual(res_pub_nv["indeferidos"], 5)           # 7 -> faixa de 5
             # Categorias com contagem 2 (< 5) devem ser suprimidas (None)

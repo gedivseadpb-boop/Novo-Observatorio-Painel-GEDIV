@@ -198,10 +198,10 @@ class TestAbonoPermanenciaEComparativoMensal(unittest.TestCase):
             res = previa_sintetica.criar_base_local_sintetica(pasta_local, publicar_snapshot=True)
             # 42 Progressões Verticais de referência permanecem 100% intactas
             self.assertEqual(res["resumo_nivel_vertical"]["total_vertical"], 42)
-            self.assertEqual(res["resumo_nivel_vertical"]["classificados"], 29)
+            self.assertEqual(res["resumo_nivel_vertical"]["classificados"], 30)
             self.assertEqual(res["resumo_nivel_vertical"]["indeferidos"], 7)
             self.assertEqual(res["resumo_nivel_vertical"]["nao_determinados"], 2)
-            self.assertEqual(res["resumo_nivel_vertical"]["inconsistentes"], 2)
+            self.assertEqual(res["resumo_nivel_vertical"]["inconsistentes"], 1)
             self.assertEqual(res["resumo_nivel_vertical"]["nao_aplica"], 2)
 
             prep.construir_pacote(pasta_pages)

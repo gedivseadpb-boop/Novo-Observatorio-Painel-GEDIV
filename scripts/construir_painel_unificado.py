@@ -25,6 +25,37 @@ REPO_DIR = pathlib.Path(__file__).resolve().parents[1]
 MODELO_BASE_PADRAO = REPO_DIR / "observatorio" / "web" / "unificado" / "modelo-base-sanitizado.html"
 
 
+_CLASSE_NA_VERTICAL = (
+    ('<p id="levelCardSub">Distribuição por nível de destino', '<p id="levelCardSub">Distribuição por classe de destino'),
+    *[(f"label:'Nível {x}'", f"label:'Classe {x}'") for x in "ABCDEF"],
+    *[(f"com nível de destino {x} efetivado.", f"com classe de destino {x} efetivada.") for x in "ABCDEF"],
+    ("INDEFERIDO:{label:'Indeferidas (sem nível)',", "INDEFERIDO:{label:'Indeferidas (sem classe)',"),
+    ("indeferida; não houve concessão nem efetivação de nível.'", "indeferida; não houve concessão nem efetivação de classe.'"),
+    ("NAO_DETERMINADO:{label:'Deferidas sem nível',compact:'Sem nível'",
+     "NAO_DETERMINADO:{label:'Deferidas sem classe',compact:'Sem classe'"),
+    ("Sem nível A–F efetivado", "Sem classe A–F efetivada"),
+    ("níveis A–F", "classes A–F"), ("nível A–F", "classe A–F"), ("Nível A–F", "Classe A–F"),
+    ("label:`Nível ${dtTo}`", "label:`Classe ${dtTo}`"), ("label:`Nível ${to}`", "label:`Classe ${to}`"),
+    ("('Nível '+r.levelTo)", "('Classe '+r.levelTo)"),
+    ("LEVEL_META[code]?.label||`Nível ${code}`", "LEVEL_META[code]?.label||`Classe ${code}`"),
+    ("LEVEL_META[code]||{label:`Nível ${code}`", "LEVEL_META[code]||{label:`Classe ${code}`"),
+    ("return 'Deferidas sem nível';", "return 'Deferidas sem classe';"),
+    ("Situação / Nível", "Situação / Classe"),
+    ("${sum.reasons.NAO_DETERMINADO} sem nível +", "${sum.reasons.NAO_DETERMINADO} sem classe +"),
+    ("não efetivam nível; <b>Deferidas sem nível (", "não efetivam classe; <b>Deferidas sem classe ("),
+    ("'Nível de destino efetivado e situações sem classe A–F", "'Classe de destino efetivada e situações sem classe A–F"),
+    ("<p>Horizontal e Vertical · deferidos e indeferidos · catálogo em complementação</p>",
+     "<p>Horizontal e Vertical · deferidos e indeferidos · os 17 grupos do PCCR</p>"),
+)
+
+
+def _classe_na_vertical(html: str) -> str:
+    for antes, depois in _CLASSE_NA_VERTICAL:
+        assert antes in html, f"texto da Progressão Vertical não encontrado: {antes!r}"
+        html = html.replace(antes, depois)
+    return html
+
+
 def construir(
     origem_html: pathlib.Path | None = None,
     destino_html: pathlib.Path | None = None,
@@ -461,7 +492,20 @@ window.GEDIV_READY=(async()=>{
 
     # 5. Atualizar groupNames e normalização de filtro de grupo (AST e SFT canônicos + PENDENTE apenas para ambíguos/incompatíveis)
     old_group_names = """const groupNames={'NAO_INFORMADO':'Grupo não informado','MAG':'MAG · Magistério','SAUDE':'Saúde','GAJ':'GAJ · Apoio Judiciário','FAP':'FAP · Fiscalização Agropecuária','TEC-ADM':'TEC-ADM · Técnicos Administrativos','ANS':'ANS · Nível Superior','ESPECIAL':'Grupo Especial','DPS':'DPS · Divulgação e Promoção','STF':'STF · Auditor Fiscal Tributário','OSPB':'OSPB · Orquestra Sinfônica','GPC':'GPC · Polícia Civil','SEI':'SEI · Informática','SAT':'SAT · Área Tecnológica','ACI':'ACI · Auditoria e Controle Interno','PPGG':'PPGG · Políticas Públicas e Gestão'};"""
-    new_group_names = """const groupNames={'NAO_INFORMADO':'Grupo não informado','MAG':'MAG · Magistério','SSA':'SSA · Saúde','GAJ':'GAJ · Apoio Judiciário','FAP':'FAP · Fiscalização Agropecuária','AST':'AST · Técnicos Administrativos','PENDENTE:TEC. ADM':'TEC. ADM · Técnicos Administrativos (pendente/incompatível)','ANS':'ANS · Nível Superior','ESP':'ESP · Grupo Especial','DPS':'DPS · Divulgação e Promoção','SFT':'SFT · Fazenda · Auditor Fiscal','PENDENTE:STF':'STF · Auditor Fiscal Tributário (pendente/incompatível)','OSPB':'OSPB · Orquestra Sinfônica','GPC':'GPC · Polícia Civil','SEI':'SEI · Informática','SAT':'SAT · Área Tecnológica','ACI':'ACI · Auditoria e Controle Interno','PPGG':'PPGG · Políticas Públicas e Gestão','INT':'INT · Interiorização'};
+    import sys
+    if str(REPO_DIR) not in sys.path:
+        sys.path.insert(0, str(REPO_DIR))
+    from observatorio.gerencias.gediv import catalogo as _cat
+    _pccr = [g for g in _cat.GRUPOS if g.pccr]
+    _nomes = {g.codigo: f"{g.codigo} · {g.nome}" for g in _pccr}
+    _nomes.update({"ESP": "ESP · Grupo Especial (sem PCCR)",
+                   "PENDENTE:TEC. ADM": "TEC. ADM · sem grupo confirmado (em verificação)",
+                   "PENDENTE:STF": "STF · sem grupo confirmado (em verificação)",
+                   "NAO_INFORMADO": "Grupo não informado no Diário"})
+    new_group_names = ("const groupNames=" + json.dumps(_nomes, ensure_ascii=False).replace('"', "'") + ";"
+                       + "const PCCR_GROUPS=new Set(" + json.dumps([g.codigo for g in _pccr]).replace('"', "'") + ");"
+                       + '')
+    new_group_names += """
 const GROUP_ALIASES={'TEC-ADM':'AST','TEC. ADM':'AST','SAUDE':'SSA','ESPECIAL':'ESP','GAJ-1700':'GAJ','FAP-1300':'FAP','ANS-900':'ANS','DPS-1600':'DPS','FAZENDA':'SFT'};
 const resolveGroupKey=g=>GROUP_ALIASES[g]||g;"""
     assert old_group_names in html
@@ -1261,9 +1305,9 @@ function timeline(rows){
   return;
  }
  let progress=rows.filter(r=>r.axis==='progressao'),totalProg=progress.length,isPct=metricMode.group==='pct',entries=Object.entries(groupNames).map(([id,name])=>{let items=progress.filter(r=>(id==='NAO_INFORMADO'?!r.group:r.group===id)),d=items.filter(r=>r.merit==='deferido').length,i=items.filter(r=>r.merit==='indeferido').length;return {id,name,items,d,i,ni:items.length-d-i,n:items.length};});
- let max=Math.max(1,...entries.map(x=>x.n)),den=isPct?Math.max(1,totalProg):max,zeroCount=entries.filter(x=>!x.n).length,shown=showZeroGroups?entries:entries.filter(x=>x.n>0||S.group===x.id);
+ let max=Math.max(1,...entries.map(x=>x.n)),den=isPct?Math.max(1,totalProg):max,shown=entries.filter(x=>PCCR_GROUPS.has(x.id)||x.n>0||S.group===x.id);
  const btn=$('#toggleZeroGroups');
- if(btn){btn.hidden=zeroCount===0;btn.textContent=showZeroGroups?'Ocultar zerados':`Mostrar zerados (${zeroCount})`;}
+ if(btn){btn.hidden=true;}
  $('#groupChart').innerHTML=shown.length?shown.map(x=>{const txt=x.n?(isPct?`${pct(x.n,totalProg)} (${Math.round(100*x.d/x.n)}% D)`:`${x.d} D · ${x.i} I${x.ni?` · ${x.ni} NI`:''}`):'—';return `<button class="group-row ${S.group===x.id?'selected-row':''}" data-group="${esc(x.id)}" aria-label="${esc(x.name)}: ${x.d} deferidos, ${x.i} indeferidos e ${x.ni} não informados (${pct(x.n,totalProg)})" title="${x.n} de ${totalProg} (${pct(x.n,totalProg)}) · ${x.d} D · ${x.i} I${x.ni?` · ${x.ni} NI`:''}"><span>${esc(x.name)}</span><span class="result-track"><span class="part good" style="width:${x.d*100/den}%"></span><span class="part bad" style="width:${x.i*100/den}%"></span>${x.ni?`<span class="part" style="width:${x.ni*100/den}%;background:#e0ad40"></span>`:''}</span><b>${txt}</b></button>`;}).join(''):'<div class="empty-small">Nenhum grupo com registros neste recorte.</div>';
 }"""
     assert old_group_chart in html
@@ -2801,6 +2845,10 @@ function openReviewModal(targetType,items){
     _fx = _ilu.module_from_spec(_spec_fx)
     _spec_fx.loader.exec_module(_fx)
     html = _fx.aplicar(html)
+
+    # D-53 (03/12/2026): na Progressão VERTICAL a letra (A–F) é CLASSE; "nível" fica só para a Horizontal (romanos).
+    # Só texto: cabeçalho e cores não mudam.
+    html = _classe_na_vertical(html)
 
     # Verificar que nenhuma cor nova foi introduzida e que nenhum dado pessoal permaneceu no HTML
     new_colors = {c.lower() for c in hex_pattern.findall(html)}

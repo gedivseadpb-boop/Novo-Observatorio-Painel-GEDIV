@@ -574,13 +574,13 @@ class TesteReconciliacaoEtapa4B(unittest.TestCase):
         _assert_particoes_exatas(self, p, proj)
         self.assertEqual(p["indicadores"]["decisoes"], 4)  # total geral inalterado!
         por_grupo = {g["grupo"]: g["total"] for g in p["series"]["por_grupo"]}
-        self.assertEqual(por_grupo, {"AST": 1, "SFT": 1, "NAO_INFORMADO": 2})
+        self.assertEqual(por_grupo, {"AST": 2, "SFT": 2})   # D-53: TEC. ADM = AST e STF = SFT pelo grupo do ato
         # Denominação original preservada em `grupo_expressao`
         por_res = {r["numero"]: (r["grupo"], r["grupo_expressao"]) for r in self.banco.con.execute("SELECT numero, grupo, grupo_expressao FROM ato")}
         self.assertEqual(por_res["111/2099"], ("AST", "TEC. ADM"))
         self.assertEqual(por_res["112/2099"], ("SFT", "STF"))
-        self.assertEqual(por_res["113/2099"], (None, "TEC. ADM"))
-        self.assertEqual(por_res["114/2099"], (None, "STF"))
+        self.assertEqual(por_res["113/2099"], ("AST", "TEC. ADM"))
+        self.assertEqual(por_res["114/2099"], ("SFT", "STF"))
 
     # 10. Resultado não informado, Tempo sem subcategoria e zero contaminação por outra_publicacao
     def test_10_resultado_nao_informado_tempo_sem_subcategoria_e_sem_contaminacao(self):
@@ -1010,10 +1010,9 @@ class TesteReconciliacaoEtapa4B(unittest.TestCase):
             ["TECNICO ADMINISTRATIVO", "ASSISTENTE ADMINISTRATIVO"],
         ):
             with self.subTest(cargos_bloqueados=cargos_bloqueados):
+                # D-53 (03/12/2026): o grupo do ato decide ("TEC ADM = AST"); o cargo lido não tira o grupo.
                 grp, exp, pend = C.avaliar_grupo("DO GRUPO TEC. ADM.", cargos=cargos_bloqueados)
-                self.assertIsNone(grp)
-                self.assertEqual(exp, "TEC. ADM")
-                self.assertTrue(pend)
+                self.assertEqual((grp, exp, pend), ("AST", "TEC. ADM", None))
 
         grp_puro, exp_puro, pend_puro = C.avaliar_grupo(
             "DO GRUPO TEC. ADM.",
@@ -1073,15 +1072,13 @@ class TesteReconciliacaoEtapa4B(unittest.TestCase):
         _assert_particoes_exatas(self, p, proj)
         self.assertEqual(p["indicadores"]["decisoes"], 8)  # contagem geral preservada (Delta = 0)
         por_grupo = {g["grupo"]: g["total"] for g in p["series"]["por_grupo"]}
-        self.assertEqual(por_grupo, {"AST": 2, "NAO_INFORMADO": 6})
+        self.assertEqual(por_grupo, {"AST": 8})   # D-53
         atos_map = {
             r["numero"]: (r["grupo"], r["grupo_expressao"], json.loads(r["pendencias"] or "[]"))
             for r in self.banco.con.execute("SELECT numero, grupo, grupo_expressao, pendencias FROM ato")
         }
-        for num_pendente in ("130/2099", "132/2099", "133/2099"):
-            self.assertIsNone(atos_map[num_pendente][0], num_pendente)
-            self.assertEqual(atos_map[num_pendente][1], "TEC. ADM", num_pendente)
-            self.assertTrue(any("TEC. ADM" in x for x in atos_map[num_pendente][2]), num_pendente)
+        for num in ("130/2099", "132/2099", "133/2099"):
+            self.assertEqual(atos_map[num][:2], ("AST", "TEC. ADM"), num)
         self.assertEqual(atos_map["131/2099"][0], "AST")
         self.assertEqual(atos_map["131/2099"][1], "TEC. ADM")
 

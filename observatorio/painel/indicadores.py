@@ -277,8 +277,9 @@ def classificar_nivel_vertical(linha: dict) -> dict:
 
 def _chave_grupo(linha: dict) -> str:
     """Chave de agrupamento que preserva a separação normativa de expressões sem grupo homologado (TEC. ADM, STF)."""
-    if linha.get("grupo"):
-        return linha["grupo"]
+    efetivo = C.grupo_efetivo(linha.get("grupo"), linha.get("grupo_expressao"))   # D-53
+    if efetivo:
+        return efetivo
     exp = str(linha.get("grupo_expressao") or "").strip().upper()
     if re.search(r"\bTEC\.?\s*ADM\b", exp):
         return "PENDENTE:TEC. ADM"
@@ -375,6 +376,7 @@ def _linhas(banco: Banco) -> list[dict]:
         linha = dict(l)
         linha.update(documental.identificar(linha))
         linha.pop("texto_identificacao")
+        linha["grupo"] = C.grupo_efetivo(linha.get("grupo"), linha.get("grupo_expressao"))  # D-53 (03/12/2026)
         linha["detalhe"] = json.loads(linha["detalhe"] or "{}")
         linha["pendencias"] = json.loads(linha["pendencias"] or "[]")
         linha["nivel_info"] = classificar_nivel_vertical(linha)

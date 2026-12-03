@@ -43,6 +43,7 @@ from pathlib import Path
 
 from ..nucleo import banco as B
 from ..nucleo.acervo import Acervo
+from ..gerencias.gediv import catalogo as C
 
 VERSAO = "1.1"   # 1.1 (03/12/2026): leitor ocr_psm4 no lugar do ocr_psm6 e resenha vista por leitor
 MINIMO_LEITURAS = 3
@@ -216,15 +217,49 @@ def alertas_por_decisao(banco_caminho: Path) -> dict[str, list[str]]:
     return saida
 
 
-def _decisoes(con) -> list[dict]:
-    return [dict(r) for r in con.execute(
-        "SELECT d.id, d.sha256, d.pagina, d.processo, d.matricula, d.servidor, g.texto AS texto_principal, g.metodo, "
-        "a.numero AS numero_ato, a.pagina AS pagina_ato "
-        "FROM decisao d JOIN ato a ON a.id = d.ato_id "
-        "LEFT JOIN pagina g ON g.sha256 = d.sha256 AND g.numero = d.pagina "
-        "LEFT JOIN consenso c ON c.decisao_id = d.id "
-        "WHERE a.gerencia = 'GEDIV' AND d.vigente = 1 AND (c.decisao_id IS NULL OR c.versao <> ?) "
-        "ORDER BY d.sha256, d.pagina", (VERSAO,))]
+_SELECAO = ("SELECT d.id, d.sha256, d.pagina, d.processo, d.matricula, d.servidor, g.texto AS texto_principal, g.metodo, "
+            "a.numero AS numero_ato, a.pagina AS pagina_ato, a.grupo AS grupo_ato, a.grupo_expressao, c.divergencias "
+            "FROM decisao d JOIN ato a ON a.id = d.ato_id "
+            "LEFT JOIN pagina g ON g.sha256 = d.sha256 AND g.numero = d.pagina "
+            "LEFT JOIN consenso c ON c.decisao_id = d.id ")
+_ALERTAS_DE_GRUPO = ("grupo pendente", "pendência do classificador")
+
+
+def _regras_guardadas(r) -> list:
+    try:
+        return list((json.loads(r["divergencias"] or "{}") or {}).get("regras") or [])
+    except (ValueError, AttributeError):
+        return []
+
+
+def _so_grupo_resolvido(r) -> bool:
+    """Já conferida na versão atual, mas presa por um alerta de grupo que a D-53 (03/12/2026) resolveu."""
+    if r["grupo_ato"] or not C.grupo_pela_regra_da_gediv(r["grupo_expressao"]):
+        return False
+    return any(m in _ALERTAS_DE_GRUPO for m in _regras_guardadas(r))
+
+
+def _decisoes(con, alertas_atuais=None) -> list[dict]:
+    """Decisões a conferir: as sem consenso da versão atual e, com ``alertas_atuais`` (função sem argumentos que
+    devolve {id: [alertas]}), as presas só por alerta de grupo que a D-53 resolveu e cujos alertas mudaram. As
+    leituras continuam exigidas como antes; nada é solto sem conferir de novo."""
+    novas = con.execute(
+        _SELECAO + "WHERE a.gerencia = 'GEDIV' AND d.vigente = 1 AND (c.decisao_id IS NULL OR c.versao <> ?) "
+        "ORDER BY d.sha256, d.pagina", (VERSAO,)).fetchall()
+    presas = []
+    if alertas_atuais is not None:
+        presas = [r for r in con.execute(
+            _SELECAO + "WHERE a.gerencia = 'GEDIV' AND d.vigente = 1 AND c.versao = ? AND a.grupo IS NULL "
+            "AND c.divergencias LIKE '%regras%'", (VERSAO,)) if _so_grupo_resolvido(r)]
+        if presas:
+            atuais = alertas_atuais()
+            presas = [r for r in presas if atuais.get(r["id"], []) != _regras_guardadas(r)]
+    vistos, saida = set(), []
+    for r in sorted([*novas, *presas], key=lambda r: (r["sha256"], r["pagina"])):
+        if r["id"] not in vistos:
+            vistos.add(r["id"])
+            saida.append({k: r[k] for k in r.keys() if k not in ("grupo_ato", "grupo_expressao", "divergencias")})
+    return saida
 
 
 def conferir(dados: str | Path, limite: int | None = None) -> dict:
@@ -239,10 +274,16 @@ def conferir(dados: str | Path, limite: int | None = None) -> dict:
     try:
         banco.con.row_factory = sqlite3.Row
         garantir_coluna_resenhas(banco.con)
-        pendentes = _decisoes(banco.con)
+        memo: dict = {}
+
+        def _alertas():
+            if "v" not in memo:
+                memo["v"] = alertas_por_decisao(pasta / "observatorio.sqlite3")
+            return memo["v"]
+        pendentes = _decisoes(banco.con, _alertas)
         if limite:
             pendentes = pendentes[:limite]
-        regras = alertas_por_decisao(pasta / "observatorio.sqlite3") if pendentes else {}
+        regras = _alertas() if pendentes else {}
         cache: dict[tuple[str, int], tuple[dict, dict]] = {}
         for d in pendentes:
             caminho = acervo.caminho(d["sha256"])
@@ -465,10 +506,22 @@ def garantir_coluna_resenhas(con, so_ler: bool = False) -> bool:
 
 # Linhas que a conferência humana (amostra respondida pela responsável) marcou como ERRADAS nunca entram pelo consenso
 # das leituras: a resposta humana vence a máquina. As planilhas ficam no PC (dados/revisao), fora do Git.
+# Linhas com "Não" na planilha de conferência da responsável (amostra-conferencia-2026-12-01-CERTO, no Drive).
+# Ficam no código para valer em qualquer computador, mesmo sem a planilha na pasta de dados. Só ids, sem dados pessoais.
+REJEITADAS_NO_GABARITO = frozenset({
+    "8d91900ea316bfef4628",   # nome e cargo
+    "0718e9f68d96decfac9e",   # processo
+    "b624b1cc55aaeeccdc5e",   # nº da resenha (204 x 214)
+    "2207e852bd96b911cf3a",   # nº da resenha (204 x 214)
+    "5ee402854d9c7c6f5934",   # cargo colado ao nome
+})
+
+
 def rejeitadas_na_conferencia(pasta: Path) -> set[str]:
-    """Toda linha com resposta "Não" nas planilhas de conferência guardadas em <dados>/revisao e no gabarito
-    consolidado (<dados>/treino/gabarito-conferencias.xlsx). Basta um "Não" para a linha ficar fora."""
-    ids: set[str] = set()
+    """Toda linha com resposta "Não" nas planilhas de conferência guardadas em <dados>/revisao, no gabarito
+    consolidado (<dados>/treino/gabarito-conferencias.xlsx) e na lista fixa acima. Basta um "Não" para a linha
+    ficar fora."""
+    ids: set[str] = set(REJEITADAS_NO_GABARITO)
     try:
         from . import gabarito
         from .revisao_planilha import ler_xlsx

@@ -54,9 +54,9 @@ class TesteDuasFontes(unittest.TestCase):
 
 
 class TesteRejeitadas(unittest.TestCase):
-    def test_sem_planilhas_nada_e_rejeitado(self):
+    def test_sem_planilhas_so_a_lista_fixa_do_gabarito_e_rejeitada(self):
         with tempfile.TemporaryDirectory() as d:
-            self.assertEqual(C.rejeitadas_na_conferencia(Path(d)), set())
+            self.assertEqual(C.rejeitadas_na_conferencia(Path(d)), set(C.REJEITADAS_NO_GABARITO))
 
 
 class TesteSegundaLeituraOcr(unittest.TestCase):

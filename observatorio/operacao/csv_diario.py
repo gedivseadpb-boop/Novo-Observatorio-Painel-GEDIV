@@ -136,7 +136,9 @@ def confianca(r: dict, duplicadas: set[str]) -> str:
     """ALTA: nenhuma regra de consistência disparou (e as pendências do classificador são só informativas).
     BAIXA: algo precisa de olho humano. Não é garantia de acerto: o acerto por nível é medido contra a conferência."""
     motivos = [m for m in alertas(r, duplicadas) if m not in _INFORMATIVOS]
-    pend = [p for p in json.loads(r["pendencias"] or "[]") if not any(k.lower() in p.lower() for k in _PENDENCIA_INFORMATIVA)]
+    resolvido = bool(C.grupo_efetivo(r["grupo"], r.get("grupo_expressao")))        # D-53: grupo dado pela regra da GEDIV
+    pend = [p for p in json.loads(r["pendencias"] or "[]") if not any(k.lower() in p.lower() for k in _PENDENCIA_INFORMATIVA)
+            and not (resolvido and C.pendencia_de_grupo(p))]
     return "BAIXA" if motivos or pend else "ALTA"
 
 
@@ -174,8 +176,13 @@ def alertas(r: dict, duplicadas: set[str]) -> list[str]:
         m.append("resultado não informado")
     if r["eixo"] == C.PROGRESSAO and not r["modalidade"]:
         m.append("modalidade pendente")
-    if r["eixo"] == C.PROGRESSAO and not r["grupo"]:
+    if r["eixo"] == C.PROGRESSAO and not C.grupo_efetivo(r["grupo"], r.get("grupo_expressao")):
         m.append("grupo pendente")
+    if (r["eixo"] == C.PROGRESSAO and r["resultado"] == "DEFERIDO"
+            and C.grupo_efetivo(r["grupo"], r.get("grupo_expressao")) == "ESP"):
+        # 03/12/2026, regra da responsável: o Grupo Especial (servidores que entraram pela Constituição)
+        # não tem PCCR; o pedido pode existir e ser indeferido. Deferido em ESP é suspeito.
+        m.append("grupo ESP sem PCCR com progressão deferida")
     if r["eixo"] == C.TEMPO and not r["subcategoria"]:
         m.append("serviço de tempo pendente")
     if r["metodo"] and "OCR" in r["metodo"]:
@@ -260,7 +267,7 @@ def _linhas_brutas(banco: Path) -> list[dict]:
         con.row_factory = sqlite3.Row
         return [dict(r) for r in con.execute(
             "SELECT d.id, d.pagina, d.processo, d.servidor, d.matricula, d.resultado, d.validacao, d.sha256, d.trecho, d.cargo, d.detalhe, "
-            "a.numero, a.sufixo, a.tipo, a.data_publicacao, a.eixo, a.modalidade, a.condicao, a.grupo, a.subcategoria, "
+            "a.numero, a.sufixo, a.tipo, a.data_publicacao, a.eixo, a.modalidade, a.condicao, a.grupo, a.grupo_expressao, a.subcategoria, "
             "a.natureza, a.pendencias, l.numero_edicao, c.versao_regras, "
             "(SELECT MIN(p.url) FROM publicacao p WHERE p.sha256 = d.sha256) AS url, "
             "(SELECT g.metodo FROM pagina g WHERE g.sha256 = d.sha256 AND g.numero = d.pagina) AS metodo, "
@@ -292,7 +299,7 @@ def _valores(r: dict, publica: bool, duplicadas: set[str] = frozenset()) -> list
         "Data_Publicacao": r["data_publicacao"], "Edicao_DOE": r["numero_edicao"] or "", "Pagina_PDF": r["pagina"],
         "Link_PDF_Oficial": (f"{r['url']}#page={r['pagina']}" if r["url"] else ""),
         "Eixo": C.EIXOS.get(r["eixo"], r["eixo"] or ""), "Modalidade_Progressao": C.MODALIDADES.get(r["modalidade"], ""),
-        "Grupo_Ocupacional": grupos.get(r["grupo"], "Não informado" if r["eixo"] == C.PROGRESSAO else ""),
+        "Grupo_Ocupacional": grupos.get(C.grupo_efetivo(r["grupo"], r.get("grupo_expressao")), "Não informado" if r["eixo"] == C.PROGRESSAO else ""),
         "Servico_Tempo_Servico": subs.get(r["subcategoria"], ""), "Numero_Processo": r["processo"] or "",
         "Servidor": r["servidor"] or "", "Servidor_Iniciais": iniciais(r["servidor"]),
         "Matricula": mascarar_matricula(r["matricula"]) if publica else (r["matricula"] or ""),

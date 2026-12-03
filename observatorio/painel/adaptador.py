@@ -105,9 +105,9 @@ def mapear_grupo_para_frontend(grupo_backend: str | None, grupo_expressao: str |
     """Converte (grupo, grupo_expressao) do backend para representação rastreável no frontend.
     Nenhum registro desaparece: expressões sem grupo homologado recebem código próprio e flag `pendingConfirmation=True`.
     """
-    g = (grupo_backend or "").strip().upper()
     exp = (grupo_expressao or "").strip()
     exp_upper = exp.upper()
+    g = C.grupo_efetivo(grupo_backend, exp) or ""        # D-53: TEC ADM = AST, STF = SFT, Lei 12.455 = GPC, EDUCAÇÃO = MAG
     if g and g in C.GRUPO_POR_CODIGO:
         return {
             "group": g,

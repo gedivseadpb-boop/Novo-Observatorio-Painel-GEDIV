@@ -55,7 +55,7 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return resposta(405, "use POST");
   if (!(await identidadeValida(req))) return resposta(401, "identidade do GitHub ausente ou inválida");
 
-  let pedido: { url?: string };
+  let pedido: { url?: string; transparente?: boolean };
   try {
     pedido = await req.json();
   } catch {
@@ -67,6 +67,26 @@ Deno.serve(async (req) => {
   const controle = new AbortController();
   const relogio = setTimeout(() => controle.abort(), TEMPO_LIMITE_MS);
   try {
+    if (pedido.transparente === true) {
+      // Modo usado pelo robô de leitura: um único acesso, devolvido com o código e os cabeçalhos do próprio site
+      // (inclusive redirecionamentos e recusas). Assim o robô aplica as mesmas regras de sempre: robots.txt em
+      // cada salto, limite de redirecionamentos, conferência de tamanho e recusa sem insistir.
+      const r = await fetch(alvo, {
+        headers: { "User-Agent": AGENTE, Accept: "*/*" },
+        redirect: "manual",
+        signal: controle.signal,
+      });
+      const cabecalhos = new Headers();
+      for (const nome of ["content-type", "last-modified", "etag", "location", "retry-after", "content-range"]) {
+        const valor = r.headers.get(nome);
+        if (valor) cabecalhos.set(nome, valor);
+      }
+      const tamanho = r.headers.get("content-length");
+      if (tamanho) cabecalhos.set("x-porta-content-length", tamanho);
+      cabecalhos.set("x-porta-status-origem", String(r.status));
+      cabecalhos.set("x-porta-regiao", Deno.env.get("SB_REGION") ?? "");
+      return new Response(r.status === 204 || r.status === 304 ? null : r.body, { status: r.status, headers: cabecalhos });
+    }
     for (let saltos = 0; saltos <= MAX_REDIRECIONAMENTOS; saltos++) {
       const r = await fetch(alvo, {
         headers: { "User-Agent": AGENTE, Accept: "*/*" },

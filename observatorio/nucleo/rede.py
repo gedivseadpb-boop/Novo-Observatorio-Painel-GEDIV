@@ -21,6 +21,8 @@ A validação TLS é sempre a padrão do Python; não há opção para desativá
 from __future__ import annotations
 
 import http.client
+import json
+import os
 import re
 import socket
 import time
@@ -133,6 +135,75 @@ def _faixa_completa(content_range: str | None, recebidos: int) -> bool:
     return primeiro == 0 and ultimo + 1 == total == recebidos
 
 
+# --- Porta no Brasil (modo nuvem) ---------------------------------------------------------------------------------
+# Quando GEDIV_PORTA_URL está definida (só no GitHub Actions do Observatório), cada acesso à fonte passa pela função
+# "porta" do Supabase em São Paulo (supabase/functions/porta). Ela devolve o código e os cabeçalhos do próprio site,
+# então todas as regras acima continuam valendo aqui do mesmo jeito: robots.txt em cada salto, redirecionamentos
+# seguidos por este módulo, conferência de tamanho e 403/429 tratados como recusa. A porta só aceita o token de
+# identidade que o GitHub emite para as execuções deste repositório.
+_IDENTIDADE: dict[str, float | str] = {}
+PUBLICO_PORTA = "observatorio-gediv-porta"
+
+
+def _identidade_github() -> str:
+    agora = time.time()
+    if _IDENTIDADE.get("valor") and agora < float(_IDENTIDADE.get("ate", 0)):
+        return str(_IDENTIDADE["valor"])
+    pedido_url = os.environ.get("ACTIONS_ID_TOKEN_REQUEST_URL")
+    pedido_token = os.environ.get("ACTIONS_ID_TOKEN_REQUEST_TOKEN")
+    if not pedido_url or not pedido_token:
+        raise ErroRede("PORTA_SEM_IDENTIDADE", "execução sem token de identidade do GitHub")
+    req = urllib.request.Request(pedido_url + "&audience=" + PUBLICO_PORTA,
+                                 headers={"Authorization": "bearer " + pedido_token})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        valor = json.loads(r.read())["value"]
+    _IDENTIDADE.update(valor=valor, ate=agora + 240)   # renovado a cada 4 minutos
+    return valor
+
+
+class _RespostaPorta:
+    """Embrulha a resposta da porta para parecer a do site (o tamanho anunciado vem do site, não da porta)."""
+
+    def __init__(self, r):
+        self._r = r
+        self.status = int(r.headers.get("x-porta-status-origem") or r.status)
+        self.headers = r.headers
+        anunciado = r.headers.get("x-porta-content-length")
+        del self.headers["Content-Length"]
+        if anunciado is not None:
+            self.headers["Content-Length"] = anunciado
+
+    def read(self, n: int = -1) -> bytes:
+        return self._r.read(n)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self._r.close()
+        return False
+
+
+def _abrir(atual: str, politica: Politica, tempo_limite: float):
+    porta = os.environ.get("GEDIV_PORTA_URL")
+    if not porta:
+        pedido = urllib.request.Request(atual, headers={"User-Agent": politica.agente, "Accept": "*/*"})
+        return _ABRIDOR.open(pedido, timeout=tempo_limite)
+    pedido = urllib.request.Request(
+        porta, method="POST", data=json.dumps({"url": atual, "transparente": True}).encode(),
+        headers={"Authorization": "Bearer " + _identidade_github(), "Content-Type": "application/json",
+                 "x-region": os.environ.get("GEDIV_PORTA_REGIAO", "sa-east-1"), "User-Agent": politica.agente})
+    try:
+        return _RespostaPorta(_ABRIDOR.open(pedido, timeout=tempo_limite + 30))
+    except urllib.error.HTTPError as e:
+        if e.headers.get("x-porta-status-origem"):
+            raise   # código do próprio site (redirecionamento, 403, 404, 5xx...): tratado como sempre
+        e.close()
+        if e.code == 504:
+            raise ErroRede("TEMPO_ESGOTADO", f"{atual} (porta)") from None
+        raise ErroRede("PORTA_RECUSOU", f"HTTP {e.code} da porta") from None
+
+
 def _uma_requisicao(url: str, politica: Politica) -> Resposta:
     redirecionamentos: list[str] = []
     atual = normalizar(url)
@@ -140,10 +211,9 @@ def _uma_requisicao(url: str, politica: Politica) -> Resposta:
         validar(atual, politica)
         if politica.autorizar is not None:
             politica.autorizar(atual)
-        pedido = urllib.request.Request(atual, headers={"User-Agent": politica.agente, "Accept": "*/*"})
         inicio = time.monotonic()
         try:
-            with _ABRIDOR.open(pedido, timeout=politica.tempo_limite) as r:
+            with _abrir(atual, politica, politica.tempo_limite) as r:
                 anunciado = _tamanho_anunciado(r.headers.get("Content-Length"))
                 if anunciado is not None and anunciado > politica.max_bytes:
                     raise ErroRede("TAMANHO_EXCEDIDO", f"{anunciado} bytes anunciados")

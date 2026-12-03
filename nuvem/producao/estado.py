@@ -33,6 +33,7 @@ BANCO = "observatorio.sqlite3"
 FORA = ("acervo", "quarentena", "cache", "diagnostico", "rotina", ".rotina.lock", "nuvem/pimenta-senha.txt")
 API = "https://www.googleapis.com/drive/v3/files"
 UPLOAD = "https://www.googleapis.com/upload/drive/v3/files"
+TAMANHO_RESERVA = 1024           # abaixo disso, o arquivo da base no Drive é só a reserva vazia
 
 
 class ErroEstado(RuntimeError):
@@ -100,6 +101,30 @@ def empacotar(pasta: Path, destino: Path) -> int:
     return destino.stat().st_size
 
 
+def e_reserva(info: dict) -> bool:
+    """O arquivo da base existe no Drive mas ainda é só a reserva (criada vazia para o robô poder gravar nele)."""
+    return int(info.get("size") or 0) < TAMANHO_RESERVA
+
+
+def gravar_conteudo(id_arquivo: str, compactado: Path) -> None:
+    """Troca o conteúdo do arquivo do Drive pelo pacote (o arquivo continua o mesmo, com o mesmo dono)."""
+    tamanho = compactado.stat().st_size
+    inicio = _pedir(f"{UPLOAD}/{id_arquivo}?uploadType=resumable&supportsAllDrives=true", metodo="PATCH",
+                    dados=b"{}", cabecalhos={"Content-Type": "application/json; charset=UTF-8",
+                                              "X-Upload-Content-Type": "application/gzip",
+                                              "X-Upload-Content-Length": str(tamanho)})
+    sessao = inicio.headers["Location"]
+    inicio.close()
+    with open(compactado, "rb") as f:
+        req = urllib.request.Request(sessao, data=f, method="PUT",
+                                     headers={"Content-Length": str(tamanho), "Content-Type": "application/gzip"})
+        try:
+            with urllib.request.urlopen(req, timeout=1800) as r:
+                r.read()
+        except urllib.error.HTTPError as e:
+            raise ErroEstado(f"Drive recusou a regravação (HTTP {e.code})") from None
+
+
 def subir(pasta: Path, versao_baixada: str) -> str:
     info = localizar()
     if str(info["version"]) != versao_baixada:
@@ -107,20 +132,7 @@ def subir(pasta: Path, versao_baixada: str) -> str:
     with tempfile.TemporaryDirectory() as tmp:
         compactado = Path(tmp) / NOME_NO_DRIVE
         tamanho = empacotar(pasta, compactado)
-        inicio = _pedir(f"{UPLOAD}/{info['id']}?uploadType=resumable&supportsAllDrives=true", metodo="PATCH",
-                        dados=b"{}", cabecalhos={"Content-Type": "application/json; charset=UTF-8",
-                                                  "X-Upload-Content-Type": "application/gzip",
-                                                  "X-Upload-Content-Length": str(tamanho)})
-        sessao = inicio.headers["Location"]
-        inicio.close()
-        with open(compactado, "rb") as f:
-            req = urllib.request.Request(sessao, data=f, method="PUT",
-                                         headers={"Content-Length": str(tamanho), "Content-Type": "application/gzip"})
-            try:
-                with urllib.request.urlopen(req, timeout=1800) as r:
-                    r.read()
-            except urllib.error.HTTPError as e:
-                raise ErroEstado(f"Drive recusou a regravação (HTTP {e.code})") from None
+        gravar_conteudo(info["id"], compactado)
     final = localizar()
     print(f"base regravada: {tamanho / 1_048_576:.1f} MB compactados, versão {final['version']}", file=sys.stderr)
     return str(final["version"])

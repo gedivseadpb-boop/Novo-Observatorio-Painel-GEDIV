@@ -25,6 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import estado  # noqa: E402
+import migracao  # noqa: E402
 
 PLANILHAS = ("painel-observatorio.csv", "preliminar.json", "situacao-leituras.csv")
 SUCESSO, PENDENCIAS = 0, 3
@@ -81,15 +82,27 @@ def _resumo(linhas: list[str]) -> None:
             f.write("\n".join(linhas) + "\n")
 
 
-def principal() -> int:
-    try:
-        estado.localizar()
-    except estado.ErroEstado as erro:
-        print(f"AGUARDANDO_BASE: {erro}. Nada foi feito; a nuvem começa quando a base estiver no Drive.", flush=True)
-        _resumo(["## Observatório na nuvem", "", "Aguardando a base no Drive. Nada foi feito."])
-        return 0
+def _aguardando(motivo: str) -> int:
+    print(f"AGUARDANDO_BASE: {motivo}. Nada foi feito; a nuvem começa quando a base estiver no Drive.", flush=True)
+    _resumo(["## Observatório na nuvem", "", "Aguardando a base no Drive. Nada foi feito."])
+    return 0
 
+
+def principal() -> int:
     _conta_cloudflare()
+    try:
+        situacao = migracao.importar_para_drive()      # base deixada pelo computador na Cloudflare, se houver
+    except (migracao.ErroMigracao, estado.ErroEstado) as erro:
+        print(f"IMPORTACAO_FALHOU: {erro}", flush=True)
+        return 1
+    print(f"MIGRACAO: {situacao}", flush=True)
+    try:
+        info = estado.localizar()
+    except estado.ErroEstado as erro:
+        return _aguardando(str(erro))
+    if estado.e_reserva(info):
+        return _aguardando("o arquivo da base no Drive ainda está vazio (reservado)")
+
     os.environ["GEDIV_SEM_ACERVO"] = "1"
     hoje = datetime.now(ZoneInfo("America/Sao_Paulo")).date()
     with tempfile.TemporaryDirectory() as tmp:

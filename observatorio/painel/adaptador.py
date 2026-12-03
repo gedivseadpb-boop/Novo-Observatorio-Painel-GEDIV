@@ -545,7 +545,7 @@ def projetar_para_dashboard_2910(painel_resp: dict, outras_resp: list[dict] | No
         sem_mat = 0
         for r in rs:
             pk = chave_processo(r.get("process"), r.get("lotacao") or r.get("orgao"), r.get("actType"))
-            mk = normalizar_matricula(r.get("registration"))
+            mk = indicadores.chave_matricula(r.get("registration"), r.get("server"))
             mer = "DEFERIDO" if r["merit"] == "deferido" else ("INDEFERIDO" if r["merit"] == "indeferido" else "NAO_INFORMADO")
             if pk:
                 proc_res.setdefault(pk, set()).add(mer)

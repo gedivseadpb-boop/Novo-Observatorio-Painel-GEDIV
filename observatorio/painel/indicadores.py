@@ -554,6 +554,23 @@ def cobertura(banco: Banco, perfil: str = PUBLICO) -> dict:
     }
 
 
+_MASCARADA = re.compile(r"\d{2,}\*+")
+
+
+def chave_matricula(valor, nome=None) -> str | None:
+    """Chave para CONTAR servidores. Matrícula completa: os dígitos (como sempre). Matrícula pela metade
+    (ex.: 189***-*, cópia de teste com metade escondida): a parte visível junto com o nome publicado, para que
+    duas pessoas com o mesmo começo de matrícula não virem uma só. Só serve para contar; nunca é exibida."""
+    mk = normalizar_matricula(valor)
+    if mk:
+        return mk
+    compacta = re.sub(r"[^0-9*]", "", str(valor or ""))
+    if 6 <= len(compacta) <= 9 and _MASCARADA.fullmatch(compacta):
+        nome_n = " ".join(_sem_acento(str(nome or "")).upper().split())
+        return f"MASC:{compacta}:{nome_n}"
+    return None
+
+
 def _calcular_unidades(linhas: list[dict], logico: dict) -> dict:
     """Fonte única de cálculo de unidades (publicações, processos, pedidos individuais, decisões e servidores).
     Garante partições matemáticas exaustivas (soma das categorias == total, erro zero)."""
@@ -573,7 +590,7 @@ def _calcular_unidades(linhas: list[dict], logico: dict) -> dict:
             continue
         proc_res.setdefault(pk, set()).add(l["resultado"])
         proc_linhas[pk] = proc_linhas.get(pk, 0) + 1
-        mk = normalizar_matricula(l.get("matricula"))
+        mk = chave_matricula(l.get("matricula"), l.get("servidor"))
         proc_servs.setdefault(pk, set()).add(f"M:{mk}" if mk else f"L:{l['id']}")
 
     proc_def = sum(v == {"DEFERIDO"} for v in proc_res.values())
@@ -586,7 +603,7 @@ def _calcular_unidades(linhas: list[dict], logico: dict) -> dict:
     pedidos_keys = set()
     for l in linhas:
         pk = chave_processo(l.get("processo"), l.get("lotacao") or l.get("sufixo"), l.get("tipo")) or f"SEM_PROC:{l['id']}"
-        mk = normalizar_matricula(l.get("matricula"))
+        mk = chave_matricula(l.get("matricula"), l.get("servidor"))
         sk = f"MAT:{mk}" if mk else f"SEM_MAT:{l['id']}"
         pedidos_keys.add((pk, sk, l.get("eixo") or "", l.get("modalidade") or l.get("subcategoria") or ""))
 
@@ -594,7 +611,7 @@ def _calcular_unidades(linhas: list[dict], logico: dict) -> dict:
     matriculas_por_nome: dict[str, set[str]] = {}
     sem_matricula_valida = 0
     for l in linhas:
-        mk = normalizar_matricula(l.get("matricula"))
+        mk = chave_matricula(l.get("matricula"), l.get("servidor"))
         if not mk:
             sem_matricula_valida += 1
             continue
@@ -657,7 +674,7 @@ def _fonte(banco: Banco, cache: dict, sha: str, pagina) -> dict:
 
 
 def _matricula_valida(linha: dict) -> str | None:
-    return normalizar_matricula(linha.get("matricula"))
+    return chave_matricula(linha.get("matricula"), linha.get("servidor"))
 
 
 def _nome_pessoa(linha: dict) -> str:

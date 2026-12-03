@@ -202,7 +202,7 @@ def main(argv=None) -> int:
         except drive_base.ErroDrive as e:
             r = {"situacao": "FALHOU", "detalhe": str(e)}
         print(json.dumps(r, ensure_ascii=False))
-        return saida.SUCESSO if r["situacao"] in ("REGRAVADA", "SEM_NOVIDADE", "SEM_TOKEN", "NADA_BAIXADO") \
+        return saida.SUCESSO if r["situacao"] in ("REGRAVADA", "SEM_NOVIDADE", "SEM_TOKEN", "NADA_BAIXADO", "EM_USO") \
             else saida.CONCLUIDO_COM_PENDENCIAS
     if a.comando == "aprender":
         from . import aprendizado

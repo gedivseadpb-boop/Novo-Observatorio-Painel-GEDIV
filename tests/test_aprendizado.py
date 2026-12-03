@@ -90,3 +90,41 @@ class TesteDriveSemToken(unittest.TestCase):
                     mock.patch.object(D, "_pedir") as pedir:
                 self.assertEqual(D.subir(t)["situacao"], "MUDOU_NO_DRIVE")
                 pedir.assert_not_called()
+
+
+class TesteFormatoDaExtensao(unittest.TestCase):
+    """Formato combinado para a conferência pela extensão (03/12/2026): Coluna=valor com o nome exato da coluna."""
+
+    def test_nomes_exatos_das_colunas_viram_campos(self):
+        from observatorio.operacao.precisao import corrigidos
+        c = corrigidos("Grupo=Técnicos Administrativos; Nivel_ou_Classe_Lido=A → E; Matricula=176635-0; "
+                       "Modalidade=Horizontal; Resultado=Indeferido; Servico_Tempo=Averbação")
+        self.assertEqual(c, {"Grupo": "Técnicos Administrativos", "Nivel/Classe": "A → E", "Matricula": "176635-0",
+                             "Modalidade": "Horizontal", "Resultado": "Indeferido", "Servico_Tempo": "Averbação"})
+        self.assertEqual(corrigidos("NAO_ENCONTRADO_NO_DIARIO"), {})
+        self.assertEqual(corrigidos("DUPLICADA DA LINHA nº 40"), {})
+
+    def test_regra_de_grupo_e_nao_com_marcador_tira_do_painel(self):
+        with tempfile.TemporaryDirectory() as t:
+            dados = Path(t); (dados / "revisao").mkdir()
+            cab = CAB + ["Grupo"]
+            linhas = [_linha(i, "NAO", corr="Grupo=Técnicos Administrativos") + ["Serviços de Saúde"] for i in range(3)]
+            linhas.append(_linha(7, "NÃO", corr="NAO_ENCONTRADO_NO_DIARIO") + [""])
+            (dados / "revisao" / "mae.xlsx").write_bytes(xlsx({"duvidas-para-conferir": [cab] + linhas}))
+            r = A.correcoes(A.respostas(dados))
+            self.assertEqual((r[0]["campo"], r[0]["situacao"]), ("Grupo", "VALE"))
+            from observatorio.operacao import concordancia as K
+            self.assertIn("id7", K.rejeitadas_na_conferencia(dados))
+
+    def test_planilha_editada_ha_pouco_nao_e_regravada(self):
+        from datetime import datetime, timezone
+        with tempfile.TemporaryDirectory() as t, mock.patch.dict("os.environ", {"GOOGLE_TOKEN": "x"}):
+            local = D.copia_local(t); local.parent.mkdir(parents=True)
+            local.write_bytes(b"antes")
+            (local.parent / D._CONTROLE).write_text(json.dumps({"versao": "5", "sha": D._sha(local)}))
+            local.write_bytes(b"depois")
+            agora = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+            with mock.patch.object(D, "_info", return_value={"id": "f", "version": "5", "modifiedTime": agora}), \
+                    mock.patch.object(D, "_pedir") as pedir:
+                self.assertEqual(D.subir(t)["situacao"], "EM_USO")
+                pedir.assert_not_called()

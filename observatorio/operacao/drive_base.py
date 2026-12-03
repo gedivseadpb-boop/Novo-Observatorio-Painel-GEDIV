@@ -6,8 +6,9 @@ Google chega em GOOGLE_TOKEN (entrada sem arquivo de chave). Sem token, nada aqu
 1. ``baixar``: copia a planilha de conferência do Drive para ``<dados>/revisao/base-conferencia-drive.xlsx``. Essa
    cópia é o GABARITO: os SIM/NAO que ela marca são lidos de lá (concordancia, gabarito_completo), não da pasta treino.
 2. a etapa "base_de_conferencia" acrescenta na cópia as decisões novas (base_conferencia.acrescentar).
-3. ``subir``: regrava a planilha no Drive SÓ se ela não mudou no Drive desde o download. Se ela mexeu nesse meio
-   tempo, nada é regravado (o trabalho dela vence) e as linhas novas entram na próxima coleta.
+3. ``subir``: regrava a planilha no Drive SÓ se ela não mudou no Drive desde o download e não foi editada nos últimos
+   30 minutos (conferência em andamento no editor do Google ou pela extensão). Senão nada é regravado (o trabalho
+   dela vence) e as linhas novas entram na próxima coleta.
 4. ``subir_regras``: regrava ``regras-aprendidas.xlsx`` no Drive (o arquivo é criado uma vez na pasta do projeto; o
    robô do Google não tem espaço próprio para criar arquivos, só atualiza).
 
@@ -57,8 +58,22 @@ def _pedir(url: str, *, metodo: str = "GET", dados: bytes | None = None, tipo: s
         raise ErroDrive("Drive não respondeu") from None
 
 
+MINUTOS_EM_USO = 30
+
+
+def _em_uso(info: dict) -> bool:
+    """Editada há pouco (conferência aberta no editor do Google ou pela extensão): o robô não regrava por cima."""
+    from datetime import datetime, timezone
+    m = info.get("modifiedTime")
+    if not m:
+        return False
+    quando = datetime.fromisoformat(m.replace("Z", "+00:00"))
+    return (datetime.now(timezone.utc) - quando).total_seconds() < MINUTOS_EM_USO * 60
+
+
 def _info(id_: str) -> dict:
-    url = f"{API}/{id_}?" + urllib.parse.urlencode({"fields": "id,version,mimeType,trashed", "supportsAllDrives": "true"})
+    url = f"{API}/{id_}?" + urllib.parse.urlencode({"fields": "id,version,mimeType,trashed,modifiedTime",
+                                                    "supportsAllDrives": "true"})
     with _pedir(url) as r:
         return json.loads(r.read())
 
@@ -98,6 +113,9 @@ def subir(dados) -> dict:
     if _sha(local) == antes["sha"]:
         return {"situacao": "SEM_NOVIDADE"}
     agora = _info(_id())
+    if _em_uso(agora):
+        return {"situacao": "EM_USO", "detalhe": f"a planilha foi editada há menos de {MINUTOS_EM_USO} minutos; "
+                "nada foi regravado para não atrapalhar a conferência, e as linhas novas entram na próxima coleta"}
     if str(agora["version"]) != str(antes["versao"]):
         return {"situacao": "MUDOU_NO_DRIVE", "detalhe": "a planilha foi alterada no Drive durante a coleta; "
                 "nada foi regravado e as linhas novas entram na próxima coleta"}

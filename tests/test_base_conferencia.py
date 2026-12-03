@@ -140,3 +140,13 @@ class TesteArquivoDoDrive(unittest.TestCase):
             r = B.acrescentar(dados, arq)
             self.assertEqual(r["situacao"], "ACRESCENTADAS")
             self.assertEqual([l[0] for l in ler_xlsx(arq, aba=B.ABA)[1:]], [i for i, _ in ids])
+
+
+class TesteLinhasVaziasDoEditor(unittest.TestCase):
+    def test_linhas_vazias_formatadas_no_fim_nao_empurram_as_novas(self):
+        xml = ('<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>ID_Decisao</t></is></c></row>'
+               '<row r="2"><c r="A2"><v>1</v></c></row><row r="3" s="4"><c r="A3" s="4"/></row><row r="4"/></sheetData>')
+        saida = B._sem_linhas_vazias_no_fim(xml)
+        self.assertIn('<row r="2">', saida)
+        self.assertNotIn('r="3"', saida)
+        self.assertNotIn('r="4"', saida)

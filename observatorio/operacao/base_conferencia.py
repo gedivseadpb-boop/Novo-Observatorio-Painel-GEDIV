@@ -160,6 +160,20 @@ def _caminho_da_aba(z: zipfile.ZipFile, aba: str) -> tuple[str, str]:
     return nome, alvo if alvo.startswith("xl/") else f"xl/{alvo}"
 
 
+def _sem_linhas_vazias_no_fim(xml: str) -> str:
+    """Tira só as linhas SEM NENHUM valor que ficam depois da última linha preenchida (sobras de formatação), para
+    as decisões novas entrarem logo abaixo da última decisão. Nenhuma linha com conteúdo é tocada."""
+    linhas = list(re.finditer(r"<row\b[^>]*?(?:/>|>.*?</row>)", xml, flags=re.S))
+    tirar = []
+    for m in reversed(linhas):
+        if re.search(r"<v>|<t[\s>]|<is>|<f[\s>]", m.group(0)):
+            break
+        tirar.append(m)
+    for m in tirar:                                   # de trás para frente: as posições anteriores não mudam
+        xml = xml[:m.start()] + xml[m.end():]
+    return xml
+
+
 def _celula(ref: str, valor) -> str:
     if isinstance(valor, (int, float)) and not isinstance(valor, bool):
         return f'<c r="{ref}"><v>{valor}</v></c>'
@@ -206,6 +220,7 @@ def acrescentar(dados, arquivo: str | Path | None = None) -> dict:
         return {"situacao": "SEM_NOVIDADE", "arquivo": str(destino), "aba": nome_aba, "linhas_novas": 0,
                 "linhas_que_ja_estavam": len(existentes) - 1}
     xml = conteudo[xml_aba].decode("utf-8")
+    xml = _sem_linhas_vazias_no_fim(xml)              # o editor do Google pode deixar linhas vazias formatadas
     ultimas = [int(n) for n in re.findall(r'<row\b[^>]*?\br="(\d+)"', xml)]
     proxima = (max(ultimas) if ultimas else len(existentes)) + 1
     linhas_xml = []

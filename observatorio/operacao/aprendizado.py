@@ -7,10 +7,11 @@ Não há modelo de IA treinado: são regras, contadas a partir das respostas SIM
    Um único NAO depois disso cancela a dispensa na hora (o padrão volta para a conferência).
 2. Correção aprendida: a mesma correção (campo, valor lido -> valor certo) repetida 3 vezes vira regra. A regra só
    vale se não contrariar nenhuma linha marcada SIM (uma linha SIM com o mesmo valor lido = a regra estragaria essa
-   linha, então não vale). Só para Cargo, Nível/Classe e "excluir linha": nome, matrícula e processo são de cada
-   pessoa e não viram regra. Enquanto a correção não é aplicada sozinha, a regra de Nível/Classe ou de excluir linha
-   RETÉM do painel as decisões com o valor que ela já corrigiu 3 vezes (nunca põe erro no painel); a de Cargo fica
-   registrada (o cargo não aparece no painel e o grupo já segue a D-53).
+   linha, então não vale). Campos: Cargo, Nível/Classe, Grupo, Eixo, Modalidade, Resultado, Serviço de tempo e
+   "excluir linha". Nome, matrícula, processo, resenha e data são de cada ato e não viram regra. Correção no formato
+   da extensão: "Coluna=valor; Coluna=valor" com o nome exato da coluna.
+   Enquanto a correção não é aplicada sozinha, a regra de um campo que aparece no painel RETÉM do painel as
+   decisões com o valor que ela já corrigiu 3 vezes (nunca põe erro no painel); a de Cargo fica só registrada.
 3. Placar por mês de publicação: linhas conferidas, certas (SIM) e erradas (NAO).
 
 Grava <dados>/aprendizado/estado.json (lido por concordancia.confirmadas) e <dados>/aprendizado/regras-aprendidas.xlsx
@@ -30,8 +31,10 @@ REPETICOES_REGRA = 3
 PASTA = "aprendizado"
 ESTADO = "estado.json"
 ARQUIVO = "regras-aprendidas.xlsx"
-CAMPOS_DE_REGRA = {"Cargo": "Cargo", "Nivel/Classe": "Nivel_ou_Classe_Lido"}
-RETEM = ("Nivel/Classe", "Excluir linha")       # campos cuja regra segura a decisão fora do painel
+CAMPOS_DE_REGRA = {"Cargo": "Cargo", "Nivel/Classe": "Nivel_ou_Classe_Lido", "Grupo": "Grupo", "Eixo": "Eixo",
+                   "Modalidade": "Modalidade", "Resultado": "Resultado", "Servico_Tempo": "Servico_Tempo"}
+# campos que aparecem no painel: a regra que vale segura a decisão fora do painel (Cargo só fica registrado)
+RETEM = ("Nivel/Classe", "Grupo", "Eixo", "Modalidade", "Resultado", "Servico_Tempo", "Excluir linha")
 _ABAS = ("duvidas-para-conferir", "corrigida")
 _CONCORDA = ("Concorda (SIM/NAO)", "Concorda", "Resposta")
 
@@ -200,8 +203,8 @@ def aprender(dados) -> dict:
             [f"Padrão dispensado: {MINIMO_SIM} SIM ou mais e nenhum NAO. As decisões novas desse padrão entram no "
              "painel sem conferência. Um NAO depois disso traz o padrão de volta para a conferência."],
             [f"Correção aprendida: a mesma correção {REPETICOES_REGRA} vezes. Só vale se não contrariar nenhuma "
-             "linha SIM. A regra de Nível/Classe ou de excluir linha segura fora do painel as decisões com o valor "
-             "errado. A de Cargo fica só registrada, porque o cargo não aparece no painel."],
+             "linha SIM. A regra de um campo que aparece no painel (grupo, nível/classe, modalidade, resultado) "
+             "segura fora do painel as decisões com o valor errado. A de Cargo fica só registrada."],
             ["Placar: linhas conferidas por mês de publicação no Diário."], [""],
             ["Este arquivo é gerado pelo robô a cada coleta. Não precisa preencher nada aqui."]]
     aba_p = [["Padrão (eixo | modalidade | tipo de dúvida | motivos)", "SIM", "NAO", "Situação"]] + \

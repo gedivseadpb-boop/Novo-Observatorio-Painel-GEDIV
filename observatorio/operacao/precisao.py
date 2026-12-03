@@ -26,7 +26,11 @@ CAMPOS = ("Servidor", "Cargo", "Matricula", "Processo", "Nivel/Classe")
 _COLUNA_PLANILHA = {"Servidor": "Servidor", "Cargo": "Cargo", "Matricula": "Matricula", "Processo": "Processo",
                     "Nivel/Classe": "Nivel_ou_Classe_Lido"}
 _ALIAS = {"NIVEL": "Nivel/Classe", "CLASSE": "Nivel/Classe", "NIVEL/CLASSE": "Nivel/Classe", "MATRICULA": "Matricula",
-          "SERVIDOR": "Servidor", "CARGO": "Cargo", "PROCESSO": "Processo"}
+          "SERVIDOR": "Servidor", "CARGO": "Cargo", "PROCESSO": "Processo",
+          # nomes exatos das colunas da planilha mãe (formato da conferência pela extensão, 03/12/2026)
+          "NIVEL_OU_CLASSE_LIDO": "Nivel/Classe", "GRUPO": "Grupo", "EIXO": "Eixo", "MODALIDADE": "Modalidade",
+          "RESULTADO": "Resultado", "SERVICO_TEMPO": "Servico_Tempo", "RESENHA": "Resenha",
+          "DATA_PUBLICACAO": "Data_Publicacao"}
 
 
 def _norm(v) -> str:

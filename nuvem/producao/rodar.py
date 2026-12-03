@@ -26,7 +26,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import estado  # noqa: E402
-import migracao  # noqa: E402
+import migracao
+import reparo  # noqa: E402
 
 PLANILHAS = ("painel-observatorio.csv", "preliminar.json", "situacao-leituras.csv")
 SUCESSO, PENDENCIAS = 0, 3
@@ -97,6 +98,16 @@ def _isolar_teste() -> None:
     os.environ["GEDIV_MINUTOS_EM_USO"] = "0"
 
 
+def _contagem_do_gabarito(dados: Path) -> None:
+    """Só números (nunca nome, matrícula ou nº de resenha): por que o painel não foi enviado."""
+    from observatorio.operacao import gabarito_completo
+    r = gabarito_completo.verificar(dados, [])
+    campos = ("situacao", "linhas_conferidas", "sim", "nao", "sem_correspondencia_na_base", "linhas_com_erro_na_base",
+              "erradas_barradas_fora_do_painel", "erradas_que_iriam_ao_painel", "conferidas_sim_que_estao_no_painel",
+              "conferidas_nao_que_estao_no_painel", "decisoes_no_painel")
+    print("GABARITO " + json.dumps({k: r.get(k) for k in campos}, ensure_ascii=True), flush=True)
+
+
 def _aguardando(motivo: str) -> int:
     print(f"AGUARDANDO_BASE: {motivo}. Nada foi feito; a nuvem começa quando a base estiver no Drive.", flush=True)
     _resumo(["## Observatório na nuvem", "", "Aguardando a base no Drive. Nada foi feito."])
@@ -126,6 +137,9 @@ def principal() -> int:
         dados, painel = Path(tmp) / "dados", Path(tmp) / "painel"
         os.environ["GEDIV_PAINEL_DRIVE_DIR"] = str(painel)
         versao = estado.baixar(dados)
+        r = reparo.restaurar_lidas(dados)          # edições já lidas que a passagem deixou sem PDF de propósito
+        print(f"REPARO: {r['restauradas']} edição(ões) já lidas mantidas; {r['continuam_na_fila']} aguardam releitura",
+              flush=True)
         antes = _contagens(dados)
 
         from observatorio.operacao import rotina
@@ -135,6 +149,8 @@ def principal() -> int:
         etapas = [(e["etapa"], e["codigo"], e["situacao"]) for e in resultado["etapas"]]
         for nome, codigo, situacao in etapas:
             print(f"ETAPA | {nome} | {codigo} | {situacao}", flush=True)
+        if any(n == "gabarito_completo" and c not in (SUCESSO, None) for n, c, _ in etapas):
+            _contagem_do_gabarito(dados)
         planilhas = [] if os.environ.get("GEDIV_NUVEM_TESTE") == "1" else _atualizar_planilhas(painel)
         estado.subir(dados, versao)
         codigo = resultado["codigo_de_saida"]

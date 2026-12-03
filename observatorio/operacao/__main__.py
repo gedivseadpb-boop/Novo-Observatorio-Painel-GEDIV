@@ -39,6 +39,10 @@
         site COM DADOS (D-37): nome, processo e cargo; matrícula só com os 2 últimos dígitos; só decisões confirmadas
     python -m observatorio.operacao diagnostico-painel --dados PASTA
         diagnóstico de jan/2026 até hoje: cobertura por mês, funil até o site, campos vazios, repetições (só contagens)
+    python -m observatorio.operacao lupa-leitura --dados PASTA
+        lupa da leitura: confere cada decisão pela estrutura da resenha e compara com a regra de hoje (só contagens)
+    python -m observatorio.operacao segundo-leitor --dados PASTA [--limite N]
+        segundo motor de OCR (PaddleOCR leve) nas decisões que a lupa segura por falta de concordância; banco só leitura
     python -m observatorio.operacao diagnostico-desconhecidos --dados PASTA
         o que são modalidade pendente, subcategoria pendente, grupo não informado e "sem nível A–F" (só contagens)
     python -m observatorio.operacao variacoes-tec --dados PASTA
@@ -113,7 +117,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="observatorio.operacao", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("comando", choices=["executar", "demonstracao", "publicar-snapshot-publico", "gerar-candidato-snapshot",
                                         "promover-snapshot-publico", "revogar-snapshot-publico", "backup", "verificar-backup", "restaurar",
-                                        "rotina-diaria", "exportar-csv", "exportar-preliminar", "exportar-painel", "enviar-nuvem", "exportar-publico", "descartar-pdfs", "diagnostico", "conferir-planilha", "conferir-leituras", "reanalisar", "triagem", "selecionar-treino", "diagnostico-desconhecidos", "diagnostico-painel", "mostrar-ato", "reler-edicoes", "tentativas", "copiar-edicao", "gerar-duvidas", "amostra-auditoria", "medir-precisao", "consolidar-gabarito", "aplicar-duvidas", "variacoes-tec", "relatorio-republicacao", "ficha-treino", "abrir-treino", "gerar-revisao", "aplicar-revisao", "configurar-revisao", "agendar-windows", "prova-coleta", "validar-real", "ouro", "corpus",
+                                        "rotina-diaria", "exportar-csv", "exportar-preliminar", "exportar-painel", "enviar-nuvem", "exportar-publico", "descartar-pdfs", "diagnostico", "conferir-planilha", "conferir-leituras", "reanalisar", "triagem", "selecionar-treino", "diagnostico-desconhecidos", "diagnostico-painel", "lupa-leitura", "segundo-leitor", "mostrar-ato", "reler-edicoes", "tentativas", "copiar-edicao", "gerar-duvidas", "amostra-auditoria", "medir-precisao", "consolidar-gabarito", "aplicar-duvidas", "variacoes-tec", "relatorio-republicacao", "ficha-treino", "abrir-treino", "gerar-revisao", "aplicar-revisao", "configurar-revisao", "agendar-windows", "prova-coleta", "validar-real", "ouro", "corpus",
                                         "sonda", "coletar-dia", "coletar-intervalo", "cobertura", "reabrir", "liberar-fonte"])
     ap.add_argument("origem", nargs="?")
     ap.add_argument("--dados", default="dados")
@@ -222,6 +226,19 @@ def main(argv=None) -> int:
     if a.comando == "diagnostico-painel":
         from . import diagnostico_painel
         arquivo, conteudo = diagnostico_painel.gravar(a.dados)
+        print(conteudo)
+        print(f"Relatório gravado em: {arquivo}  (sem nomes, matrículas ou processos; pode anexar na conversa)")
+        return saida.SUCESSO
+    if a.comando == "segundo-leitor":
+        from . import segundo_leitor
+        if not segundo_leitor.disponivel():
+            print("o segundo leitor não está instalado (pacote rapidocr_onnxruntime)")
+            return saida.NAO_EXECUTADO
+        print(json.dumps(segundo_leitor.conferir(a.dados, a.limite), ensure_ascii=False, indent=2))
+        return saida.SUCESSO
+    if a.comando == "lupa-leitura":
+        from . import lupa_confirmacao
+        arquivo, conteudo = lupa_confirmacao.gravar(a.dados)
         print(conteudo)
         print(f"Relatório gravado em: {arquivo}  (sem nomes, matrículas ou processos; pode anexar na conversa)")
         return saida.SUCESSO

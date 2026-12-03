@@ -2,6 +2,14 @@
 
 Formato curto: contexto → decisão → consequência. Decisões novas entram no topo.
 
+## D-56 · Painel retido; porta de entrada com checagem pelas listas oficiais (03/12/2026)
+- **Ordem da responsável:** o painel novo fica retido até ela ver e corrigir a planilha com os números que vão para o dashboard. A nuvem continua lendo o Diário e atualizando a base, mas não envia nada ao painel (`PUBLICAR_PAINEL = "0"` em `nuvem/producao/rodar.py`). O painel no ar não muda.
+- **Proposta aceita por ela:** uma planilha só, "PAINEL - dados publicados GEDIV" (privada, no Drive dela), com as abas Publicada, Entrada, Conferir por ato, Totais, Listas oficiais e Leia-me, colunas em português e valores só das listas oficiais. Só a linha que passa na checagem (`observatorio/operacao/checagem_painel.py`) pode ir ao painel; a que não passa fica na Entrada com o motivo, sem travar as outras. SIM dela na conferência vale mais que a checagem.
+- **Regra dos níveis (palavras dela):** "Os níveis só vão de 1 para 2 na progressão horizontal. Na vertical, a pessoa pode estar no A e ir para qualquer outro [...] do A para o B, do A para o C, do C para o B." Só o GAJ tem regra diferente. Vertical: qualquer classe A–F para outra diferente vale. Horizontal: sobe 1 nível por vez (fora do GAJ); salto ou volta fica fora até SIM dela.
+- **Busca no Diário (palavras dela):** "Você busca sempre, sempre pela seção mãe, SEAD, e lá dentro tem GDIV, ou Gerência Executiva de Concessão de Direitos e Vantagens, ou algum nome parecido." O leitor já limita cada ato à seção da GEDIV dentro da SEAD (o ato termina no cabeçalho de outra unidade ou de outra secretaria) e reconhece o nome abreviado e partido pelo OCR. Ele ainda lê a edição inteira; começar pela seção SEAD só ganharia tempo e não muda o resultado.
+- **Ato cortado entre páginas (palavras dela):** "a página ela pode vir cortada, sendo iniciada na página 3 e finalizada na página 2." O leitor já junta a continuação na página SEGUINTE (cabeçalho repetido ou "continua") e marca para conferência o ato sem término reconhecido. A continuação em página ANTERIOR ainda não é juntada: pendente.
+- **Consequência:** `painel-observatorio.csv` ganha `nivelDe`/`nivelPara` (nível da horizontal, que já estava na base mas não aparecia).
+
 ## D-52 · Ataque às retidas sem afrouxar a trava (03/12/2026)
 - **Pedido da responsável:** "Sim, ataque as retidas", mantendo o erro zero.
 - **Segunda leitura de OCR:** o `ocr_psm6` (página inteira como um bloco só) misturava as duas colunas do Diário e devolvia a página pela metade. Foi trocado pelo `ocr_psm4` (Tesseract, "uma coluna de tamanhos variáveis"), que leu certo todas as linhas da amostra em que o psm 6 falhou. Ele vota nos 3 campos (nome, matrícula e processo).

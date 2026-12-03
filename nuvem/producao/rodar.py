@@ -86,6 +86,19 @@ def _subir_relatorio_fora_do_painel(dados: Path) -> int | None:
     return len(linhas) - 1 if feitos else None
 
 
+def _fontes_do_gabarito(dados: Path) -> None:
+    """De onde vêm as linhas contadas como conferidas: arquivo e aba, com quantos Sim e Não (só números)."""
+    from collections import Counter
+    from observatorio.operacao import gabarito_completo
+    c = gabarito_completo.consolidar(dados, [])
+    por = Counter()
+    for l in c["linhas"]:
+        origem = (l.get("Fonte") or l.get("_arquivo") or "?").replace("\n", " ")[:80]
+        por[(origem, l["Resposta"])] += 1
+    for (origem, resp), n in sorted(por.items()):
+        print(f"FONTE_GABARITO | {origem} | {resp} | {n}", flush=True)
+
+
 def _contagens(pasta: Path) -> dict:
     with closing(sqlite3.connect(f"file:{(pasta / estado.BANCO).as_posix()}?mode=ro", uri=True)) as con:
         um = lambda sql: int(con.execute(sql).fetchone()[0] or 0)  # noqa: E731
@@ -174,6 +187,10 @@ def principal() -> int:
             print(f"ETAPA | {nome} | {codigo} | {situacao}", flush=True)
         if any(n == "gabarito_completo" and c not in (SUCESSO, None) for n, c, _ in etapas):
             _contagem_do_gabarito(dados)
+        try:
+            _fontes_do_gabarito(dados)
+        except Exception as erro:
+            print(f"FONTE_GABARITO: não lido ({type(erro).__name__})", flush=True)
         encerradas = releitura.encerrar_lidas(dados)   # lidas na nuvem: não voltam à fila (o PDF não é guardado)
         print(f"LIDAS_NA_NUVEM: {encerradas} edição(ões) lidas e conferidas sem guardar o PDF", flush=True)
         planilhas = [] if os.environ.get("GEDIV_NUVEM_TESTE") == "1" else _atualizar_planilhas(painel)

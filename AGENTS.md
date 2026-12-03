@@ -1,5 +1,7 @@
 # Instruções para agentes de IA (Claude, Codex, Gemini, ChatGPT e outros)
 
+> **Comece por `docs/CONTEXTO_MINIMO.md`** (uma página, atualizada): estado, regras e pendências. Só abra os outros documentos para um tema específico.
+
 Este é o **repositório-mãe único** do Observatório GEDIV. Antes de alterar qualquer coisa, leia `docs/RETOMADA.md` (ponto de continuidade) e, nesta ordem:
 `docs/CHECKPOINT.md` (último estado verificado) → `docs/GOAL.md` → `docs/BLOQUEIOS.md` → `docs/DECISOES.md` → `docs/MATRIZ_MIGRACAO.md`.
 

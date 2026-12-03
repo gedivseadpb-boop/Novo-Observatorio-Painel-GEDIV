@@ -83,6 +83,20 @@ def _resumo(linhas: list[str]) -> None:
             f.write("\n".join(linhas) + "\n")
 
 
+def _isolar_teste() -> None:
+    """No teste da nuvem, a planilha mãe e as regras são CÓPIAS de teste: as dela nunca são tocadas."""
+    q = "name = 'teste-planilha-mae.xlsx' and trashed = false"
+    url = estado.API + "?" + urllib.parse.urlencode({"q": q, "fields": "files(id)", "supportsAllDrives": "true",
+                                                     "includeItemsFromAllDrives": "true"})
+    with estado._pedir(url) as r:
+        achados = json.loads(r.read()).get("files", [])
+    if len(achados) != 1:
+        raise estado.ErroEstado("cópia de teste da planilha mãe não encontrada; teste parado sem tocar na planilha dela")
+    os.environ["GEDIV_BASE_CONFERENCIA_ID"] = achados[0]["id"]
+    os.environ["GEDIV_REGRAS_NOME"] = "teste-regras-aprendidas.xlsx"
+    os.environ["GEDIV_MINUTOS_EM_USO"] = "0"
+
+
 def _aguardando(motivo: str) -> int:
     print(f"AGUARDANDO_BASE: {motivo}. Nada foi feito; a nuvem começa quando a base estiver no Drive.", flush=True)
     _resumo(["## Observatório na nuvem", "", "Aguardando a base no Drive. Nada foi feito."])
@@ -91,6 +105,8 @@ def _aguardando(motivo: str) -> int:
 
 def principal() -> int:
     _conta_cloudflare()
+    if os.environ.get("GEDIV_NUVEM_TESTE") == "1":
+        _isolar_teste()
     try:
         situacao = migracao.importar_para_drive()      # base deixada pelo computador na Cloudflare, se houver
     except (migracao.ErroMigracao, estado.ErroEstado) as erro:

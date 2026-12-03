@@ -31,7 +31,7 @@ XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 ID_PADRAO = "1FjYtXZ7p4fXtrmVngtulgondlyWJZhYM"
 COPIA = "base-conferencia-drive.xlsx"
 _CONTROLE = ".base-conferencia-drive.json"
-NOME_REGRAS = "regras-aprendidas.xlsx"
+NOME_REGRAS = os.environ.get("GEDIV_REGRAS_NOME") or "regras-aprendidas.xlsx"   # outro nome só no teste da nuvem
 
 
 class ErroDrive(RuntimeError):
@@ -58,7 +58,7 @@ def _pedir(url: str, *, metodo: str = "GET", dados: bytes | None = None, tipo: s
         raise ErroDrive("Drive não respondeu") from None
 
 
-MINUTOS_EM_USO = 30
+MINUTOS_EM_USO = int(os.environ.get("GEDIV_MINUTOS_EM_USO") or 30)   # 0 só no teste da nuvem
 
 
 def _em_uso(info: dict) -> bool:
@@ -72,10 +72,17 @@ def _em_uso(info: dict) -> bool:
 
 
 def _info(id_: str) -> dict:
-    url = f"{API}/{id_}?" + urllib.parse.urlencode({"fields": "id,version,mimeType,trashed,modifiedTime",
+    url = f"{API}/{id_}?" + urllib.parse.urlencode({"fields": "id,version,md5Checksum,mimeType,trashed,modifiedTime",
                                                     "supportsAllDrives": "true"})
     with _pedir(url) as r:
         return json.loads(r.read())
+
+
+def _mudou(agora: dict, antes: dict) -> bool:
+    """Compara o CONTEÚDO (md5 do Drive): a "versão" do Drive também sobe sem ninguém mudar o arquivo."""
+    if agora.get("md5Checksum") and antes.get("md5"):
+        return agora["md5Checksum"] != antes["md5"]
+    return str(agora["version"]) != str(antes["versao"])
 
 
 def copia_local(dados) -> Path:
@@ -98,8 +105,8 @@ def baixar(dados) -> dict:
     with _pedir(f"{API}/{info['id']}?alt=media&supportsAllDrives=true", tempo=600) as r:
         tmp.write_bytes(r.read())
     os.replace(tmp, destino)
-    (destino.parent / _CONTROLE).write_text(json.dumps({"versao": info["version"], "sha": _sha(destino)}),
-                                           encoding="utf-8")
+    (destino.parent / _CONTROLE).write_text(json.dumps({"versao": info["version"], "md5": info.get("md5Checksum"),
+                                                        "sha": _sha(destino)}), encoding="utf-8")
     return {"situacao": "BAIXADA", "versao": info["version"]}
 
 
@@ -116,14 +123,15 @@ def subir(dados) -> dict:
     if _em_uso(agora):
         return {"situacao": "EM_USO", "detalhe": f"a planilha foi editada há menos de {MINUTOS_EM_USO} minutos; "
                 "nada foi regravado para não atrapalhar a conferência, e as linhas novas entram na próxima coleta"}
-    if str(agora["version"]) != str(antes["versao"]):
+    if _mudou(agora, antes):
         return {"situacao": "MUDOU_NO_DRIVE", "detalhe": "a planilha foi alterada no Drive durante a coleta; "
                 "nada foi regravado e as linhas novas entram na próxima coleta"}
     with _pedir(f"{UPLOAD}/{agora['id']}?uploadType=media&supportsAllDrives=true", metodo="PATCH",
                 dados=local.read_bytes(), tipo=XLSX) as r:
         novo = json.loads(r.read() or b"{}")
     depois = _info(_id())
-    controle.write_text(json.dumps({"versao": depois["version"], "sha": _sha(local)}), encoding="utf-8")
+    controle.write_text(json.dumps({"versao": depois["version"], "md5": depois.get("md5Checksum"),
+                                    "sha": _sha(local)}), encoding="utf-8")
     return {"situacao": "REGRAVADA", "versao": depois["version"], "id_ok": novo.get("id") == agora["id"]}
 
 

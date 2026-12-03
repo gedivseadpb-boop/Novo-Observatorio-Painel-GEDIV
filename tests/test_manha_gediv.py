@@ -74,7 +74,12 @@ class TestManha(unittest.TestCase):
         pasta = RAIZ / "scripts" / "windows"
         nomes = sorted(p.name for p in pasta.glob("*.bat"))
         self.assertEqual(nomes, ["1 - PREPARAR painel (nao publica).bat", "2 - PUBLICAR painel completo.bat",
-                                 "3 - CONSERTAR LOGIN e PUBLICAR de novo.bat"])
+                                 "3 - CONSERTAR LOGIN e PUBLICAR de novo.bat", "4 - VER RETRATO do Observatorio.bat"])
+        quatro = (pasta / nomes[3]).read_bytes()
+        quatro.decode("ascii")
+        self.assertIn(b"retrato_gediv.py", quatro)
+        self.assertNotIn(b"publicar", quatro.lower())       # o retrato so le a base
+        self.assertNotIn(b"repo-staging", quatro)          # baixa em pasta separada, sem mexer no passo 2
         tres = (pasta / nomes[2]).read_bytes()
         tres.decode("ascii")
         self.assertIn(b"\r\n", tres)

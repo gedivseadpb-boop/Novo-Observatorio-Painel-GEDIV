@@ -146,3 +146,46 @@ class TesteRepublicacaoEntreConsultas(unittest.TestCase):
         republicada = {**original, "id": "r", "republicada": True}
         outra = {**original, "id": "x", "processo": "SAD-PSE-2026/00001"}
         self.assertEqual([l["id"] for l in PUB.uma_vez([original, outra, republicada])], ["x", "r"])
+
+
+class TesteLinhaQueNaoBateFicaForaDoPainel(unittest.TestCase):
+    """03/12/2026: uma linha conferida que não bate mais com a base sai do painel; o painel não fica travado por ela."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(); self.addCleanup(tmp.cleanup)
+        self.dados = Path(tmp.name) / "dados"; self.dados.mkdir()
+        self.d = _base(self.dados)
+
+    def _gravar_gabarito(self, linhas):
+        _planilha(self.dados / "revisao" / "conferencia-1.xlsx", linhas)
+        GC.consolidar(self.dados, [])
+
+    def test_sim_com_valor_diferente_da_base_e_divergente(self):
+        (a, pa, _sa), (b, pb, sb) = self.d[0], self.d[1]
+        self._gravar_gabarito([[a, "Resenha 301/2026", pa, "NOME QUE VOCE CONFERIU", "SIM", ""],
+                               [b, "Resenha 301/2026", pb, sb, "SIM", ""]])
+        self.assertEqual(GC.divergentes(self.dados), {a})
+
+    def test_sem_gabarito_gravado_nada_e_divergente(self):
+        self.assertEqual(GC.divergentes(self.dados), set())
+
+    def test_confirmadas_tira_a_divergente_e_o_painel_passa(self):
+        a, pa, _sa = self.d[0]
+        todas = {r[0] for r in self.d}
+        self._gravar_gabarito([[a, "Resenha 301/2026", pa, "NOME QUE VOCE CONFERIU", "SIM", ""]])
+        banco = Banco(self.dados / "observatorio.sqlite3")
+        try:
+            K.garantir_coluna_resenhas(banco.con)
+            for i in todas:
+                banco.con.execute("INSERT INTO consenso (decisao_id, sha256, situacao, leitores, divergencias, versao, "
+                                  "conferido_em) VALUES (?, ?, 'CONFIRMADA', '[]', '{}', ?, 'agora')", (i, "b" * 64, K.VERSAO))
+            banco.con.commit()
+        finally:
+            banco.fechar()
+        with mock.patch.object(K, "_barradas_pela_resenha", lambda con, ids: set()):
+            painel = K.confirmadas(self.dados / "observatorio.sqlite3")
+            self.assertNotIn(a, painel)
+            self.assertEqual(painel, todas - {a})
+            r = GC.verificar(self.dados, [])
+        self.assertEqual(r["erradas_que_iriam_ao_painel"], 0, r)
+        self.assertEqual(r["situacao"], "OK", r)

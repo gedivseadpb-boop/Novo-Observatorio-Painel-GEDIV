@@ -27,6 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import estado  # noqa: E402
 import migracao
+import releitura  # noqa: E402
 import reparo  # noqa: E402
 
 PLANILHAS = ("painel-observatorio.csv", "preliminar.json", "situacao-leituras.csv")
@@ -105,7 +106,10 @@ def _contagem_do_gabarito(dados: Path) -> None:
     campos = ("situacao", "linhas_conferidas", "sim", "nao", "sem_correspondencia_na_base", "linhas_com_erro_na_base",
               "erradas_barradas_fora_do_painel", "erradas_que_iriam_ao_painel", "conferidas_sim_que_estao_no_painel",
               "conferidas_nao_que_estao_no_painel", "decisoes_no_painel")
-    print("GABARITO " + json.dumps({k: r.get(k) for k in campos}, ensure_ascii=True), flush=True)
+    saida = {k: r.get(k) for k in campos}
+    # só o NOME do campo errado (Servidor, Matricula...), sem o nº da resenha nem valor algum
+    saida["campos_das_que_iriam"] = sorted({str(k).split("·")[-1].strip() for k in (r.get("onde") or {})})
+    print("GABARITO " + json.dumps(saida, ensure_ascii=True), flush=True)
 
 
 def _aguardando(motivo: str) -> int:
@@ -140,6 +144,9 @@ def principal() -> int:
         r = reparo.restaurar_lidas(dados)          # edições já lidas que a passagem deixou sem PDF de propósito
         print(f"REPARO: {r['restauradas']} edição(ões) já lidas mantidas; {r['continuam_na_fila']} aguardam releitura",
               flush=True)
+        rl = releitura.baixar_lote(dados)           # um lote delas por leitura, pela porta, até a fila acabar
+        print(f"RELEITURA: {rl['baixadas']} de {rl['tentadas']} edição(ões) antigas baixadas para reler; "
+              f"{rl['na_fila'] - rl['baixadas']} ainda na fila", flush=True)
         antes = _contagens(dados)
 
         from observatorio.operacao import rotina
@@ -151,6 +158,8 @@ def principal() -> int:
             print(f"ETAPA | {nome} | {codigo} | {situacao}", flush=True)
         if any(n == "gabarito_completo" and c not in (SUCESSO, None) for n, c, _ in etapas):
             _contagem_do_gabarito(dados)
+        encerradas = releitura.encerrar_lidas(dados)   # lidas na nuvem: não voltam à fila (o PDF não é guardado)
+        print(f"LIDAS_NA_NUVEM: {encerradas} edição(ões) lidas e conferidas sem guardar o PDF", flush=True)
         planilhas = [] if os.environ.get("GEDIV_NUVEM_TESTE") == "1" else _atualizar_planilhas(painel)
         estado.subir(dados, versao)
         codigo = resultado["codigo_de_saida"]

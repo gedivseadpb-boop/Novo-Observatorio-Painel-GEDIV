@@ -712,6 +712,11 @@ def confirmadas(banco_caminho: str | Path) -> set[str] | None:
             ids |= set(ap["dispensadas"]) & vigentes
         ids -= set(ap.get("retidas_por_regra") or ())
         ids -= rejeitadas_na_conferencia(pasta)
+        try:                               # erro 0: linha que não bate com o gabarito dela fica fora do painel
+            from . import gabarito_completo
+            ids -= gabarito_completo.divergentes(pasta)
+        except ImportError:
+            pass
         return ids - _barradas_pela_resenha(con, ids)
 
 

@@ -117,7 +117,9 @@ def _diagnostico_resenha(banco: Path, ids: list[str]) -> list[dict]:
     return saida
 
 
-def medir(arquivo, dados) -> dict:
+def medir(arquivo, dados, so_divergentes: bool = False):
+    """Com ``so_divergentes=True`` devolve só o conjunto de ids de decisões vigentes que NÃO batem com a conferência
+    (usado pela trava do painel; não consulta a conferência das leituras, para não haver ciclo)."""
     banco = Path(dados) / "observatorio.sqlite3"
     linhas = ler_xlsx(Path(arquivo), aba="corrigida")
     if not linhas or "Concorda (SIM/NAO)" not in [h.strip() for h in linhas[0]]:     # amostra: mesma estrutura, aba "Amostra"
@@ -204,10 +206,12 @@ def medir(arquivo, dados) -> dict:
                 divergencias.append([pegar(l, "Resenha"), pegar(l, "Data_Publicacao"), reg[7], campo, valores_atuais[campo] or "",
                                      gabarito, "REGRESSÃO (antes certo)" if a_ok else "ainda errado", reg[0]])
         por_confianca[nivel_de.get(reg[0], "BAIXA")].append(linha_ok)
+    ids_errados = {d[7] for d in divergencias if d[7]} | ids_sem_valor
+    if so_divergentes:
+        return ids_errados
     # Erro 0 (D-42): o que importa é se alguma linha errada passaria pela trava do painel (consenso das leituras).
     from . import concordancia
     confirmadas = concordancia.confirmadas(banco)
-    ids_errados = {d[7] for d in divergencias if d[7]} | ids_sem_valor
     if confirmadas is None:
         trava = {"situacao": "CONFERENCIA_DAS_LEITURAS_AINDA_NAO_RODOU"}
     else:

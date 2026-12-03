@@ -147,6 +147,29 @@ def _planilha_para_medir(linhas: list[dict], destino: Path) -> Path:
     return destino
 
 
+def divergentes(dados) -> set[str]:
+    """Ids de decisões vigentes que NÃO batem com o gabarito completo já gravado (<dados>/treino/gabarito-completo*.xlsx):
+    "Sim" cujo valor na base mudou depois da conferência, "Não" cuja correção a base ainda não tem, "Não" sem o valor
+    certo e linha falsa. Erro 0 (03/12/2026): essas linhas ficam FORA do painel em vez de travar o painel inteiro.
+    Sem gabarito gravado, devolve vazio (a verificação do gabarito continua travando o envio)."""
+    import tempfile
+    from . import precisao
+    treino = Path(dados) / "treino"
+    arquivos = sorted(treino.glob("gabarito-completo*.xlsx")) if treino.is_dir() else []
+    por_id: dict[str, dict] = {}
+    for a in arquivos:
+        for l in _do_consolidado(a):
+            atual = por_id.get(l["ID_Decisao"])
+            if atual is None or atual["Resposta"] != "NAO":          # basta um "Não" para valer o "Não"
+                por_id[l["ID_Decisao"]] = l
+    if not por_id:
+        return set()
+    with tempfile.TemporaryDirectory() as tmp:
+        planilha = _planilha_para_medir(list(por_id.values()), Path(tmp) / "gabarito-para-medir.xlsx")
+        ids = precisao.medir(planilha, dados, so_divergentes=True)
+    return ids if isinstance(ids, set) else set()
+
+
 def verificar(dados, extras: list[Path] | None = None) -> dict:
     """Compara o painel com o gabarito completo. situacao OK só se houver gabarito e 0 linha errada for ao painel."""
     from . import concordancia, precisao

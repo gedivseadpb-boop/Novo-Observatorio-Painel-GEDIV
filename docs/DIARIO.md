@@ -28,6 +28,13 @@ retome de onde parou. Complementa o `docs/CHECKPOINT.md` (último estado verific
 
 ## Registros
 
+### 2026-12-03 — Camada de usabilidade incorporada ao painel; "confirmadas" no site completo
+
+- **Quem fez:** Agente de IA (Claude)
+- **O que mudou:** incorporada a camada de usabilidade entregue em 02/12 (`scripts/camada_usabilidade.py`, chamada no `scripts/construir_painel_unificado.py`; `index.html` regenerado, 240 cores, 0 novas, cabeçalho intocado). Acrescentado: legenda "Outros benefícios (0)" do gráfico Evolução das publicações oculta (D-46, nada apagado) e um só vocabulário no escopo confirmado ("confirmadas" em vez de "conferidas"/"Conferido"). No site completo (`publico.json`, estado PUBLICO) todas as decisões publicadas ficam no escopo confirmado: antes o escopo "pendente" escondia as já homologadas pela GEDIV e chamava as demais de "em conferência"; o quadro "Registros em conferência" fica oculto ali. O preliminar continua "em conferência", como diz a sua faixa.
+- **Evidência:** `pytest` (sem `test_ocr_serie_processo.py`): 899 passaram, 21 pulados; navegador real com dados fictícios (nuvem completa, preliminar, vazio e local; celular 390 px): 0 erros de script, cabeçalho idêntico pixel a pixel. `npm test` não rodou (jsdom não instalado nesta máquina).
+- **Próximo passo:** rodar `npm test` num computador com as dependências; publicar só depois do "pode publicar" da responsável.
+
 ### 2026-12-01 — novos alertas a partir da amostra de conferência (lote 1)
 
 - **Quem fez:** Agente de IA (Claude), a pedido da Responsável pelo projeto.

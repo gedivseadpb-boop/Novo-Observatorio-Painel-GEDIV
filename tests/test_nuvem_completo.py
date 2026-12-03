@@ -57,6 +57,23 @@ class TestCompleto(unittest.TestCase):
     def test_preliminar_continua_sem_coluna(self):
         html, _ = CF.montar_painel(json.loads(PRELIMINAR.read_text(encoding="utf-8")))
         self.assertIn('<body class="estado-preliminar">', html)
+        # o preliminar continua no escopo "em conferência", como diz a sua faixa
+        self.assertIn("defaultScope:'pendente'", html)
+        self.assertNotIn("r.validation='conferido'", html)
+
+    def test_tela_completa_mostra_todas_como_confirmadas(self):
+        # Item 1 da usabilidade: o pacote completo só traz decisões confirmadas pelas leituras, homologadas ou não pela
+        # GEDIV. Antes, o escopo "pendente" escondia as já homologadas e chamava as demais de "em conferência".
+        pac = completo()
+        pac["rows"][0]["validation"] = "conferido"
+        html, _ = CF.montar_painel(pac)
+        self.assertIn("d.rows.forEach(r=>{r.validation='conferido';});", html)
+        self.assertIn("defaultScope:'conferido'", html)
+        self.assertNotIn("defaultScope:'pendente'", html)
+        self.assertIn("body.estado-publico .pending-card{display:none!important}", html)
+        # a carga publicada continua a original (a troca é só na tela), e a validação fechada a aceita
+        self.assertIn('"validation":"conferido"', html)
+        self.assertIn('"validation":"pendente"', html)
 
     def _pasta(self, **cfg):
         t = tempfile.TemporaryDirectory()

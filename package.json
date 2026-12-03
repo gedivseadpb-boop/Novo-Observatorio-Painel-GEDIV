@@ -3,7 +3,7 @@
   "private": true,
   "description": "Testes da interface do Painel Unificado GEDIV (Delicadeza Visual); nenhuma dependência no navegador",
   "scripts": {
-    "test": "node --test tests/test_acessibilidade_unificado.cjs",
+    "test": "node --test tests/test_acessibilidade_unificado.cjs tests/test_usabilidade_painel.cjs",
     "test:a11y": "node tests/test_acessibilidade_navegador.cjs"
   },
   "devDependencies": {

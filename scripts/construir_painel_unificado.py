@@ -2789,6 +2789,13 @@ function openReviewModal(targetType,items){
     assert html.count("</body>") == 1
     html = html.replace("</body>", bloco_processos + "</body>", 1)
 
+    # Camada de usabilidade (02/12/2026): não toca no cabeçalho nem acrescenta cores.
+    import importlib.util as _ilu
+    _spec = _ilu.spec_from_file_location("camada_usabilidade", pathlib.Path(__file__).with_name("camada_usabilidade.py"))
+    _cam = _ilu.module_from_spec(_spec)
+    _spec.loader.exec_module(_cam)
+    html = _cam.aplicar(html)
+
     # Verificar que nenhuma cor nova foi introduzida e que nenhum dado pessoal permaneceu no HTML
     new_colors = {c.lower() for c in hex_pattern.findall(html)}
     added_colors = new_colors - orig_colors

@@ -193,7 +193,12 @@ window.GEDIV_READY=(async()=>{
         linhas = json.dumps(preliminar["rows"], ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
         eventos = json.dumps(preliminar.get("events") or [], ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
         proc_tot = int(preliminar.get("processos_planilha_total") or 0)
-        extra = (f"d.events={eventos};d.dashboard=Object.assign({{}},d.dashboard,{{defaultScope:'pendente'}});"
+        # Preliminar: escopo "em conferência". Completo (PUBLICO): o pacote só traz decisões confirmadas pelas leituras
+        # (publico.montar), homologadas ou não pela GEDIV; na tela todas ficam no escopo confirmado ("confirmadas"),
+        # em vez de o escopo "pendente" esconder as já homologadas e chamar as demais de "em conferência".
+        escopo = "conferido" if publico else "pendente"
+        confirmadas_js = "d.rows.forEach(r=>{r.validation='conferido';});" if publico else ""
+        extra = (f"d.events={eventos};{confirmadas_js}d.dashboard=Object.assign({{}},d.dashboard,{{defaultScope:'{escopo}'}});"
                  f"d.meta=Object.assign({{}},d.meta,{{semBaseCarregada:false,verifiedAt:{json.dumps(preliminar['gerado_em'])},version:{json.dumps(rotulo_conta, ensure_ascii=False)},processosPlanilha:{proc_tot}}});")
         html = html.replace("d.rows=__ROWS__;", f"{bandeira}d.rows={linhas};" + "__EXTRA__", 1)
         html = html.replace(" window.GEDIV_DATA=d;\n return d;\n})();", " window.GEDIV_DATA=d;\n return d;\n})();", 1)
@@ -209,7 +214,9 @@ window.GEDIV_READY=(async()=>{
                   'body.estado-preliminar #kpiProcUpload{display:none!important}'
                   # Com dados (D-37, atrás do login): a coluna "Publicações e processos" e os detalhes aparecem.
                   'body.estado-preliminar:not(.estado-publico) .right-pane{display:none!important}'
-                  'body.estado-preliminar:not(.estado-publico) .workgrid{grid-template-columns:1fr!important}</style>')
+                  'body.estado-preliminar:not(.estado-publico) .workgrid{grid-template-columns:1fr!important}'
+                  # No site completo nada aguarda conferência: o quadro "Registros em conferência" fica oculto.
+                  'body.estado-publico .pending-card{display:none!important}</style>')
         html = _substituir(html, "</head>", estilo + "</head>", "</head>")
         html = _substituir(html, "<body>", '<body class="estado-preliminar estado-publico">' if publico
                            else '<body class="estado-preliminar">', "<body>")

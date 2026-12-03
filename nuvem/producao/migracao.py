@@ -45,7 +45,7 @@ def _parte_chave(i: int) -> str:
 
 # ---------------------------------------------------------------- lado do computador (wrangler já logado)
 
-def enviar_do_computador(pacote: Path, kv_id: str, wrangler) -> dict:
+def enviar_do_computador(pacote: Path, kv_id: str, wrangler, aviso=None) -> dict:
     """Grava o pacote em partes e, por último, o manifesto (a nuvem só importa quando o manifesto existe)."""
     dados = pacote.read_bytes()
     partes = [dados[i:i + PARTE] for i in range(0, len(dados), PARTE)] or [b""]
@@ -53,6 +53,8 @@ def enviar_do_computador(pacote: Path, kv_id: str, wrangler) -> dict:
         for i, pedaco in enumerate(partes):
             arq = Path(tmp) / f"parte-{i:03d}"
             arq.write_bytes(pedaco)
+            if aviso:
+                aviso(f"  Enviando parte {i + 1} de {len(partes)}...", flush=True)
             wrangler(["kv", "key", "put", _parte_chave(i), "--namespace-id", kv_id, "--path", str(arq), "--remote"])
             arq.unlink()
         manifesto = {"partes": len(partes), "tamanho": len(dados), "sha256": hashlib.sha256(dados).hexdigest(),

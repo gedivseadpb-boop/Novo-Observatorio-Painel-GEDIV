@@ -30,14 +30,21 @@ import migracao  # noqa: E402
 PREFIXO_TAREFAS = "ObservatorioGEDIV"
 
 
-def esperar_rotina(dados: Path) -> None:
+def esperar_rotina(dados: Path, espera: float = 30, vezes: int = 40) -> None:
+    """Espera a leitura do computador terminar. Trava órfã (computador desligado no meio de uma leitura, ou a janela
+    fechada) não é leitura rodando: é apagada e o envio segue na hora."""
+    from observatorio.operacao import rotina
     trava = dados / ".rotina.lock"
-    for _ in range(120):
+    for _ in range(vezes):
         if not trava.exists():
             return
+        if rotina._trava_orfa(trava):
+            trava.unlink(missing_ok=True)
+            print("  Havia uma marca antiga de leitura interrompida; foi limpa.", flush=True)
+            return
         print("  A leitura do computador está rodando agora. Esperando ela terminar...", flush=True)
-        time.sleep(30)
-    raise SystemExit("  A leitura do computador não terminou em 1 hora. Nada foi feito; tente de novo mais tarde.")
+        time.sleep(espera)
+    raise SystemExit("  A leitura do computador não terminou em 20 minutos. Nada foi feito; tente de novo mais tarde.")
 
 
 def _tarefas() -> list[str]:
@@ -71,6 +78,7 @@ def principal() -> int:
         print("  Este computador não tem a configuração do painel. Nada foi feito.")
         return 1
 
+    print("  Começando. Não feche esta janela até aparecer PRONTO.", flush=True)
     esperar_rotina(dados)
     tarefas = _tarefas()
     desligadas = _mudar_tarefas(tarefas, "/DISABLE")
@@ -87,7 +95,7 @@ def principal() -> int:
             print("  Preparando a base (sem os PDFs do Diário)...", flush=True)
             estado.empacotar(dados, pacote)
             print(f"  Enviando a base para a nuvem ({pacote.stat().st_size / 1_048_576:.1f} MB)...", flush=True)
-            manifesto = migracao.enviar_do_computador(pacote, cfg["kv_id"], CF._wrangler)
+            manifesto = migracao.enviar_do_computador(pacote, cfg["kv_id"], CF._wrangler, aviso=print)
     except Exception as erro:  # noqa: BLE001 - qualquer falha: religa o computador e não muda nada
         religadas = _mudar_tarefas(desligadas, "/ENABLE")
         print(f"  NÃO DEU CERTO ({type(erro).__name__}). A leitura do computador foi religada "

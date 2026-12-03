@@ -400,7 +400,9 @@ def _natureza(norm: str) -> tuple[str, str | None]:
 
 _MESES = {"JANEIRO": 1, "FEVEREIRO": 2, "MARCO": 3, "ABRIL": 4, "MAIO": 5, "JUNHO": 6, "JULHO": 7, "AGOSTO": 8,
           "SETEMBRO": 9, "OUTUBRO": 10, "NOVEMBRO": 11, "DEZEMBRO": 12}
-PAT_ORIGINAL_NUMERICA = re.compile(r"\bEDI\w{2,4}\s+DO\s+DIA\s*:?\s*(\d{1,2})\s*[/.-]\s*(\d{1,2})\s*[/.-]\s*(20\d{2})")
+PAT_ORIGINAL_NUMERICA = re.compile(r"\b(?:EDI\w{2,4}|DIARIO\s+OFICIAL|D\.?\s?O\.?\s?E\.?)\s+DO\s+DIA\s*:?\s*(\d{1,2})\s*[/.-]\s*(\d{1,2})\s*[/.-]\s*(20\d{2})")
+# Carimbo "Publicado no D.O.E. edição do dia ..." / "Publicado no Diário Oficial do dia ..." LOGO ABAIXO da tabela.
+PAT_CARIMBO_PUBLICADO = re.compile(r"\bPUBLICAD[OA]\s+NO\s+(?:D\.?\s?O\.?\s?E\b|DIARIO\s+OFICIAL)")
 PAT_ORIGINAL_EXTENSA = re.compile(r"\bD\.?\s?O\.?\s?\w?\.?\s*(?:E\s+)?DE\s+(\d{1,2})\s+DE\s+([A-Z]{4,9})\s+DE\s+(20\d{2})")
 
 
@@ -606,7 +608,9 @@ def _evolucao(cauda: str, eixo, modalidade, subcategoria) -> tuple[str, dict]:
                 observacoes = _observar_evolucao(a, p, _CLASSES)
                 return cauda[:classes.start()].strip(), {**detalhe, **({"observacoes": observacoes} if observacoes else {})}
             m = PAT_CLASSES_COLADAS.search(cauda)
-            if m and (m.group(1) in _CLASSES or m.group(2) in _CLASSES) and not niveis:
+            # Coladas, as DUAS letras precisam ser classes: "PROFESSOR DE EDUCACAO AS" é o fim de "BAS" (cargo) com o
+            # B perdido no OCR, não "A → S" (conferência 03/12/2026, Resenha 165/2026 e vizinhas).
+            if m and m.group(1) in _CLASSES and m.group(2) in _CLASSES and not niveis:
                 return cauda[:m.start()].strip(), {"classe_anterior": m.group(1), "classe_posterior": m.group(2),
                                                    "observacao": f"classes lidas coladas: {m.group(1)}{m.group(2)}"}
             if niveis:
@@ -670,6 +674,26 @@ PAT_LINHA_SEM_PROCESSO = re.compile(r"^(?P<lido>[A-Z0-9]{2,6}\s*-\s*(?:PSE|PRC|O
                                     r"(?P<mat>\d{3}\.\d{3}-\d|\d{5,7}-\d)\s+(?=[A-Z][A-Z .'-]{4,})")
 
 
+PAT_CABECALHO_NOME_ANTES_DO_PROCESSO = re.compile(r"^\W*N[O°º]?\W*\s+NOME\s+MATRICULA\b.*\bPROCESSO\b")
+PAT_LINHA_NOME_ANTES_DO_PROCESSO = re.compile(
+    r"^(?:(?:IN)?DEFERID[OA]S?\s+)?(?:\d{1,3}\s+)?(?P<nome>[A-Z][A-Z .'-]{4,80}?)\s+"
+    r"(?P<mat>\d{3}\.(?:\d{3}|\*{3})-[\dX*]|\d{5,7}-[\dX]|\d{2,3}\*{3,5}(?:-\*)?|\d{6,8})"
+    r"(?:\s+(?P<parecer>PARECER\b.*))?$")
+
+
+def _nivel_na_ordem_do_cabecalho(detalhe: dict) -> dict:
+    """Cabeçalho "Atual Ant.": o primeiro nível lido é o atual. Troca os dois campos e refaz as observações; o texto
+    como saiu no DOE fica em "nivel_publicado"."""
+    lido_1, lido_2 = detalhe["nivel_anterior"], detalhe["nivel_atual"]
+    novo = {k: v for k, v in detalhe.items() if k not in ("nivel_anterior", "nivel_atual", "observacoes")}
+    novo["nivel_anterior"], novo["nivel_atual"] = lido_2, lido_1
+    novo.setdefault("nivel_publicado", f"{lido_1} {lido_2}")
+    observacoes = _observar_evolucao(lido_2, lido_1, _ROMANOS)
+    observacoes.append("cabeçalho da tabela publica o nível atual antes do anterior; lido na ordem do cabeçalho")
+    novo["observacoes"] = observacoes
+    return novo
+
+
 def _marcos_da_linha(norm: str) -> list[_Marco]:
     marcos = [
         _Marco(m.start(), m.end(), _processo(m))
@@ -708,6 +732,16 @@ def _decisoes(ato: Ato, corpo: list[Linha], chave_arquivo: str) -> list[Decisao]
         bloco[i] = atual
     preambulo_tabela = " ".join(l.norm for l in corpo[:marcos[0][0]]) if marcos else ""
     misto = PAT_MERITO.search(preambulo_tabela) and ato.resultado == "NAO_INFORMADO"
+    # Conferência 03/12/2026: há resenhas de Progressão Horizontal cujo cabeçalho publica "Atual" ANTES de "Ant."
+    # (Resenha 506/2026: "... Cargo Atual Ant." e a linha "II I" = de I para II). Só o cabeçalho da tabela (as duas
+    # linhas logo acima da primeira decisão) decide a ordem; o texto corrido do preâmbulo nunca.
+    cabecalho_tabela = " ".join(l.norm for l in corpo[max(0, marcos[0][0] - 2):marcos[0][0] + 1]) if marcos else ""
+    nivel_atual_primeiro = (ato.eixo == C.PROGRESSAO and ato.modalidade == C.HORIZONTAL
+                            and re.search(r"\bATUAL\b[^A-Z]{0,6}(?:NIV\w*[^A-Z]{0,4})?\bANT\b", cabecalho_tabela))
+    # Conferência 03/12/2026: listas de Abono de Permanência da FUNDAC ("Nº NOME MATRÍCULA Nº PARECER/PROCESSO
+    # SITUAÇÃO"). O processo vem DEPOIS do nome; sem isto o nome ficava vazio ou com a palavra "DEFERIDO".
+    linha_cabecalho_nome_antes = next((k for k, l in enumerate(corpo[:marcos[0][0] + 1])
+                                       if PAT_CABECALHO_NOME_ANTES_DO_PROCESSO.search(l.norm)), None) if marcos else None
     decisoes, repeticoes = [], {}
     for n, (i, achado) in enumerate(marcos):
         linha = corpo[i]
@@ -725,6 +759,16 @@ def _decisoes(ato: Ato, corpo: list[Linha], chave_arquivo: str) -> list[Decisao]
                     or re.match(r"^\W*(?:REPUBLICAD|PUBLICAD)", corpo[j].norm) or j in titulos):
                 break
             continuacao.append(corpo[j].norm)
+        nome_antes = None
+        if linha_cabecalho_nome_antes is not None:
+            inicio_bloco = marcos[n - 1][0] + 1 if n else linha_cabecalho_nome_antes + 1
+            if n and marcos[n - 1][0] == i:
+                inicio_bloco = i
+            pedacos = [corpo[k].norm for k in range(inicio_bloco, i)]
+            inicio_na_linha = marcos[n - 1][1].fim if n and marcos[n - 1][0] == i else 0
+            pedacos.append(linha.norm[inicio_na_linha:achado.inicio])
+            nome_antes = PAT_LINHA_NOME_ANTES_DO_PROCESSO.match(re.sub(r"\s+", " ", " ".join(pedacos)).strip())
+            continuacao = []            # a linha de baixo já é a próxima pessoa
         acima_ambigua = i > 0 and MARCA_AMBIGUA in corpo[i - 1].norm
         antes = linha.norm[:achado.inicio].strip() if not (n and marcos[n - 1][0] == i) else ""
         lotacao = antes if 3 <= len(antes) <= 60 and not PAT_MERITO.search(antes) and "PROCESSO" not in antes else None
@@ -800,6 +844,20 @@ def _decisoes(ato: Ato, corpo: list[Linha], chave_arquivo: str) -> list[Decisao]
             # linha com três células), a linha de baixo chega aqui solta; a decisão fica sinalizada para conferência.
             detalhe = {**detalhe, "linha_quebrada": "nome e cargo podem continuar na linha seguinte; conferir no PDF"
                        if ato.eixo == C.PROGRESSAO else "há texto na linha seguinte que pode pertencer a esta decisão; conferir no PDF"}
+        if linha_cabecalho_nome_antes is not None:
+            if nome_antes:
+                servidor = _limpar_servidor(nome_antes.group("nome"))
+                matricula = _normalizar_matricula_lida(nome_antes.group("mat")) if "*" not in nome_antes.group("mat") else nome_antes.group("mat")
+                parecer = re.sub(r"\s*/\s*", "/", (nome_antes.group("parecer") or "").strip())
+                detalhe = {k: v for k, v in detalhe.items() if k != "linha_quebrada"}
+                if parecer:
+                    detalhe["parecer"] = parecer
+            else:
+                servidor = matricula = None
+                separacao_duvidosa = "lista com o nome antes do processo e linha fora do padrão; nome e matrícula não lidos, conferir no PDF"
+            cargo = lotacao = None
+        if nivel_atual_primeiro and "nivel_anterior" in detalhe:
+            detalhe = _nivel_na_ordem_do_cabecalho(detalhe)
         pendencias = []
         if achado.processo is None:
             pendencias.append("processo não reconhecido na linha; registrado como ausente, sem número presumido"
@@ -995,6 +1053,13 @@ def classificar(paginas, chave_arquivo: str = "") -> Resultado:
             original = _data_original(regiao)
             rotulo = {"POR_INCORRECAO": "republicado por incorreção", "PARA_CORRECAO": "republicado para correção"}.get(subtipo, "republicação")
             ato.pendencias.append(f"{rotulo}" + (f"; publicação original em {original}" if original else "; publicação original: N/A (data não identificada)"))
+        elif PAT_CARIMBO_PUBLICADO.search(" ".join([*(l.norm for l in corpo[-8:]), cauda])):
+            # Conferência 03/12/2026 (Resenha 352/2026): o carimbo de publicação anterior apareceu abaixo da tabela,
+            # mas a palavra "republicado" se perdeu no OCR. Não se presume republicação: marca para conferir.
+            original = _data_original(regiao)
+            ato.pendencias.append("carimbo de publicação anterior abaixo da tabela"
+                                  + (f" (publicado em {original})" if original else "")
+                                  + " sem a palavra 'republicado'; pode ser republicação, conferir no PDF")
         if ocorrencia_ato > 1:
             ato.pendencias.append("cabeçalho do ato repetido na mesma página; instâncias reconciliadas, conferir no PDF")
         if pendencia:

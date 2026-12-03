@@ -33,6 +33,10 @@ from pathlib import Path
 # 2026.11.29-7 (D-28): leitura completa da palavra "republicação" e marcação "N/A" quando não há data da publicação original
 # 2026.12.02-1 (D-43): os 17 grupos do PCCR informados pela GEDIV em 02/12/2026 (entram ATI e Companhia Estadual de
 #                      Habitação; ESP fica reconhecido, mas fora do PCCR; INT = Interpa; GAJ = Polícia Penal; SSA, nunca SAU)
+# PENDENTE DE VERSÃO (ramo claude/leitura-tempo-servico, conferência 03/12/2026): "desaverbação de conversão de licença
+#   especial" é TS-02; nível horizontal na ordem do cabeçalho ("Atual Ant."); "AS" colado não vira classe; lista da FUNDAC
+#   com o nome antes do processo; carimbo "Publicado no DOE" sem "republicado" marcado para conferir. A troca da versão
+#   reclassifica a base inteira e esvazia o painel até reprocessar: só com autorização da GEDIV, no momento do merge.
 VERSAO_REGRAS_BASE = "gediv-2026.12.02-1"
 
 # Equivalências condicionais ('TEC. ADM' -> AST, 'STF' -> SFT) só são aplicadas quando constam do registro
@@ -299,8 +303,9 @@ SUBCATEGORIAS = (
 )
 SUBCATEGORIA_POR_CODIGO = {s.codigo: s for s in SUBCATEGORIAS}
 # Casos específicos antes dos genéricos: "desistência de licença" antes de "licença para tratar",
-# "conversão de licença especial" antes de "licença especial".
-_ORDEM_SUB = ("TS-04", "TS-06", "TS-07", "TS-02", "TS-01", "TS-03", "TS-05", "ABONO_PERMANENCIA")
+# "conversão de licença especial" antes de "licença especial". A desaverbação vem antes das conversões:
+# "DESAVERBAÇÃO de Conversão de Licença especial" é TS-02, não pendência de TS-06 (conferência 03/12/2026).
+_ORDEM_SUB = ("TS-04", "TS-02", "TS-06", "TS-07", "TS-01", "TS-03", "TS-05", "ABONO_PERMANENCIA")
 assert len(SUBCATEGORIAS) == 8
 
 # Conceitos candidatos: reconhecidos para triagem, nunca classificados nos dois eixos.

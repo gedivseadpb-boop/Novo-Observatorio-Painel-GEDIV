@@ -1,0 +1,72 @@
+name: Teste da nuvem (sem o computador)
+
+# Teste manual do plano "rodar sem o computador". Confere, sem publicar nada no painel:
+#   1. Google: o robô entra sem arquivo de chave e enxerga a pasta do projeto no Drive.
+#   2. Cloudflare: a chave guardada no GitHub vale e alcança o projeto do painel (só leitura).
+#   3. Supabase: publica a função "porta" em São Paulo.
+#   4. Porta: a partir de São Paulo, o site do Diário Oficial responde e entrega um PDF.
+# Nada é guardado: o PDF baixado no teste é só medido (tamanho e assinatura) e descartado.
+# O registro desta execução é público: ele mostra só OK/FALHOU e números, nunca nomes ou dados.
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/nuvem-teste]
+    paths:
+      - ".github/workflows/nuvem-teste.yml"
+      - "supabase/**"
+      - "nuvem/teste/**"
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: nuvem-teste
+  cancel-in-progress: false
+
+jobs:
+  teste:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      PYTHONIOENCODING: utf-8
+      SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Google - entrar sem arquivo de chave
+        id: google_auth
+        continue-on-error: true
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_SA_EMAIL }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/drive.metadata.readonly
+
+      - name: Supabase - instalar a ferramenta
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Supabase - publicar a função porta (São Paulo)
+        id: deploy
+        continue-on-error: true
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: supabase functions deploy porta --project-ref "$SUPABASE_PROJECT_REF" --no-verify-jwt --use-api
+
+      - name: Conferências (Google, Cloudflare, porta)
+        env:
+          GOOGLE_TOKEN: ${{ steps.google_auth.outputs.access_token }}
+          GOOGLE_AUTH: ${{ steps.google_auth.outcome }}
+          DEPLOY: ${{ steps.deploy.outcome }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: python nuvem/teste/conferir.py

@@ -128,8 +128,10 @@ def exportar(dados, inicio: date | None, fim: date | None, saida) -> dict:
     from ..painel import indicadores
     pasta = Path(dados)
     confirmadas = concordancia.confirmadas(pasta / "observatorio.sqlite3")
-    if not confirmadas:
-        raise Recusado("a conferência das leituras ainda não rodou (ou não confirmou nada); rode conferir-leituras antes")
+    if confirmadas is None:
+        raise Recusado("a conferência das leituras ainda não rodou; rode conferir-leituras antes")
+    # 03/12/2026 (responsável): "publique o site com 0. Na medida que ler e reler e der o ok pra tudo, o número
+    # atualiza". Conferência rodou e nada confirmou ainda: o pacote sai vazio (estado honesto), nunca com dúvida.
     banco = Banco(pasta / "observatorio.sqlite3")
     try:
         linhas, vistos = [], set()

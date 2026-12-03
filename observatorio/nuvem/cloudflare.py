@@ -418,7 +418,7 @@ def gerar_completo(dados) -> dict:
     """Gera exportacao/publico.json: decisões confirmadas dos 2 eixos, com nome, processo e matrícula parcial (D-37)."""
     from ..operacao import publico as PUB
     destino = Path(dados) / "exportacao" / ARQUIVO_COMPLETO
-    PUB.exportar(dados, date(2026, 1, 1), None, destino)
+    PUB.exportar(dados, None, None, destino)          # período = o da base (1ª e última edição lidas)
     return json.loads(destino.read_text(encoding="utf-8"))
 
 

@@ -30,6 +30,13 @@ COLUNAS = ("id", "date", "resenha", "orgao", "actType", "axis", "modality", "con
            "motivo_conferencia")
 
 
+ARQUIVO_SITUACAO = "situacao-leituras.csv"
+# Uma linha por decisão dos 2 eixos (com ou sem consenso), para a planilha acompanhar a confirmação das leituras.
+COLUNAS_SITUACAO = ("id", "date", "resenha", "axis", "modality", "merit", "page", "process", "situacao_leituras",
+                    "no_painel")
+_SITUACAO_SEM_CONFERENCIA = "AGUARDANDO_CONFERENCIA"
+
+
 class Duplicidade(ValueError):
     pass
 
@@ -59,6 +66,33 @@ def _trocar(origem_bytes: bytes, destino: Path) -> None:
     temporario.replace(destino)                     # quem abre o arquivo (ou o Drive) nunca vê meio arquivo
 
 
+def situacao_leituras(dados: str | Path, pacote: dict | None = None) -> list[list[str]]:
+    """Linhas (com cabeçalho) da situação de cada decisão na conferência das leituras. Sem nome, matrícula ou número de
+    processo (processo trocado por código, como no preliminar). ``no_painel`` = SIM só para as confirmadas."""
+    import sqlite3
+    import tempfile
+    from contextlib import closing
+    pasta = Path(dados)
+    if pacote is None:
+        with tempfile.TemporaryDirectory() as t:
+            preliminar.exportar(pasta, None, None, Path(t) / ARQUIVO_JSON)
+            pacote = json.loads((Path(t) / ARQUIVO_JSON).read_text(encoding="utf-8"))
+    banco = pasta / "observatorio.sqlite3"
+    confirmadas = concordancia.confirmadas(banco) or set()
+    situacao: dict[str, str] = {}
+    with closing(sqlite3.connect(f"file:{banco.as_posix()}?mode=ro", uri=True)) as con:
+        if con.execute("SELECT 1 FROM sqlite_master WHERE name = 'consenso'").fetchone():
+            situacao = dict(con.execute("SELECT decisao_id, situacao FROM consenso"))
+    linhas = [list(COLUNAS_SITUACAO)]
+    for r in sorted(pacote["rows"], key=lambda r: (r.get("date") or "", str(r.get("id")))):
+        ok = r["id"] in confirmadas
+        sit = "CONFIRMADA" if ok else situacao.get(r["id"], _SITUACAO_SEM_CONFERENCIA)
+        if not ok and sit in concordancia.CONFIRMADAS:      # leituras concordam, mas uma trava (página/resenha) segura
+            sit = "RETIDA_PELA_TRAVA"
+        linhas.append([_texto(r.get(c)) for c in COLUNAS_SITUACAO[:-2]] + [sit, "SIM" if ok else "NAO"])
+    return linhas
+
+
 def exportar(dados: str | Path, saida: str | Path, inicio: date | None = None, fim: date | None = None) -> dict:
     pasta = Path(dados)
     destino = Path(saida)
@@ -70,6 +104,7 @@ def exportar(dados: str | Path, saida: str | Path, inicio: date | None = None, f
     # Trava do painel (02/12/2026): só entra decisão confirmada por todas as leituras (ou pela reanálise automática).
     # O que não tem consenso fica fora até ter; nunca aparece no painel com dúvida.
     confirmadas = concordancia.confirmadas(pasta / "observatorio.sqlite3") or set()
+    situacao = situacao_leituras(pasta, pacote)          # antes do filtro: todas as decisões, com a situação de cada
     antes = len(pacote["rows"])
     pacote["rows"] = [r for r in pacote["rows"] if r["id"] in confirmadas]
     retidas = antes - len(pacote["rows"])
@@ -92,10 +127,17 @@ def exportar(dados: str | Path, saida: str | Path, inicio: date | None = None, f
     for padrao, motivo in preliminar.PROIBIDOS:
         if padrao.search(texto):
             raise preliminar.Recusado(f"dado proibido encontrado na planilha do painel ({motivo}); nada foi gravado")
+    conteudo_sit = _csv(situacao)
+    for padrao, motivo in preliminar.PROIBIDOS:
+        if padrao.search(conteudo_sit.decode("utf-8")):
+            raise preliminar.Recusado(f"dado proibido encontrado na planilha de situação ({motivo}); nada foi gravado")
+    _trocar(conteudo_sit, local / ARQUIVO_SITUACAO)
+    _trocar(conteudo_sit, destino / ARQUIVO_SITUACAO)
     _trocar(conteudo, local / ARQUIVO_CSV)
     _trocar(conteudo, destino / ARQUIVO_CSV)
     _trocar((local / ARQUIVO_JSON).read_bytes(), destino / ARQUIVO_JSON)
     return {"situacao": "GERADO", "decisoes": len(ids), "retidas_sem_consenso": retidas, "conferencia_alta": altas, "conferencia_baixa": len(ids) - altas,
             "periodo": resumo["periodo"], "deferidos": sum(r.get("merit") == "deferido" for r in pacote["rows"]),
             "indeferidos": sum(r.get("merit") == "indeferido" for r in pacote["rows"]),
-            "arquivos": [ARQUIVO_CSV, ARQUIVO_JSON]}
+            "aguardando_confirmacao": len(situacao) - 1 - len(ids),
+            "arquivos": [ARQUIVO_CSV, ARQUIVO_JSON, ARQUIVO_SITUACAO]}

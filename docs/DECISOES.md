@@ -2,6 +2,11 @@
 
 Formato curto: contexto → decisão → consequência. Decisões novas entram no topo.
 
+## D-49 · Resenhas de mesmo número em edições ou eixos diferentes não se anulam (03/12/2026)
+- **Contexto:** a chave do ato lógico era só gerência + tipo + número + órgão + natureza. Resenhas diferentes com o mesmo número (ex.: R434/2026 de Progressão em 11/08 e a de Tempo de Serviço) viravam "versões" uma da outra e as decisões de uma saíam do painel. E a mesma resenha lida com o órgão de jeitos diferentes (R175/2026 com e sem "DEREHG-SSEAD") virava duas e contava em dobro.
+- **Decisão (com o "sim" da responsável):** dentro da família de mesmo número, duas representações só são o mesmo ato se forem do mesmo eixo e tiverem pelo menos um processo em comum, ou forem da mesma data com o mesmo órgão (ou um deles sem órgão lido). Cada grupo ganha sua chave (com data e eixo quando o número se repete). A passada roda a cada `executar` e é idempotente.
+- **Resultado no banco de teste:** 103 decisões voltaram (Progressão 33 líquidas, Abono 41, outros Tempo de Serviço 15), 14 contadas em dobro saíram, 0 contadas em dobro entre atos; as 310 que continuam fora são cópias com o mesmo processo e eixo. As que voltaram ainda passam pela votação dos leitores antes de ir ao site (erro 0).
+
 ## D-48 · Painel só com 2 eixos, Abono dentro do Tempo de Serviço e filtro inteligente (03/12/2026)
 - **Pedido da responsável:** "tirar alguns itens da busca, como atos, normas, por enquanto, depois a gente vai ter uma outra aba para isso." "Deixar claro que deve incluir abono de permanência dentro do tempo de serviço." "eu quero um cruzamento de dado transversal com um filtro inteligente que consiga fazer mostrar todos os dados que minha gerente queira." Regra máxima: "não mexa no cabeçalho e nem nas paletas de cores."
 - **Só 2 eixos no painel:** só Progressão Funcional e Tempo de Serviço chegam ao painel. O eixo "outros" (atos, normas, portarias comuns, republicações etc.) some da busca, da lista, dos cartões, dos gráficos, das opções de filtro, das exportações e dos detalhes. Nada é apagado do banco nem da coleta. Controle único: `EIXOS_NO_PAINEL` em `observatorio/painel/adaptador.py` (servidor, exportação e página gerada leem essa constante).

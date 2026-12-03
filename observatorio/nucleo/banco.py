@@ -645,7 +645,7 @@ class Banco:
                                      (chave_decisao(chave, d["processo"], d["matricula"]), d["id"]))
                 if chave:
                     chaves.add(chave)
-            self._reconciliar_atos(chaves)
+            self._reconciliar_atos(self._separar_resenhas_homonimas(chaves))
 
     def __enter__(self) -> "Banco":
         return self
@@ -1363,7 +1363,7 @@ class Banco:
                     "INSERT OR REPLACE INTO fora_escopo (id, gerencia, sha256, tipo, numero, pagina, data_publicacao, titulo, motivo, "
                     "expressao, vinculo, versao_regras) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                     (f.id, gerencia, sha256, f.tipo, f.numero, f.pagina, data, f.titulo, f.motivo, f.expressao, f.vinculo, versao_regras))
-            conflitos += self._reconciliar_atos(chaves)
+            conflitos += self._reconciliar_atos(self._separar_resenhas_homonimas(chaves))
             resumo = {"atos": len(resultado.atos), "decisoes": len(resultado.decisoes), "eventos": len(resultado.eventos),
                       "outras": len(resultado.outras), "fora_escopo": len(getattr(resultado, "fora_escopo", [])),
                       "descartados": resultado.descartados,
@@ -1388,6 +1388,86 @@ class Banco:
                 self._conflito("decisao", revisada["id"], campo, vigente, novo, "RECLASSIFICACAO", sha256)
                 novos += 1
         return novos
+
+    def _separar_resenhas_homonimas(self, chaves) -> set:
+        """Resenhas DIFERENTES com o mesmo número (outra edição, outro eixo, outro tipo de Tempo de Serviço) não podem
+        virar o mesmo ato lógico: antes uma descartava as decisões da outra (D-49, 03/12/2026). E a MESMA resenha lida
+        com o órgão (sufixo) de jeitos diferentes não pode virar duas: era contada em dobro.
+
+        Dentro de cada família (gerência + tipo + número + natureza), duas representações são o MESMO ato se forem do
+        mesmo eixo e (a) tiverem pelo menos um processo em comum, ou (b) forem da mesma data com o mesmo órgão (ou um
+        deles sem órgão lido). Cada grupo ganha sua própria chave lógica; quando a família tem um grupo só, a chave é a
+        de sempre. Devolve as chaves a reconciliar (as novas e as antigas da família, para nada ficar preso)."""
+        familias = {}
+        for chave in (c for c in chaves if c):
+            partes = chave.split("|")
+            if len(partes) >= 5:
+                familias[(partes[0], partes[1], partes[2], partes[-1] if "|E:" not in chave else partes[4])] = True
+        saida = set(c for c in chaves if c)
+        for (gerencia, tipo, numero, natureza) in familias:
+            atos = [a for a in self.con.execute(
+                "SELECT id, sha256, numero, sufixo, natureza, eixo, data_publicacao, chave_logica, tipo, gerencia FROM ato "
+                "WHERE chave_logica LIKE ?", (f"{gerencia}|{tipo}|{numero}|%",)).fetchall()
+                if _normalizar_chave(a["natureza"]) == natureza and _normalizar_chave(a["numero"]) == numero]
+            if len(atos) < 2:
+                continue
+            processos = {a["id"]: {_normalizar_chave(r[0]) for r in self.con.execute(
+                "SELECT processo FROM decisao WHERE ato_id = ?", (a["id"],)) if _normalizar_chave(r[0])} for a in atos}
+            pai = {a["id"]: a["id"] for a in atos}
+
+            def raiz(x):
+                while pai[x] != x:
+                    pai[x] = pai[pai[x]]
+                    x = pai[x]
+                return x
+            for i, a in enumerate(atos):
+                for b in atos[i + 1:]:
+                    if (a["eixo"] or "") != (b["eixo"] or ""):
+                        continue
+                    sa, sb = _normalizar_chave(a["sufixo"]), _normalizar_chave(b["sufixo"])
+                    mesmo = bool(processos[a["id"]] & processos[b["id"]]) or (
+                        (a["data_publicacao"] or "") == (b["data_publicacao"] or "") and (sa == sb or not sa or not sb))
+                    if mesmo:
+                        pai[raiz(a["id"])] = raiz(b["id"])
+            grupos = {}
+            for a in atos:
+                grupos.setdefault(raiz(a["id"]), []).append(a)
+            chaves_grupo = {}
+            for r, membros in grupos.items():
+                sufixos = sorted((_normalizar_chave(m["sufixo"]) for m in membros if _normalizar_chave(m["sufixo"])),
+                                 key=lambda s: (-sum(_normalizar_chave(m["sufixo"]) == s for m in membros), s))
+                m0 = membros[0]
+                chaves_grupo[r] = chave_ato(m0["gerencia"], m0["tipo"], m0["numero"], sufixos[0] if sufixos else "",
+                                            m0["natureza"])
+            repetidas = [k for k in chaves_grupo.values() if list(chaves_grupo.values()).count(k) > 1]
+            for r, membros in grupos.items():
+                chave = chaves_grupo[r]
+                if chave in repetidas:
+                    chave += "|E:" + min(m["data_publicacao"] or "" for m in membros) + ":" + _normalizar_chave(membros[0]["eixo"])
+                for m in membros:
+                    saida.add(m["chave_logica"])
+                    if m["chave_logica"] != chave:
+                        self.con.execute("UPDATE ato SET chave_logica = ? WHERE id = ?", (chave, m["id"]))
+                        for d in self.con.execute("SELECT id, processo, matricula FROM decisao WHERE ato_id = ?",
+                                                  (m["id"],)).fetchall():
+                            self.con.execute("UPDATE decisao SET chave_logica = ? WHERE id = ?",
+                                             (chave_decisao(chave, d["processo"], d["matricula"]), d["id"]))
+                saida.add(chave)
+            # a vigência da família é recalculada do zero; as resoluções da gerência são reaplicadas no fim
+            ids = [a["id"] for a in atos]
+            self.con.execute(f"UPDATE decisao SET vigente = 1, representada_por = NULL WHERE ato_id IN "
+                             f"({','.join('?' * len(ids))})", ids)
+        return saida
+
+    def separar_todas_as_resenhas_homonimas(self) -> dict:
+        """Passada única no banco inteiro (bancos que já existiam antes da D-49). Idempotente."""
+        antes = self.con.execute("SELECT COUNT(*) FROM decisao WHERE vigente = 1").fetchone()[0]
+        with self.con:
+            chaves = {r[0] for r in self.con.execute("SELECT chave_logica FROM ato WHERE chave_logica IS NOT NULL")}
+            chaves = self._separar_resenhas_homonimas(chaves)
+            self._reconciliar_atos(chaves)
+        depois = self.con.execute("SELECT COUNT(*) FROM decisao WHERE vigente = 1").fetchone()[0]
+        return {"vigentes_antes": antes, "vigentes_depois": depois}
 
     def _reconciliar_atos(self, chaves) -> int:
         """Uma decisão LÓGICA tem uma única representação vigente. Para cada ato lógico com mais de uma representação

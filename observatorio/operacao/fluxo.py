@@ -100,6 +100,10 @@ def executar(pasta_dados: str | Path, origem: str | Path | None = None, data: da
                                                          url or f"manual:{arquivo.name}", arquivo.name)})
         leitura = leitor.processar(banco, acervo, refazer_pendentes=refazer_pendentes)
         classificacao = processo.classificar_pendentes(banco)
+        try:                                          # D-49: resenhas de mesmo número em edição/eixo diferentes
+            banco.separar_todas_as_resenhas_homonimas()   # idempotente; se cair, desfaz e roda na próxima vez
+        except Exception:                             # noqa: BLE001
+            pass
         situacao = processo.situacao(banco)
         erros = banco.con.execute("SELECT COUNT(*) FROM leitura WHERE situacao = 'ERRO'").fetchone()[0]
         pendencias = banco.con.execute(

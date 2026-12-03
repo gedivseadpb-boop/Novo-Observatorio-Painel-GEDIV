@@ -1,0 +1,66 @@
+name: Teste - leitura pelo modelo e pela imagem do quadro (sem publicar)
+
+# Pedido dela (03/12/2026): ver se ler a resenha pelo modelo do tipo de publicação, também na imagem do quadro,
+# acerta mais que a leitura de hoje, nas linhas que ela conferiu. Só LÊ a base real (nunca regrava), não publica
+# nada e apaga os PDFs no fim. O registro é público: só contagens. O detalhe vai só para o Drive dela.
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/nuvem-teste]
+    paths:
+      - ".github/workflows/nuvem-comparar-leitura.yml"
+      - "nuvem/teste/comparar_leitura.py"
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: nuvem-comparar-leitura
+  cancel-in-progress: false
+
+jobs:
+  comparar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      PYTHONIOENCODING: utf-8
+      TZ: America/Sao_Paulo
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Tesseract com idioma português (OCR)
+        run: sudo apt-get update -q && sudo apt-get install -y -q tesseract-ocr tesseract-ocr-por
+
+      - name: Bibliotecas da leitura de PDF
+        run: python -m pip install -q -r requirements.txt
+
+      - name: Google - entrar sem arquivo de chave
+        id: google
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_SA_EMAIL }}
+          token_format: access_token
+          access_token_lifetime: 3600s
+          access_token_scopes: https://www.googleapis.com/auth/drive
+
+      - name: Comparar as leituras nas linhas conferidas
+        env:
+          GOOGLE_TOKEN: ${{ steps.google.outputs.access_token }}
+          GEDIV_PORTA_URL: https://${{ vars.SUPABASE_PROJECT_REF }}.supabase.co/functions/v1/porta
+        run: |
+          set +e
+          python nuvem/teste/comparar_leitura.py 2> "$RUNNER_TEMP/erros.txt"
+          CODIGO=$?
+          set -e
+          # Mensagens de erro podem conter dados: o registro público mostra só o tipo e o lugar do erro.
+          grep -ohE '^[A-Za-z_.]*(Error|Exception|ErroEstado|ErroNuvem|ErroRede)\b' "$RUNNER_TEMP/erros.txt" | sort | uniq -c || true
+          grep -oE '(observatorio|nuvem)/[a-z_/]+\.py", line [0-9]+, in [A-Za-z_0-9<>]+$' "$RUNNER_TEMP/erros.txt" | tail -12 || true
+          exit $CODIGO

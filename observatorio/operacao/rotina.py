@@ -126,13 +126,48 @@ def _trava(pasta: Path):
     return caminho
 
 
+_ULTIMA_SAIDA: list[str] = [""]               # relatório impresso pelo último comando (para registrar o motivo do aviso)
+
+
 def _cli(argumentos: list[str]) -> int:
     from .__main__ import main
-    with redirect_stdout(io.StringIO()):          # a saída detalhada de cada comando não polui o log da rotina
+    texto = io.StringIO()
+    try:
+        with redirect_stdout(texto):              # a saída detalhada de cada comando não polui o log da rotina
+            try:
+                return int(main(argumentos) or 0)
+            except SystemExit as e:               # erros de uso do argparse
+                return int(e.code or saida.USO_INCORRETO)
+    finally:
+        _ULTIMA_SAIDA[0] = texto.getvalue()
+
+
+def motivos_do_aviso(texto: str) -> list[str]:
+    """Por que uma etapa terminou com aviso, a partir do relatório que ela imprimiu (02/12/2026).
+    Guarda só frases de contagem e situação, nunca nome, matrícula, processo ou endereço."""
+    inicio = texto.find("{")
+    if inicio < 0:
+        return []
+    try:
+        rel, _ = json.JSONDecoder().raw_decode(texto[inicio:])
+    except ValueError:
+        return []
+    if not isinstance(rel, dict):
+        return []
+    motivos: list[str] = []
+    resultado = rel.get("resultado")
+    if isinstance(resultado, dict) and isinstance(resultado.get("motivos"), list):
+        motivos += [str(m) for m in resultado["motivos"]]
+    if isinstance(rel.get("fontes"), dict):
+        from ..coleta.coletor import motivos_pendencia
         try:
-            return int(main(argumentos) or 0)
-        except SystemExit as e:                   # erros de uso do argparse
-            return int(e.code or saida.USO_INCORRETO)
+            motivos += motivos_pendencia(rel)
+        except (KeyError, TypeError, AttributeError):
+            motivos.append("coleta com pendência (detalhe não lido)")
+    if rel.get("recusadas"):
+        n = rel["recusadas"]
+        motivos.append(f"{len(n) if isinstance(n, list) else n} linha(s) da planilha de revisão recusada(s)")
+    return [m[:200] for m in motivos[:10]]
 
 
 def executar(dados: str | Path, *, fontes=("auniao",), dias_recuo: int = 3, reverificar_dias: int = 1,
@@ -144,8 +179,13 @@ def executar(dados: str | Path, *, fontes=("auniao",), dias_recuo: int = 3, reve
     etapas: list[dict] = []
     try:
         def etapa(nome, argumentos):
+            _ULTIMA_SAIDA[0] = ""
             codigo = _cli(argumentos)
-            etapas.append({"etapa": nome, "codigo": codigo, "situacao": saida.NOMES.get(codigo, str(codigo))})
+            texto = _ULTIMA_SAIDA[0]
+            registro_etapa = {"etapa": nome, "codigo": codigo, "situacao": saida.NOMES.get(codigo, str(codigo))}
+            if codigo not in (None, saida.SUCESSO):
+                registro_etapa["motivos"] = motivos_do_aviso(texto)
+            etapas.append(registro_etapa)
             return codigo
 
         fonte_args = [x for f in fontes for x in ("--fonte", f)]
@@ -171,6 +211,24 @@ def executar(dados: str | Path, *, fontes=("auniao",), dias_recuo: int = 3, reve
             etapa("candidato_snapshot", ["gerar-candidato-snapshot", "--dados", str(pasta)])
             etapa("exportacao_csv", ["exportar-csv", "--dados", str(pasta)])
             etapa("gerar_revisao", ["gerar-revisao", "--dados", str(pasta)])
+            # leitura múltipla com votação e reanálise automática (02/12/2026: sem revisão manual); a trava do painel
+            # só deixa passar o que teve consenso
+            etapa("leitura_multipla", ["conferir-leituras", "--dados", str(pasta)])
+            etapa("reanalise", ["reanalisar", "--dados", str(pasta)])
+            painel_dir = (os.environ.get("GEDIV_PAINEL_DRIVE_DIR") or "").strip()
+            from ..nuvem import cloudflare as _nuvem
+            na_nuvem = _nuvem.configurado(pasta)           # D-47: painel com login na Cloudflare
+            if painel_dir or na_nuvem:                      # planilha do painel (Drive institucional e/ou nuvem)
+                rc_painel = etapa("planilha_do_painel", ["exportar-painel", "--dados", str(pasta),
+                                                         "--saida", painel_dir or str(pasta / "painel")])
+                if na_nuvem:
+                    if rc_painel == saida.SUCESSO:          # só envia o que passou pela trava; senão o painel anterior fica
+                        etapa("painel_na_nuvem", ["enviar-nuvem", "--dados", str(pasta)])
+                    else:
+                        etapas.append({"etapa": "painel_na_nuvem", "codigo": None, "situacao": "NAO_ENVIADO",
+                                       "motivos": ["planilha do painel não foi gerada; o painel anterior continua no ar"]})
+            if os.environ.get("GEDIV_SEM_ACERVO") == "1":   # não guardar os diários: apaga o PDF já lido e classificado
+                etapa("descartar_pdfs", ["descartar-pdfs", "--dados", str(pasta)])
             if os.environ.get("GEDIV_BACKUP_CHAVE") or os.environ.get("GEDIV_BACKUP_CHAVE_ARQUIVO"):
                 destino_bak = Path(backup_dir or pasta.parent / "backups")
                 args_bak = ["backup", "--leve", "--dados", str(pasta), "--saida", str(destino_bak), "--retencao"]

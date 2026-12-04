@@ -333,7 +333,7 @@ class TesteAPI(Base):
 
     def test_catalogo_saude_outras_e_rota_inexistente(self):
         catalogo = json.loads(self.pedir("/api/catalogo")[2])
-        self.assertEqual((len(catalogo["eixos"]), len(catalogo["grupos"]), len(catalogo["subcategorias"])), (2, 16, 8))
+        self.assertEqual((len(catalogo["eixos"]), len(catalogo["grupos"]), len(catalogo["subcategorias"])), (2, 18, 8))
         self.assertEqual(json.loads(self.pedir("/api/saude")[2])["cobertura"]["completa"], False)
         self.assertEqual(self.pedir("/api/outras")[0], 401)
         self.assertEqual(self.pedir("/api/outras", "credencial-errada-0123456789")[0], 403)

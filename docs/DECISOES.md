@@ -2,6 +2,76 @@
 
 Formato curto: contexto → decisão → consequência. Decisões novas entram no topo.
 
+## D-47 · Painel com login na Cloudflare, fora do GitHub (02/12/2026)
+- **Pedido da responsável:** "eu queria um sistema simples de login, que eu crie o login e a senha através do PowerShell. Eu não quero nada de SSO, de recuperação de senha, de nada." Tirar o site do GitHub; sem hospedagem própria; "tudo tem que rodar só"; custo zero para sempre.
+- **Como foi feito:** Cloudflare Pages (plano gratuito, sem cartão) com `_worker.js` e Workers KV. O painel aprovado (mesmo HTML e logo) só é servido com sessão válida; sem sessão aparece a tela de login. Senhas com PBKDF2-SHA256 (20.000 iterações) sobre HMAC com uma "pimenta" que fica só no PC dela e na Cloudflare. Sessão de 12 h; remover o usuário ou trocar a senha derruba a sessão na hora.
+- **Comandos:** `python -m observatorio.nuvem configurar|implantar|enviar|usuario criar/remover/listar --dados C:\GEDIV\dados`.
+- **Trava de publicação:** a rotina só envia dados depois do primeiro `enviar` manual, feito após o "pode publicar" dela. Depois disso, cada coleta (09h04 e 14h04) exporta e envia sozinha; se nada mudou, não envia (SHA-256).
+- **Nome (02/12):** "Observatório de Dados da GEDIV", escolhido por ela; aparece no login e no título do painel na nuvem (só o texto muda).
+- **Endereço e tela (02/12):** login em `paineldoepb.centralgestaopublica.com.br/login` (sem sessão, qualquer página leva ao /login); depois do login abre direto o painel completo, com o nome de quem entrou e "Sair" no lugar do botão "Acesso gerencial". Domínio ligado no Pages antes do CNAME no Registro.br.
+- **Limite gratuito:** 100 mil acessos/dia e 1 mil gravações/dia no KV; acima disso dá erro, nunca cobrança.
+
+## D-46 · Primeira subida só com os 2 eixos (02/12/2026)
+- **Decisão da responsável:** "para subir logo, não vamos usar ato normativo ou coisas de outras gerências, vacância, licença saúde. Tudo isso vai ser feito depois, em uma etapa seguinte. Então, não precisa excluir os dados [...] a partir de agora, qualquer publicação que não seja referente aos 2 eixos" fica fora.
+- **Como foi feito:** `preliminar.exportar` só leva linhas dos eixos Progressão Funcional e Tempo de Serviço/Contribuição (`EIXOS_NO_AR`), e `preliminar.validar` recusa o pacote se aparecer outro. Nada é apagado do banco.
+
+## D-45 · Trava do painel, regra 1.1: OCR psm6 não vota no nome e nº da resenha conferido na página (02/12/2026)
+- **Pedido da responsável:** erro 0 e resolver, não só medir.
+- **O que a medida mostrou (amostra CERTO, 30 linhas):** a trava deixava passar 1 linha com o nº da resenha errado (214/2026), numa página lida por texto+OCR com 4 resenhas fora de ordem. Só 31% das decisões confirmavam, porque o OCR "bloco único" (psm6) quase nunca acha o nome inteiro (falhou em ~2.100 casos). Tirar o psm6 de tudo soltaria um erro de processo (132/2026), então ele continua votando em processo e matrícula.
+- **Regra 1.1 (`concordancia.confirmadas`):** (1) o psm6 não vota no nome; (2) a linha só vai ao painel se a última resenha citada antes do processo na página for a gravada (ou, em página de continuação, nenhuma outra aparecer antes) e, em página lida por OCR, se as resenhas da página aparecerem em ordem crescente (fora de ordem = colunas embaralhadas, como no caso 214/2026). O resto continua fora do painel. Nada é apagado do banco.
+- **Limite honesto:** a amostra tem 30 linhas; erro 0 nela não prova erro 0 na base inteira. Cada nova amostra conferida pela GEDIV é medida com `medir-precisao` antes de publicar.
+
+## D-44 · Primeira publicação do site: SEM nomes, de jan/2026 até a última edição lida (02/12/2026)
+- **Escolha da responsável (opção 1):** o site sobe primeiro no formato já validado da D-16 (só números, gráficos e classificação; nome, matrícula, cargo e lotação vazios; processo trocado por código P-0001), agora com o período de 01/01/2026 até a última edição lida e **só com as decisões confirmadas por todas as leituras** (trava da D-42, aplicada por `exportar-painel`).
+- **Nomes e parte da matrícula (D-37)** ficam para uma segunda publicação, depois de construído e testado o modo "com dados".
+- **Como o arquivo chega:** o PC gera `preliminar.json` com `exportar-painel --inicio 2026-01-01`; ela o coloca na subpasta Planilhas do Drive do projeto; ele é conferido e copiado para `publicacao/preliminar.json`.
+- **Publicação:** continua só por disparo manual do workflow "Painel no GitHub Pages" com `publicar`, depois de mostrar a ela exatamente o que vai ao ar e do "pode publicar" dela (D-36). Esta decisão não publica nada sozinha.
+- **Amostra D-39:** 30 linhas conferidas, 5 com erro (16,7%), limite dela 0: as linhas de confiança ALTA não entram sozinhas; só entra o que as várias leituras confirmam.
+
+## D-43 — Os 17 grupos do PCCR e matrícula não é pessoa (02/12/2026)
+
+Respostas da responsável às perguntas K8 a K11 da planilha de pesquisa (aba Consulta reduzida).
+
+1. **São 17 grupos com PCCR** (não 16 nem 22): Atividades Auxiliares (ATI-1300), Atividades de Nível Superior (ANS),
+   Auditoria e Controle Interno (ACI), Companhia Estadual de Habitação (CEHAP), Divulgação e Promoção (DPS), Fiscalização
+   Agropecuária (FAP), INTERPA (INT), Magistério (MAG), Orquestra Sinfônica da Paraíba (OSPB), Polícia Civil (GPC),
+   Polícia Penal (GAJ), Políticas Públicas e Gestão Governamental (PPGG), Serviços de Informática (SEI), Serviços de
+   Saúde (SSA), Servidores Civis da Área Tecnológica (SAT), Servidores Fiscais Tributários (SFT) e Técnicos
+   Administrativos (AST).
+2. **ESP** é o grupo especial de artes previsto na Constituição e **não tem PCCR**. O robô continua reconhecendo o ESP
+   para o ato não sumir do painel, mas ele fica fora da lista dos 17 (`pccr=False` no catálogo).
+3. **INT = Interpa**, com PCCR. O nome INTERPA passa a ser reconhecido.
+4. **GAJ** aparece no Diário como "Grupo Ocupacional de Apoio Judiciário GAJ-1700"; a GEDIV chama o grupo de Polícia Penal.
+5. **Saúde é SSA, sempre.** Nunca SAU.
+6. **Matrícula não é pessoa.** Cada matrícula pertence a uma pessoa, mas uma pessoa pode ter mais de uma matrícula.
+   - Decisões de matrículas diferentes nunca são tratadas como cópia uma da outra (a chave de duplicidade já é
+     processo ou matrícula, nunca o nome).
+   - O painel conta matrículas e pessoas separadamente: `servidores.matriculas`, `servidores.pessoas_pelo_nome`
+     (aproximado: homônimos ficam juntos) e `servidores.nomes_com_mais_de_uma_matricula`.
+   - A proteção de privacidade dos números públicos usa o menor entre matrículas e nomes distintos, para que várias
+     matrículas da mesma pessoa não liberem um número que a identifique.
+   - O cruzamento com o cadastro funcional só roda no ambiente restrito autorizado (PC), nunca na nuvem nem no Git.
+
+A sigla da Companhia Estadual de Habitação é **CEHAP** (confirmada pela responsável em 02/12/2026).
+Pendências: ATI e CEHAP ainda não têm resenha examinada (estado PROVISÓRIA). Os rótulos de grupo da tela aprovada
+(`observatorio/web/unificado/index.html`) não foram alterados: mudar a tela exige o ok da responsável.
+Versão das regras: `gediv-2026.12.02-1`.
+
+## D-42 · Sem revisão humana manual: leitura múltipla com votação, reanálise automática e trava do painel (02/12/2026)
+- **Decisão da responsável:** não haverá revisão manual ("não tem mais ninguém para fazer isso e eu não vou fazer"). A conferência é feita por várias leituras gratuitas, no computador dela, e "só o que continuar sem consenso" vai para ela, em último caso, com página e trecho marcados. Ela aprovou o fluxo e pediu para atualizar todas as regras.
+- **Regra 1, leitura múltipla (`conferir-leituras`, módulo `concordancia`):** cada página com decisão é relida por leitores independentes do leitor principal (pdfplumber): `pypdf`, `pdfium` (motor de PDF do Chrome), `pdftotext` (Poppler, se instalado) e OCR Tesseract sobre a imagem da página (e uma 2ª segmentação de OCR em página que já era imagem). Processo, matrícula e nome precisam aparecer em TODAS as leituras que devolveram texto, com mínimo de 3 leituras. Nome colado, dígito trocado ou pedaço de outra coluna derrubam o voto.
+- **Regra 2, estrutura:** mesmo com as leituras iguais, uma regra de consistência do CSV (ex.: nome contém lotação ou cargo, duplicidade, conflito, cruzamentos) deixa a decisão como `ALERTA`, que precisa da reanálise.
+- **Regra 3, reanálise automática (`reanalisar`, módulo `reanalise`):** o que não ficou `CONFIRMADA` é relido de novo (OCR a 400 dpi, duas segmentações), comparado com a planilha interna `Base_BI` (se informada; divergência com ela nunca confirma) e, se configurado, lido por um assistente de IA que roda no computador (`GEDIV_IA_COMANDO`, por exemplo Claude Code em modo não interativo), 2 vezes, de forma independente. Só vira `CONFIRMADA_REANALISE` quando todas as fontes aplicáveis dão o mesmo valor que o robô extraiu. A IA não corrige dado sozinha: se ela ler outro valor, a decisão vira `CASO_DIFICIL`.
+- **Regra 4, trava do painel:** a planilha e o JSON do painel (`exportar-painel`) só levam decisões `CONFIRMADA` ou `CONFIRMADA_REANALISE`. Sem conferência, o painel não publica nada. O número retido aparece no resumo (`retidas_sem_consenso`).
+- **Regra 5, PDFs:** no modo sem acervo (`GEDIV_SEM_ACERVO=1`), o PDF só é apagado quando TODAS as decisões dele tiveram consenso. O que aguarda IA (`AGUARDA_IA`) ou é caso difícil mantém o PDF no computador.
+- **Regra 6, casos difíceis:** ficam em `casos-dificeis/casos-dificeis-PRIVADO.csv`, só no computador (tem nome e matrícula): data, resenha, página, link oficial, campo em dúvida, leitores que discordaram e trecho marcado com « ». A rotina avisa com código 3 e o motivo.
+- **O que isto garante e o que não garante:** garante que nada aparece no painel com leituras discordantes, nem contra a planilha interna. Não garante o caso em que todas as leituras e a planilha erram igual (ex.: erro impresso no próprio Diário), nem decisões que o robô não extraiu (omissões); estas são medidas pela cobertura contra a `Base_BI` (`conferir-planilha`).
+- **Privacidade:** a tabela `consenso` e os resumos guardam só nomes de campos, de leitores e de regras, nunca valores lidos. A leitura por IA manda o texto da página (público, do Diário Oficial) ao assistente que ela já assina; fica desligada até ela configurar.
+
+## D-41 · Planilha do painel no Drive e diários não guardados (02/12/2026)
+- **Decisão da responsável:** a coleta fica no computador dela por enquanto; os diários não são armazenados; os dados vão para uma planilha que alimenta o painel.
+- **Implementação:** passo `planilha_do_painel` da rotina (`exportar-painel`, com `GEDIV_PAINEL_DRIVE_DIR` apontando para a pasta sincronizada do Drive institucional) regrava `painel-observatorio.csv` e `preliminar.json` por troca atômica, sem duplicar; passo `descartar_pdfs` (`GEDIV_SEM_ACERVO=1`) apaga o PDF já lido, classificado e conferido, registrando o descarte (tabela `descarte`) para a reconciliação não baixar de novo e a cobertura continuar provada.
+
 ## D-40 · Vacância NÃO é da GEDIV (01/12/2026)
 - **Decisão da responsável:** atos de **vacância** não pertencem à GEDIV e não entram em nenhum dos dois eixos (Progressão Funcional e Tempo de Serviço/Contribuição).
 - **Situação no sistema:** o classificador já exclui vacância do escopo (`fora_escopo` → `VACANCIA`; na base de 30/11 eram 39 atos). Nada muda nos números; esta decisão **confirma e protege** essa exclusão: um ato de vacância não deve virar decisão, nem ir para "Outros", nem contar nos indicadores, mesmo que a GEDIV seja citada no cabeçalho.
@@ -10,7 +80,7 @@ Formato curto: contexto → decisão → consequência. Decisões novas entram n
 ## D-39 · Planilha CORRETA da amostra de conferência (D-15): "amostra-conferencia-2026-12-01-CERTO" (01/12/2026)
 - **Decisão da responsável:** o documento correto da amostra de conferência é a planilha nativa do Google **"amostra-conferencia-2026-12-01-CERTO"**, na subpasta **Auditorias** do Drive do projeto (D-38). Ela tem 30 linhas (sorteio com semente fixa 20261130, confiança ALTA) e 19 colunas: A ID_Decisao, B Resenha_Ano, C Data_Publicacao, D Edicao_DOE, E Pagina_PDF, F Link_PDF_Oficial, G Eixo, H Modalidade, I Condicao, J Resultado, K Grupo_ou_Subcategoria, L Servidor, M Matricula, N Processo, O Cargo, P Nivel_ou_Classe_Lido, Q "Confere? (Sim/Não)", R "Campo errado", S "Observação". A aba "Resultado" calcula a taxa de erro (o limite de erro é dela).
 - **Não usar:** `amostra-conferencia-2026-12-01.xlsx` (mesma amostra, arquivo Office, sem o sufixo "-CERTO") nem `amostra-auditoria-D15-2026-11-30.xlsx` (versão antiga de 17 colunas, sem Cargo e Nível). Ficam como cópia de segurança, sem apagar.
-- **Respostas:** a conferência (pessoa ou extensão do Chrome) escreve só em Q, R e S; a correção vai na Observação no formato `Campo=valor`. `consolidar-gabarito` e `medir-precisao` leem esse formato.
+- **Respostas:** a conferência (pessoa ou extensão do Chrome) escreve só em Q, R e S; a correção vai na Observação no formato `Campo=valor`. `consolidar-gabarito` e `medir-precisao` leem esse formato. (02/12/2026: `medir-precisao` só passou a ler de fato as colunas desta amostra, Resenha_Ano, "Confere? (Sim/Não)" e Observação, nesta data; antes devolvia COLUNA_AUSENTE. Um "Não" sem `Campo=valor` na Observação é contado à parte, por campo, sem sumir da medida.)
 - **Link:** não é registrado aqui (repositório público). Está no documento consolidado do Drive.
 
 ## D-38 · O Drive padrão de TUDO é a pasta do projeto (01/12/2026)
@@ -25,6 +95,7 @@ Formato curto: contexto → decisão → consequência. Decisões novas entram n
 - **Máscara da matrícula:** padrão já existente, `mascarar_matricula` (opção B, D-12): mostra só os 3 primeiros dígitos (`123.***-*`). Se ela quiser outro padrão (por exemplo, só os 2 últimos dígitos), basta dizer.
 - **O que esta decisão NÃO faz sozinha:** não publica nada. A publicação segue a regra de D-36: antes do deploy, apresentar a ela **exatamente o que irá ao ar** e aguardar o "pode publicar". Nenhuma publicação foi feita por causa desta ordem.
 - **O que ainda não está implementado (trabalho futuro):** hoje o pacote do site (`scripts/preparar_pacote_oficial_pages.py`) e a validação `observatorio/operacao/preliminar.py` **recusam** nome e matrícula, e o CSV público usa só iniciais. Será preciso um modo de publicação "com dados" que mantenha: matrícula mascarada, nada de PDFs e bancos, só decisões conferidas ou marcadas como "em conferência" com aviso visível, e testes que provem que nenhuma matrícula completa vaza.
+- **02/12/2026 — modo "com dados" construído (ainda NÃO publicado):** `exportar-publico` gera `publico.json` (nome, processo e cargo; lotação e trecho vazios; matrícula já mascarada no próprio arquivo, só os 2 últimos dígitos, que é o que a interface aprovada de 29/10 mostra; só decisões confirmadas pelas leituras; barreira que recusa o arquivo se qualquer matrícula completa lida aparecer em algum campo). O pacote do site usa `publicacao/publico.json` se existir (precedência sobre o preliminar). **Padrão da máscara a confirmar com a responsável** (aqui: 2 últimos dígitos; a opção B mostrava os 3 primeiros).
 - **Recomendação registrada (não é regra):** guardar por escrito a autorização institucional da SEAD/GEDIV para esta publicação.
 
 ## D-36 · Dados dos servidores completos (sem anonimização) nos CSVs, planilhas e painel — revisão da D-17 (30/11/2026)
@@ -227,3 +298,5 @@ Princípio do classificador: **o que está ausente ou ambíguo fica "não inform
 
 ## D-01 · Repositório-mãe: `gedivseadpb-boop/Novo-Observatorio-Painel-GEDIV`
 - **Fonte:** objetivo definido pela responsável pelo projeto em 24/11/2026. Substitui a recomendação anterior de consolidar em `Observat-rio-GEDIV-CLAUDE`.
+
+**02/12/2026 (noite) — tela completa atrás do login (D-37 + D-47):** a responsável indicou que o painel certo é o completo (filtros, coluna "Publicações e processos" por resenha, detalhes com nome, matrícula parcial e processo), que ela só via no servidor local. O site da Cloudflare passa a receber `publico.json` (só decisões confirmadas pelas leituras, só os 2 eixos, sem repetição; matrícula só com os 2 últimos dígitos). O comando `concluir` abre antes uma prévia só no PC dela e só envia a tela completa depois de ela digitar PUBLICAR; até lá a rotina continua enviando a versão sem nomes. A tela local (servidor) mistura rejeitadas, outras gerências e o que não foi confirmado, por isso os números diferem. Níveis de acesso (master): decidir depois.

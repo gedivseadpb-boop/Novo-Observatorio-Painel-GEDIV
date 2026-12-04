@@ -75,6 +75,44 @@ def _numero_resenha(texto: str) -> str:
     return f"{int(m.group(1))}/{m.group(2)}" if m else ""
 
 
+# Nomes das colunas na amostra de conferência (D-39) equivalentes aos da planilha de dúvidas.
+_SINONIMOS = {"Resenha": ("Resenha_Ano",), "Concorda (SIM/NAO)": ("Confere? (Sim/Não)", "Confere? (Sim/Nao)"),
+              "Correcao_se_NAO": ("Observação", "OBSERVAÇÃO", "Observacao")}
+
+
+_PAT_REF_RESENHA = re.compile(r"RESENHA\s*(?:N[O°.]*)?\s*:?\s*(\d{1,5})\s*/\s*(20\d{2})")
+
+
+def _diagnostico_resenha(banco: Path, ids: list[str]) -> list[dict]:
+    """Para a linha errada só no nº da resenha: onde estão os cabeçalhos de resenha na página, em relação ao processo.
+    Só números de resenha e de página; nenhum dado pessoal."""
+    from .concordancia import _codigo, _maiusculo
+    saida = []
+    with closing(sqlite3.connect(f"file:{banco.as_posix()}?mode=ro", uri=True)) as con:
+        for i in sorted(ids):
+            r = con.execute("SELECT a.numero, a.tipo, a.natureza, a.pagina, a.pagina_final, d.pagina, d.processo, "
+                            "g.texto, g.metodo FROM decisao d JOIN ato a ON a.id = d.ato_id "
+                            "LEFT JOIN pagina g ON g.sha256 = d.sha256 AND g.numero = d.pagina WHERE d.id = ?", (i,)).fetchone()
+            if not r:
+                continue
+            texto = _maiusculo(r[7] or "")
+            alvo = _codigo(r[6] or "")
+            compacto, mapa = [], []
+            for pos, c in enumerate(texto):
+                if c.isalnum():
+                    compacto.append(c); mapa.append(pos)
+            k = "".join(compacto).find(alvo) if alvo else -1
+            pos_proc = mapa[k] if k >= 0 else None
+            cab = [(f"{int(m.group(1))}/{m.group(2)}", m.start()) for m in _PAT_REF_RESENHA.finditer(texto)]
+            saida.append({
+                "resenha_gravada": _numero_resenha(r[0]), "tipo_ato": r[1], "natureza": r[2],
+                "pagina_do_ato": f"{r[3]}-{r[4]}", "pagina_da_linha": r[5], "leitura_da_pagina": r[8],
+                "processo_achado_na_pagina": pos_proc is not None,
+                "resenhas_citadas_antes_do_processo": [n for n, p in cab if pos_proc is not None and p < pos_proc],
+                "resenhas_citadas_depois_do_processo": [n for n, p in cab if pos_proc is None or p > pos_proc]})
+    return saida
+
+
 def medir(arquivo, dados) -> dict:
     banco = Path(dados) / "observatorio.sqlite3"
     linhas = ler_xlsx(Path(arquivo), aba="corrigida")
@@ -84,7 +122,12 @@ def medir(arquivo, dados) -> dict:
         return {"situacao": "PLANILHA_VAZIA"}
     cab = [h.strip() for h in linhas[0]]
     ix = {c: i for i, c in enumerate(cab) if c}
-    for exigida in ("ID_Decisao", "Resenha", "Concorda (SIM/NAO)", "Correcao_se_NAO"):
+    for nome, sinonimos in _SINONIMOS.items():       # amostra D-39 ("-CERTO"): Resenha_Ano, Confere? (Sim/Não), Observação
+        if nome not in ix:
+            achado = next((s for s in sinonimos if s in ix), None)
+            if achado is not None:
+                ix[nome] = ix[achado]
+    for exigida in ("ID_Decisao", "Resenha", "Concorda (SIM/NAO)"):
         if exigida not in ix:
             return {"situacao": "COLUNA_AUSENTE", "coluna": exigida}
     with closing(sqlite3.connect(f"file:{banco.as_posix()}?mode=ro", uri=True)) as con:
@@ -107,6 +150,9 @@ def medir(arquivo, dados) -> dict:
     respostas = Counter()
     sem_correspondencia = regressoes = 0
     falsas = Counter()
+    sem_valor = Counter()
+    ids_sem_valor: set[str] = set()
+    onde_sem_valor: dict[str, set[str]] = {}
     divergencias = []
     for l in linhas[1:]:
         resp = pegar(l, "Concorda (SIM/NAO)").upper()
@@ -126,6 +172,15 @@ def medir(arquivo, dados) -> dict:
             sem_correspondencia += 1
             continue
         corr = corrigidos(pegar(l, "Correcao_se_NAO")) if resp == "NAO" else {}
+        if resp == "NAO" and not corr:
+            # "Não" sem o valor certo no formato Campo=valor: sabemos QUE havia erro, não QUAL o valor correto.
+            # Não entra no acerto por campo (não há gabarito); fica contado à parte para não esconder o erro.
+            sem_valor[pegar(l, "Campo errado") or "(campo não informado)"] += 1
+            ids_sem_valor.add(reg[0])
+            onde_sem_valor.setdefault(reg[0], set()).add(
+                f"{_numero_resenha(pegar(l, 'Resenha'))} · {pegar(l, 'Campo errado') or '(campo não informado)'}")
+            por_confianca[nivel_de.get(reg[0], "BAIXA")].append(False)
+            continue
         linha_ok = True
         valores_atuais = {"Servidor": reg[2], "Cargo": reg[4], "Matricula": reg[3], "Processo": reg[1], "Nivel/Classe": _nivel(reg[5])}
         for campo in CAMPOS:
@@ -145,6 +200,39 @@ def medir(arquivo, dados) -> dict:
                 divergencias.append([pegar(l, "Resenha"), pegar(l, "Data_Publicacao"), reg[7], campo, valores_atuais[campo] or "",
                                      gabarito, "REGRESSÃO (antes certo)" if a_ok else "ainda errado", reg[0]])
         por_confianca[nivel_de.get(reg[0], "BAIXA")].append(linha_ok)
+    # Erro 0 (D-42): o que importa é se alguma linha errada passaria pela trava do painel (consenso das leituras).
+    from . import concordancia
+    confirmadas = concordancia.confirmadas(banco)
+    ids_errados = {d[7] for d in divergencias if d[7]} | ids_sem_valor
+    if confirmadas is None:
+        trava = {"situacao": "CONFERENCIA_DAS_LEITURAS_AINDA_NAO_RODOU"}
+    else:
+        passariam = ids_errados & confirmadas
+        # Onde está o erro que passaria (só nº da resenha e nome do campo; nenhum dado pessoal).
+        onde = Counter(f"{_numero_resenha(d[0])} · {d[3]}" for d in divergencias if d[7] in passariam)
+        for i in passariam:
+            onde.update(onde_sem_valor.get(i, ()))
+        trava = {"confirmadas_na_base_que_vao_ao_painel": len(confirmadas),
+                 "linhas_com_erro": len(ids_errados), "iriam_ao_painel": len(passariam),
+                 "barradas_pela_trava": len(ids_errados - confirmadas),
+                 "iriam_ao_painel_onde": dict(sorted(onde.items()))}
+        simuladas = concordancia.confirmadas_simuladas(banco)
+        passariam_sim = ids_errados & simuladas
+        onde_sim = Counter(f"{_numero_resenha(d[0])} · {d[3]}" for d in divergencias if d[7] in passariam_sim)
+        for i in passariam_sim:
+            onde_sim.update(onde_sem_valor.get(i, ()))
+        trava["simulacao_sem_ocr_psm6"] = {
+            "confirmadas_na_base_hoje": len(confirmadas), "confirmadas_na_base_simulado": len(simuladas),
+            "iriam_ao_painel": len(passariam_sim), "iriam_ao_painel_onde": dict(sorted(onde_sim.items()))}
+        so_nome = concordancia.confirmadas_simuladas(banco, {"servidor": ("ocr_psm6",)})
+        passariam_nome = ids_errados & so_nome
+        onde_nome = Counter(f"{_numero_resenha(d[0])} · {d[3]}" for d in divergencias if d[7] in passariam_nome)
+        for i in passariam_nome:
+            onde_nome.update(onde_sem_valor.get(i, ()))
+        trava["simulacao_psm6_so_nao_vota_no_nome"] = {
+            "confirmadas_na_base_simulado": len(so_nome), "iriam_ao_painel": len(passariam_nome),
+            "iriam_ao_painel_onde": dict(sorted(onde_nome.items()))}
+        trava["diagnostico_resenha"] = _diagnostico_resenha(banco, [i for i in ids_sem_valor if i in so_nome | simuladas | confirmadas])
     por_resenha = Counter(f"{_numero_resenha(d[0])} · {d[3]}" for d in divergencias)
     padroes = Counter(f"lido: {d[4] or '(vazio)'} | certo: {d[5]}" for d in divergencias if d[3] == "Nivel/Classe")
     pct = lambda a, t: round(100 * a / t, 1) if t else None
@@ -163,6 +251,8 @@ def medir(arquivo, dados) -> dict:
             "linhas_falsas_nao_e_servidor": {"conferidas": falsas["conferidas"], "ainda_na_base": falsas["ainda_na_base"]},
             "precisao_por_campo": {c: {"campos_conferidos": total[c], "acerto_antes_%": pct(ok_antes[c], total[c]),
                                        "acerto_agora_%": pct(ok_agora[c], total[c])} for c in CAMPOS},
+            "nao_sem_valor_correto_por_campo": dict(sem_valor),
+            "trava_do_painel": trava,
             "divergencias_ainda_abertas": len(divergencias), "detalhes_privados": str(arq),
             "linhas_100pct_corretas_por_confianca": {
                 n: {"linhas_conferidas": len(v), "100%_corretas_%": pct(sum(v), len(v))} for n, v in por_confianca.items()},

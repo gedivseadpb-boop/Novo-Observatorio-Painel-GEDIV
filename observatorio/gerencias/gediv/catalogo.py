@@ -31,7 +31,9 @@ from pathlib import Path
 # 2026.11.29-6 (D-10): correção dos 7 erros do leitor achados na conferência (lotação antes/colada à matrícula, bordas de grade,
 #                      cargos e ruído OCR, classe anterior com traço de grade, nomes colados, zero como "O" e fim da tabela)
 # 2026.11.29-7 (D-28): leitura completa da palavra "republicação" e marcação "N/A" quando não há data da publicação original
-VERSAO_REGRAS_BASE = "gediv-2026.11.29-7"
+# 2026.12.02-1 (D-43): os 17 grupos do PCCR informados pela GEDIV em 02/12/2026 (entram ATI e Companhia Estadual de
+#                      Habitação; ESP fica reconhecido, mas fora do PCCR; INT = Interpa; GAJ = Polícia Penal; SSA, nunca SAU)
+VERSAO_REGRAS_BASE = "gediv-2026.12.02-1"
 
 # Equivalências condicionais ('TEC. ADM' -> AST, 'STF' -> SFT) só são aplicadas quando constam do registro
 # versionado de homologações da GEDIV, com o ato que as homologou. Sem homologação, o ato fica sem grupo e com
@@ -128,24 +130,32 @@ class Grupo:
     padrao: str          # aplicado ao preâmbulo NORMALIZADO do ato, nunca às linhas de servidores
     estado: str
     observacao: str = ""
+    pccr: bool = True    # False: grupo reconhecido no Diário, mas sem PCCR (hoje só o ESP)
 
 
-# Os 16 grupos do PCCR definidos pela GEDIV (regra definitiva da Etapa 02), nesta ordem:
-# MAG, SSA, GAJ, FAP, AST, ANS, ESP, DPS, SFT, OSPB, GPC, SEI, SAT, ACI, PPGG, INT.
+# Os 17 grupos do PCCR informados pela GEDIV em 02/12/2026 (D-43; antes eram 16, Etapa 02):
+# Atividades Auxiliares (ATI-1300), Atividades de Nível Superior (ANS), Auditoria e Controle Interno (ACI),
+# Companhia Estadual de Habitação (CEHAP, sigla confirmada), Divulgação e Promoção (DPS), Fiscalização Agropecuária (FAP), INTERPA (INT),
+# Magistério (MAG), Orquestra Sinfônica da Paraíba (OSPB), Polícia Civil (GPC), Polícia Penal (GAJ),
+# Políticas Públicas e Gestão Governamental (PPGG), Serviços de Informática (SEI), Serviços de Saúde (SSA),
+# Servidores Civis da Área Tecnológica (SAT), Servidores Fiscais Tributários (SFT), Técnicos Administrativos (AST).
+# O ESP (grupo especial de artes previsto na Constituição) NÃO tem PCCR: continua reconhecido para o ato não sumir do
+# painel, mas fica fora da lista dos 17. O código do Serviços de Saúde é SSA, nunca SAU.
 # A ordem de avaliação é a de GRUPOS_AVALIACAO (casos específicos primeiro).
 GRUPOS = (
     Grupo("MAG", "Magistério",
           r"\bMAG\b|MAGISTERIO|PROFISSI\w*\s+(?:D[AE]\s+)?EDUCACAO|(?:LEI\s*(?:N[O°.]*\s*)?)?7\.?419\s*/\s*(?:03|2003)",
           CONFIRMADA,
           "Inclui evidência normativa 'profissinais de Educação' e Lei nº 7.419/03."),
-    Grupo("SSA", "Saúde",
+    Grupo("SSA", "Serviços de Saúde",
           r"\bSSA\b|GRUPO\s+(?:OCUPACIONAL\s+)?(?:DA\s+)?SAUDE|PROFISSI\w*\s+(?:D[AE]\s+)?SAUDE|"
           r"DA\s+SAUDE\s+PROFISSI\w*|(?:LEI\s*(?:N[O°.]*\s*)?)?7\.?376\s*/\s*(?:03|2003)",
           CONFIRMADA,
-          "Código SSA (antes registrado como SAUDE). Inclui 'profissinais da Saúde' e Lei nº 7.376/03."),
-    Grupo("GAJ", "Apoio Judiciário",
+          "Código SSA (antes registrado como SAUDE), nunca SAU. Inclui 'profissinais da Saúde' e Lei nº 7.376/03."),
+    Grupo("GAJ", "Polícia Penal",
           r"\bGAJ\b|APOIO\s+JUDICIARIO|(?:LEI\s*(?:N[O°.]*\s*)?)?11\.?359\s*/\s*(?:19|2019)",
-          CONFIRMADA, "Visto também como GAJ-1700 e Lei nº 11.359/2019."),
+          CONFIRMADA, "Publicado no Diário como 'Grupo Ocupacional de Apoio Judiciário GAJ-1700' (Lei nº 11.359/2019); "
+          "a GEDIV chama o grupo de Polícia Penal (02/12/2026)."),
     Grupo("FAP", "Fiscalização Agropecuária", r"\bFAP\b|FISCALIZACAO\s+AGROPECUARIA", CONFIRMADA,
           "Visto também como FAP-1300."),
     Grupo("AST", "Técnicos Administrativos",
@@ -153,39 +163,53 @@ GRUPOS = (
           CONFIRMADA,
           "Grupo canônico AST — Técnicos Administrativos (Lei nº 14.386/2026). "
           "'TEC. ADM' é normalizado para AST em registros compatíveis preservando grupo_expressao original."),
-    Grupo("ANS", "Nível Superior", r"\bANS\b|ATIVIDADES\s+DE\s+NIVEL\s+SUPERIOR", PROVISORIA),
-    Grupo("ESP", "Grupo Especial", r"\bESP\b|GRUPO\s+(?:OCUPACIONAL\s+)?ESPECIAL", PROVISORIA,
-          "Código ESP (antes registrado como ESPECIAL)."),
+    Grupo("ANS", "Atividades de Nível Superior", r"\bANS\b|ATIVIDADES\s+DE\s+NIVEL\s+SUPERIOR", PROVISORIA),
+    Grupo("ESP", "Grupo Especial (sem PCCR)", r"\bESP\b|GRUPO\s+(?:OCUPACIONAL\s+)?ESPECIAL", PROVISORIA,
+          "Código ESP (antes registrado como ESPECIAL). Grupo especial de artes previsto na Constituição, sem PCCR "
+          "(GEDIV, 02/12/2026): fica fora dos 17 grupos do PCCR.", pccr=False),
     Grupo("DPS", "Divulgação e Promoção", r"\bDPS\b|DIVULGACAO\s+E\s+PROMOCAO", PROVISORIA),
-    Grupo("SFT", "Fazenda · Auditor Fiscal",
+    Grupo("SFT", "Servidores Fiscais Tributários",
           r"\bSFT\b|SERVIDORES\s+FISCAIS\s+TRIBUTARIOS|(?:GRUPO|PROFISSI\w*)\s+(?:D[AO]\s+)?FAZENDA|"
           r"AUDITOR(?:ES)?\s+FISCA(?:L|IS)\s+TRIBUTARIOS?|(?:LEI\s*(?:N[O°.]*\s*)?)?8\.?427\s*/\s*(?:07|2007)",
           CONFIRMADA,
           "Inclui 'profissinais da Fazenda', Lei nº 8.427/07 e 'STF' quando verificado com enquadramento fiscal/tributário."),
-    Grupo("OSPB", "Orquestra Sinfônica", r"\bOSPB\b|ORQUESTRA\s+SINFONICA", PROVISORIA),
+    Grupo("OSPB", "Orquestra Sinfônica da Paraíba", r"\bOSPB\b|ORQUESTRA\s+SINFONICA", PROVISORIA),
     Grupo("GPC", "Polícia Civil", r"\bGPC\b|GRUPO\s+(?:OCUPACIONAL\s+)?(?:D[AE]\s+)?POLICIA\s+CIVIL", PROVISORIA),
-    Grupo("SEI", "Informática", r"\bSEI\b|GRUPO\s+(?:DE\s+)?INFORMATICA", PROVISORIA),
-    Grupo("SAT", "Área Tecnológica", r"\bSAT\b|AREA\s+TECNOLOGICA", PROVISORIA),
+    Grupo("SEI", "Serviços de Informática", r"\bSEI\b|GRUPO\s+(?:DE\s+)?INFORMATICA|SERVICOS\s+DE\s+INFORMATICA", PROVISORIA),
+    Grupo("SAT", "Servidores Civis da Área Tecnológica", r"\bSAT\b|AREA\s+TECNOLOGICA", PROVISORIA),
     Grupo("ACI", "Auditoria e Controle Interno",
           r"\bACI\b|AUDITORIA\s+E\s+CONTROLE\s+INTERNO|PROFISSI\w*\s+(?:DA\s+)?CGE|"
           r"(?:LEI\s*(?:N[O°.]*\s*)?)?8\.?698\s*/\s*(?:08|2008)",
           PROVISORIA,
           "Inclui evidência normativa 'profissinais CGE' e Lei nº 8.698/08 (Auditor de Contas Públicas)."),
-    Grupo("PPGG", "PPGG", r"\bPPGG\b|POLITICAS\s+PUBLICAS\s+E\s+GESTAO", PROVISORIA,
-          "O documento oficial lista a sigla sem a denominação."),
-    # INT: incluído por regra da GEDIV; denominação e expressões ainda não confirmadas. Só a sigla em forma
-    # inequívoca de grupo é reconhecida ("GRUPO INT", "INT-1234"), nunca "INT" solto no texto.
-    Grupo("INT", "INT (denominação a confirmar)", r"GRUPO\s+(?:OCUPACIONAL\s+)?INT\b|\bINT\s*-\s*\d{3,4}\b", PROVISORIA,
-          "Expressões a confirmar pela GEDIV."),
+    Grupo("PPGG", "Políticas Públicas e Gestão Governamental", r"\bPPGG\b|POLITICAS\s+PUBLICAS\s+E\s+GESTAO", PROVISORIA,
+          "Denominação informada pela GEDIV em 02/12/2026."),
+    # INT = INTERPA, com PCCR (GEDIV, 02/12/2026). Só a sigla em forma inequívoca de grupo é reconhecida
+    # ("GRUPO INT", "INT-1234") ou o nome INTERPA, nunca "INT" solto no texto.
+    Grupo("INT", "Interpa",
+          r"GRUPO\s+(?:OCUPACIONAL\s+)?INT\b|\bINT\s*-\s*\d{3,4}\b|\bINTERPA\b", PROVISORIA,
+          "Servidores do Interpa, com PCCR (GEDIV, 02/12/2026)."),
+    # ATI e Companhia Estadual de Habitação: incluídos na lista da GEDIV de 02/12/2026. Ainda sem resenha examinada.
+    Grupo("ATI", "Atividades Auxiliares",
+          r"ATIVIDADES\s+AUXILIARES|\bATI\s*-\s*\d{3,4}\b|GRUPO\s+(?:OCUPACIONAL\s+)?ATI\b", PROVISORIA,
+          "Informado pela GEDIV como 'Atividades Auxiliares (ATI-1300)'. Nunca 'ATI' solto no texto."),
+    Grupo("CEHAP", "Companhia Estadual de Habitação",
+          r"COMPANHIA\s+ESTADUAL\s+DE\s+HABITACAO|\bCEHAP\b", PROVISORIA,
+          "Informado pela GEDIV em 02/12/2026; sigla CEHAP confirmada pela responsável no mesmo dia."),
 )
 GRUPO_POR_CODIGO = {g.codigo: g for g in GRUPOS}
 CODIGOS_GRUPOS = ("MAG", "SSA", "GAJ", "FAP", "AST", "ANS", "ESP", "DPS", "SFT", "OSPB", "GPC", "SEI", "SAT", "ACI",
-                  "PPGG", "INT")
-_ORDEM_AVALIACAO = ("AST", "GAJ", "FAP", "SSA", "SFT", "GPC", "OSPB", "ACI", "DPS", "PPGG", "ANS",
+                  "PPGG", "INT", "ATI", "CEHAP")
+# Só os grupos com PCCR (os 17 da GEDIV); o ESP é reconhecido, mas fica fora desta lista.
+CODIGOS_PCCR = tuple(g.codigo for g in GRUPOS if g.pccr)
+GRUPOS_SEM_PCCR = tuple(g.codigo for g in GRUPOS if not g.pccr)
+_ORDEM_AVALIACAO = ("AST", "GAJ", "FAP", "SSA", "SFT", "GPC", "OSPB", "ACI", "DPS", "PPGG", "ANS", "ATI", "CEHAP",
                     "ESP", "SEI", "SAT", "INT", "MAG")
 GRUPOS_AVALIACAO = tuple(GRUPO_POR_CODIGO[c] for c in _ORDEM_AVALIACAO)
 assert tuple(g.codigo for g in GRUPOS) == CODIGOS_GRUPOS
-assert len(GRUPOS) == len(GRUPOS_AVALIACAO) == len(set(_ORDEM_AVALIACAO)) == 16
+assert len(GRUPOS) == len(GRUPOS_AVALIACAO) == len(set(_ORDEM_AVALIACAO)) == 18
+assert len(CODIGOS_PCCR) == 17 and GRUPOS_SEM_PCCR == ("ESP",)
+assert "SAU" not in GRUPO_POR_CODIGO
 
 # Expressões com normalização condicional sujeita a compatibilidade de contexto/cargo.
 # Registros incompatíveis ou ambíguos permanecem sem grupo atribuído, preservando a expressão original.
@@ -238,6 +262,9 @@ _GRUPOS_COMPACTOS = (
     ("DPS", re.compile(r"DPS-?1600|DIVULGACAOEPROMOCAO")),
     ("OSPB", re.compile(r"ORQUESTRASINFONICA")),
     ("GPC", re.compile(r"GRUPO(?:OCUPACIONAL)?(?:D[AE])?POLICIACIVIL")),
+    ("ATI", re.compile(r"ATI-?1300|ATIVIDADESAUXILIARES")),
+    ("CEHAP", re.compile(r"COMPANHIAESTADUALDEHABITACAO")),
+    ("INT", re.compile(r"INTERPA")),
 )
 
 
@@ -454,7 +481,8 @@ def como_dicionario() -> dict:
         "eixos": [{"codigo": c, "nome": n} for c, n in EIXOS.items()],
         "modalidades": [{"codigo": c, "nome": n} for c, n in MODALIDADES.items()],
         "condicoes": [{"codigo": c, "nome": n} for c, n in CONDICOES.items()],
-        "grupos": [{"codigo": g.codigo, "nome": g.nome, "estado": g.estado, "observacao": g.observacao} for g in GRUPOS],
+        "grupos": [{"codigo": g.codigo, "nome": g.nome, "estado": g.estado, "observacao": g.observacao,
+                    "pccr": g.pccr} for g in GRUPOS],
         "expressoes_sem_grupo": [{"expressao": r, "pendencia": p} for r, _padrao, p in EXPRESSOES_SEM_GRUPO],
         "subcategorias": [{"codigo": s.codigo, "nome": s.nome} for s in SUBCATEGORIAS],
         "alteracoes": [{"codigo": c, "nome": n} for c, n in ALTERACOES.items()],

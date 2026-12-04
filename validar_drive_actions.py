@@ -1,0 +1,105 @@
+import contextlib, importlib.util, io, json, re, sqlite3, sys, tarfile, tempfile, types, urllib.parse
+from pathlib import Path
+from unittest.mock import patch
+
+FOLDER = "GEDIV | Teste isolado de reenvio | 2026-12-04"
+RUN = "gha-gediv-20261204-c7a1"
+NAMES = ("painel-observatorio.csv", "preliminar.json", "situacao-leituras.csv")
+BASE = "base-ensaio.tar.gz"
+QUEUE = "reenvio-espelho-painel.json"
+VALID_ID = re.compile(r"[A-Za-z0-9_-]{10,120}\Z")
+HERE = Path(__file__).resolve().parent
+def load(name, file):
+    s = importlib.util.spec_from_file_location(name, HERE/file)
+    m = importlib.util.module_from_spec(s)
+    s.loader.exec_module(m)
+    return m
+def only(xs):
+    if len(xs)!=1: raise RuntimeError("destino isolado ausente ou ambíguo")
+    return xs[0]
+def seed(n):
+    return (RUN + ":somente-ficticio:" + n + "\n").encode()
+def write_data(path, batch):
+    path.mkdir()
+    for n in NAMES:
+        (path/n).write_bytes((RUN+":"+batch+":"+n+"\n").encode())
+def validate():
+    S=load("estado_ref","estado_ref.py")
+    pedir=S._pedir
+    def query(q, fields):
+        params=urllib.parse.urlencode({"q":q,"fields":"nextPageToken,files("+fields+")","pageSize":100,
+                     "supportsAllDrives":"true","includeItemsFromAllDrives":"true"})
+        with pedir(S.API+"?"+params,tempo=25) as r: res=json.load(r)
+        if res.get("nextPageToken"): raise RuntimeError("consulta de homologação não exclusiva")
+        return res.get("files",[])
+    def clean_id(id):
+        if not VALID_ID.fullmatch(id): raise RuntimeError("identificador inválido")
+        return id
+    fld=only(query(f"name = '{FOLDER}' and trashed = false and mimeType = 'application/vnd.google-apps.folder'","id,name"))
+    parent=clean_id(fld["id"])
+    def get(id):
+        with pedir(f"{S.API}/{clean_id(id)}?alt=media&supportsAllDrives=true",tempo=25) as r: return r.read(1048577)
+    ids={}
+    for n in (*NAMES,BASE):
+        row=only(query(f"'{parent}' in parents and trashed = false and name = '{RUN}-{n}'","id,name,parents,capabilities(canEdit)"))
+        id=clean_id(row["id"])
+        if row.get("parents")!=[parent] or not row.get("capabilities",{}).get("canEdit") or get(id)!=seed(n):
+            raise RuntimeError("a pasta ou o arquivo não passaram na proteção da homologação")
+        ids[n]=id
+    assert len(set(ids.values()))==4
+    def put(n, payload, mime):
+        id=ids[n]
+        if len(payload)>1048576: raise RuntimeError("carga de teste acima do limite")
+        with pedir(f"{S.UPLOAD}/{id}?uploadType=media&supportsAllDrives=true",metodo="PATCH",dados=payload,
+                   cabecalhos={"Content-Type":mime},tempo=25) as r: r.read()
+        if get(id)!=payload: raise RuntimeError("confirmação de conteúdo não coincide")
+    estado=types.SimpleNamespace(ErroEstado=S.ErroEstado,API="https://drive.invalid/files",UPLOAD="https://drive.invalid/upload")
+    rodada=1; enviados=[]
+    def adapter(url,*,metodo="GET",dados=None,cabecalhos=None,**kwargs):
+        u=urllib.parse.urlsplit(url)
+        if u.hostname!="drive.invalid": raise RuntimeError("adaptador fora do teste")
+        if metodo=="GET":
+            n=urllib.parse.parse_qs(u.query)["q"][0].split("'")[1]
+            return io.BytesIO(json.dumps({"files":[{"id":ids[n]}]}).encode())
+        assert metodo=="PATCH"
+        n=next(n for n in NAMES if u.path.endswith("/"+ids[n]))
+        if rodada==1 and n==NAMES[0]: raise S.ErroEstado("falha injetada exclusivamente no primeiro teste")
+        put(n,dados,cabecalhos["Content-Type"])
+        enviados.append(n)
+        return io.BytesIO(b"OK")
+    estado._pedir=adapter
+    with patch.dict(sys.modules,{"estado":estado,**{n:types.ModuleType(n) for n in ("migracao","reparo","releitura")}}):
+        m=load("candidato","nuvem.py")
+    assert m.PUBLICAR_PAINEL=="0"
+    with tempfile.TemporaryDirectory() as root:
+        p=Path(root); dados=p/"base1"; dados.mkdir(); painel=p/"painel1"; write_data(painel,"lote-1")
+        with contextlib.closing(sqlite3.connect(dados/S.BANCO)) as b,b:
+            b.execute("CREATE TABLE teste (etapa INTEGER)")
+            b.execute("INSERT INTO teste VALUES (1)")
+        r=m._envio_independente(dados,painel)
+        assert r["pendentes"]==[NAMES[0]] and enviados==list(NAMES[1:]) and get(ids[NAMES[0]])==seed(NAMES[0])
+        a=p/"base1.tar.gz"; S.empacotar(dados,a); put(BASE,a.read_bytes(),"application/gzip")
+        anterior={n:get(ids[n]) for n in NAMES[1:]}
+        print("Etapa 1: dois arquivos enviados, base salva e primeiro arquivo em fila.")
+        rodada=2; enviados.clear(); base2=p/"base2";base2.mkdir()
+        with tarfile.open(fileobj=io.BytesIO(get(ids[BASE])),mode="r:gz") as tf: tf.extractall(base2,filter="data")
+        painel2=p/"painel2";write_data(painel2,"lote-2-ignorar-na-retomada")
+        s=m._envio_independente(base2,painel2)
+        assert s["completo"] and enviados==[NAMES[0]] and not (base2/QUEUE).exists()
+        assert get(ids[NAMES[0]])==(painel/NAMES[0]).read_bytes()
+        assert all(get(ids[n])==v for n,v in anterior.items())
+        with contextlib.closing(sqlite3.connect(base2/S.BANCO)) as b,b:
+            b.execute("INSERT INTO teste VALUES (2)")
+        a=p/"base2.tar.gz";S.empacotar(base2,a);put(BASE,a.read_bytes(),"application/gzip")
+        final=p/"final";final.mkdir()
+        with tarfile.open(fileobj=io.BytesIO(get(ids[BASE])),mode="r:gz") as tf: tf.extractall(final,filter="data")
+        with contextlib.closing(sqlite3.connect(final/S.BANCO)) as b:
+            assert b.execute("PRAGMA integrity_check").fetchone()==("ok",)
+            assert b.execute("SELECT etapa FROM teste ORDER BY etapa").fetchall()==[(1,),(2,)]
+        assert not (final/QUEUE).exists()
+        print("Etapa 2: só o arquivo faltante foi reenviado; base íntegra e sem fila.")
+if __name__ == "__main__":
+    try: validate()
+    except Exception as e:
+        print("Ensaio encerrado sem confirmar a integração com o Drive ("+type(e).__name__+").",file=sys.stderr)
+        sys.exit(1)

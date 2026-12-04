@@ -1,0 +1,88 @@
+name: Teste - mais leitores de PDF e leitura com contexto (sem publicar)
+
+# Pedido dela (04/12/2026): "Vá atrás de mais leitor do PDF aí." Mede vários leitores grátis e a leitura com
+# contexto da edição nas linhas que ela conferiu. Só LÊ a base real (nunca regrava), não publica
+# nada e apaga os PDFs no fim. O registro é público: só contagens. O detalhe vai só para o Drive dela.
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/nuvem-teste]
+    paths:
+      - ".github/workflows/nuvem-comparar-leitores.yml"
+      - "nuvem/teste/comparar_leitores.py"
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: nuvem-comparar-leitores
+  cancel-in-progress: false
+
+jobs:
+  comparar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    env:
+      PYTHONIOENCODING: utf-8
+      TZ: America/Sao_Paulo
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Tesseract com idioma português (OCR)
+        run: sudo apt-get update -q && sudo apt-get install -y -q tesseract-ocr tesseract-ocr-por poppler-utils
+
+      - name: Bibliotecas da leitura de PDF
+        run: python -m pip install -q -r requirements.txt pymupdf rapidocr_onnxruntime
+
+      - name: Google - entrar sem arquivo de chave
+        id: google
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_SA_EMAIL }}
+          token_format: access_token
+          access_token_lifetime: 3600s
+          access_token_scopes: https://www.googleapis.com/auth/drive
+
+      - name: Comparar as leituras nas linhas conferidas
+        env:
+          GOOGLE_TOKEN: ${{ steps.google.outputs.access_token }}
+          GEDIV_PORTA_URL: https://${{ vars.SUPABASE_PROJECT_REF }}.supabase.co/functions/v1/porta
+          GEDIV_SAIDA: ${{ runner.temp }}/saida
+        run: |
+          set +e
+          python nuvem/teste/comparar_leitores.py 2> "$RUNNER_TEMP/erros.txt"
+          CODIGO=$?
+          set -e
+          # Mensagens de erro podem conter dados: o registro público mostra só o tipo e o lugar do erro.
+          grep -ohE '^[A-Za-z_.]*(Error|Exception|ErroEstado|ErroNuvem|ErroRede)\b' "$RUNNER_TEMP/erros.txt" | sort | uniq -c || true
+          grep -oE '(observatorio|nuvem)/[a-z_/]+\.py", line [0-9]+, in [A-Za-z_0-9<>]+$' "$RUNNER_TEMP/erros.txt" | tail -12 || true
+          exit $CODIGO
+
+      # o teste pode passar de 1 hora: entra de novo no Google só para mandar o detalhe ao Drive dela
+      - name: Google - entrar de novo para enviar o detalhe
+        id: google2
+        if: always()
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_SA_EMAIL }}
+          token_format: access_token
+          access_token_lifetime: 900s
+          access_token_scopes: https://www.googleapis.com/auth/drive
+
+      - name: Enviar o detalhe ao Drive dela
+        if: always()
+        env:
+          GOOGLE_TOKEN: ${{ steps.google2.outputs.access_token }}
+          GEDIV_SAIDA: ${{ runner.temp }}/saida
+        run: |
+          python -c "import os,sys;from pathlib import Path;sys.path.insert(0,'nuvem/producao');sys.path.insert(0,'nuvem/teste');sys.path.insert(0,'.');import rodar,comparar_leitores as T;s=Path(os.environ['GEDIV_SAIDA']);print('detalhe no Drive:', 'sim' if (s/T.ARQUIVO).is_file() and rodar._atualizar_planilhas(s,(T.ARQUIVO,)) else 'não')" 2> /dev/null || echo "detalhe no Drive: não"
+          rm -rf "$RUNNER_TEMP/saida"

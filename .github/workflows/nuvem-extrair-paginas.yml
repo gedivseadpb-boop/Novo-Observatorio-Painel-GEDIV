@@ -1,0 +1,62 @@
+name: Teste - separar páginas das linhas conferidas (sem publicar)
+
+# Pedido dela (04/12/2026): testar 3 melhorias de leitura sem tocar no robô. Só LÊ a base real (nunca regrava),
+# não publica, não chama a porta de São Paulo e não baixa nenhum Diário. Grava só o pacote de teste no arquivo
+# que já existe na pasta dela no Drive. Registro público: só contagens.
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/nuvem-teste]
+    paths:
+      - ".github/workflows/nuvem-extrair-paginas.yml"
+      - "nuvem/teste/extrair_paginas_gabarito.py"
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: nuvem-extrair-paginas
+  cancel-in-progress: false
+
+jobs:
+  extrair:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      PYTHONIOENCODING: utf-8
+      TZ: America/Sao_Paulo
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Bibliotecas da leitura
+        run: python -m pip install -q -r requirements.txt
+
+      - name: Google - entrar sem arquivo de chave
+        id: google
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_SA_EMAIL }}
+          token_format: access_token
+          access_token_lifetime: 1800s
+          access_token_scopes: https://www.googleapis.com/auth/drive
+
+      - name: Separar páginas e decisões das linhas conferidas
+        env:
+          GOOGLE_TOKEN: ${{ steps.google.outputs.access_token }}
+        run: |
+          set +e
+          python nuvem/teste/extrair_paginas_gabarito.py 2> "$RUNNER_TEMP/erros.txt"
+          CODIGO=$?
+          set -e
+          # Mensagens de erro podem conter dados: o registro público mostra só o tipo e o lugar do erro.
+          grep -ohE '^[A-Za-z_.]*(Error|Exception|ErroEstado)\b' "$RUNNER_TEMP/erros.txt" | sort | uniq -c || true
+          grep -oE '(observatorio|nuvem)/[a-z_/]+\.py", line [0-9]+, in [A-Za-z_0-9<>]+$' "$RUNNER_TEMP/erros.txt" | tail -12 || true
+          exit $CODIGO

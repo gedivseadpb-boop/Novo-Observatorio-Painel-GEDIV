@@ -1,8 +1,0 @@
-# Configuração mínima do Supabase usada só para publicar a função "porta".
-# O projeto real é escolhido pela variável SUPABASE_PROJECT_REF no GitHub.
-project_id = "observatorio-gediv"
-
-[functions.porta]
-# A função confere ela mesma a identidade do GitHub Actions (ver index.ts),
-# por isso a verificação de chave do Supabase fica desligada.
-verify_jwt = false

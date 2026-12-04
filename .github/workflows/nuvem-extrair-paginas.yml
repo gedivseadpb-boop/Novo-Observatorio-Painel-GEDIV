@@ -1,6 +1,7 @@
 name: Teste - separar páginas das linhas conferidas (sem publicar)
 
 # Pedido dela (04/12/2026): testar 3 melhorias de leitura sem tocar no robô. Só LÊ a base real (nunca regrava),
+# (04/12 01:15 UTC: reenvio porque o primeiro envio não disparou nenhuma rodada.)
 # não publica, não chama a porta de São Paulo e não baixa nenhum Diário. Grava só o pacote de teste no arquivo
 # que já existe na pasta dela no Drive. Registro público: só contagens.
 on:

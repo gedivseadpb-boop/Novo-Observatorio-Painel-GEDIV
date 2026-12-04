@@ -19,6 +19,8 @@ Leitores (todos gratuitos, código aberto):
   tesseract_psm4   OCR da imagem (Tesseract, por linhas)
   tesseract_psm6   OCR da imagem (Tesseract, bloco)
   rapidocr         OCR da imagem (RapidOCR, outro motor de OCR)
+  pdfplumber_colunas  camada de texto lida coluna por coluna da página (o Diário tem 2 colunas)
+  pymupdf_colunas     palavras com posição, coluna por coluna, juntando a mesma altura numa linha
 Combinações:
   junto            vale o valor em que mais leitores concordam (no mínimo 2 e sem empate)
   contexto         o "junto" + contexto da edição: procura a linha nas páginas vizinhas (ato cortado entre páginas),
@@ -54,7 +56,7 @@ from observatorio.painel.exportacao import xlsx  # noqa: E402
 ARQUIVO = "2026-12-04 - TESTE MAIS LEITORES DE PDF.xlsx"
 CAMPOS = CL.CAMPOS
 LEITORES = ("pypdf", "pdfium", "pdftotext", "pdfplumber", "pdfplumber_tab", "pdfminer", "pymupdf", "pymupdf_tab",
-            "tesseract_psm4", "tesseract_psm6", "rapidocr")
+            "tesseract_psm4", "tesseract_psm6", "rapidocr", "pdfplumber_colunas", "pymupdf_colunas")
 TODOS = ("base",) + LEITORES + ("junto", "contexto")
 TEMPO = Counter()
 
@@ -162,7 +164,41 @@ def _l_rapidocr(pdf, n, img):
     return linhas
 
 
-FUNCOES = {"pypdf": _l_pypdf, "pdfium": _l_pdfium, "pdftotext": _l_pdftotext, "pdfplumber": _l_pdfplumber,
+def _l_pdfplumber_colunas(pdf, n, _):
+    """A página do Diário tem 2 colunas lado a lado; ler cada metade sozinha não mistura dois atos na mesma linha."""
+    import pdfplumber
+    with pdfplumber.open(str(pdf)) as d:
+        pg = d.pages[n - 1]
+        meio = pg.width / 2
+        esq = pg.crop((0, 0, meio, pg.height)).extract_text() or ""
+        dir_ = pg.crop((meio, 0, pg.width, pg.height)).extract_text() or ""
+        return _linhas(esq) + _linhas(dir_)
+
+
+def _l_pymupdf_colunas(pdf, n, _):
+    """Palavras com posição: separa as 2 colunas e junta numa linha as palavras da mesma altura."""
+    import fitz
+    with fitz.open(str(pdf)) as d:
+        pg = d[n - 1]
+        meio = pg.rect.width / 2
+        palavras = pg.get_text("words")
+    saida = []
+    for lado in (0, 1):
+        ws = sorted(((w[1] + w[3]) / 2, w[0], w[4]) for w in palavras if (w[0] >= meio) == bool(lado))
+        atual, y0 = [], None
+        for y, x, t in ws:
+            if y0 is not None and abs(y - y0) > 2.5:
+                saida.append(" ".join(tt for _, tt in sorted(atual)))
+                atual = []
+            if not atual:
+                y0 = y
+            atual.append((x, t))
+        if atual:
+            saida.append(" ".join(tt for _, tt in sorted(atual)))
+    return saida
+
+
+FUNCOES = {"pdfplumber_colunas": _l_pdfplumber_colunas, "pymupdf_colunas": _l_pymupdf_colunas, "pypdf": _l_pypdf, "pdfium": _l_pdfium, "pdftotext": _l_pdftotext, "pdfplumber": _l_pdfplumber,
            "pdfplumber_tab": _l_pdfplumber_tab, "pdfminer": _l_pdfminer, "pymupdf": _l_pymupdf,
            "pymupdf_tab": _l_pymupdf_tab, "tesseract_psm4": _l_tess4, "tesseract_psm6": _l_tess6,
            "rapidocr": _l_rapidocr}
@@ -307,7 +343,7 @@ def principal() -> int:
                 campos_de[leitor] = lupa.reler(layout, linha, r["data"]).campos if linha else {}
             # contexto: páginas vizinhas quando a linha não está na página (ato cortado entre páginas)
             vizinha = {}
-            for leitor in ("pdftotext", "pdfplumber", "pymupdf", "tesseract_psm4"):
+            for leitor in ("pdftotext", "pdfplumber", "pdfplumber_colunas", "pymupdf_colunas", "tesseract_psm4"):
                 if campos_de[leitor]:
                     continue
                 for m in (n - 1, n + 1):
@@ -316,7 +352,7 @@ def principal() -> int:
                         vizinha[leitor] = lupa.reler(layout, linha, r["data"]).campos
                         break
             alvo = re.sub(r"[^0-9]", "", proc)[-5:] or re.sub(r"[^0-9]", "", mat)[-5:]
-            cab = _cabecalho_do_ato(pags.ler("pdftotext", r["sha256"], n), alvo)
+            cab = _cabecalho_do_ato(pags.ler("pymupdf_colunas", r["sha256"], n), alvo)
             if not cab and n > 1:
                 cab = " ".join(lupa.norm(x) for x in pags.ler("pdftotext", r["sha256"], n - 1)[-30:])
             classe_cab = _classe_pelo_cabecalho(cab) if r["modalidade"] == "VERTICAL" else ""

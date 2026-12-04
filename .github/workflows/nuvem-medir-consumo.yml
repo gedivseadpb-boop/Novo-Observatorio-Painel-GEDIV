@@ -1,0 +1,47 @@
+name: Teste - medir consumo dos limites gratuitos (sem publicar)
+
+# Pedido dela (04/12/2026): avaliar riscos e limites gratuitos antes de executar. Só lê a base; registro público
+# só com números (quantidade e MB). Não publica nada e não chama a porta.
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/nuvem-teste]
+    paths:
+      - ".github/workflows/nuvem-medir-consumo.yml"
+      - "nuvem/teste/medir_consumo.py"
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  medir:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Google - entrar sem arquivo de chave
+        id: google
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_SA_EMAIL }}
+          token_format: access_token
+          access_token_lifetime: 900s
+          access_token_scopes: https://www.googleapis.com/auth/drive
+      - name: Medir
+        env:
+          GOOGLE_TOKEN: ${{ steps.google.outputs.access_token }}
+        run: |
+          set +e
+          python nuvem/teste/medir_consumo.py 2> "$RUNNER_TEMP/erros.txt"
+          CODIGO=$?
+          grep -ohE '^[A-Za-z_.]*(Error|Exception|ErroEstado)\b' "$RUNNER_TEMP/erros.txt" | sort | uniq -c || true
+          exit $CODIGO

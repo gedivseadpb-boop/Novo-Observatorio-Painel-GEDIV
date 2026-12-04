@@ -14,8 +14,12 @@ def load(name, file):
     m = importlib.util.module_from_spec(s)
     s.loader.exec_module(m)
     return m
-def only(xs):
-    if len(xs)!=1: raise RuntimeError("destino isolado ausente ou ambíguo")
+class FalhaDeIsolamento(RuntimeError):
+    """Código público fixo. Nunca registra nome de arquivo vindo da API, ID ou credencial."""
+    pass
+def only(xs, escopo):
+    if len(xs)!=1:
+        raise FalhaDeIsolamento(f"{escopo}_{'NAO_ENCONTRADO' if not xs else 'AMBIGUO'}")
     return xs[0]
 def seed(n):
     return (RUN + ":somente-ficticio:" + n + "\n").encode()
@@ -30,21 +34,25 @@ def validate():
         params=urllib.parse.urlencode({"q":q,"fields":"nextPageToken,files("+fields+")","pageSize":100,
                      "supportsAllDrives":"true","includeItemsFromAllDrives":"true"})
         with pedir(S.API+"?"+params,tempo=25) as r: res=json.load(r)
-        if res.get("nextPageToken"): raise RuntimeError("consulta de homologação não exclusiva")
+        if res.get("nextPageToken"): raise FalhaDeIsolamento("RESULTADO_DE_CONSULTA_NAO_EXCLUSIVO")
         return res.get("files",[])
     def clean_id(id):
         if not VALID_ID.fullmatch(id): raise RuntimeError("identificador inválido")
         return id
-    fld=only(query(f"name = '{FOLDER}' and trashed = false and mimeType = 'application/vnd.google-apps.folder'","id,name"))
+    fld=only(query(f"name = '{FOLDER}' and trashed = false and mimeType = 'application/vnd.google-apps.folder'","id,name"), "PASTA_TESTE")
     parent=clean_id(fld["id"])
     def get(id):
         with pedir(f"{S.API}/{clean_id(id)}?alt=media&supportsAllDrives=true",tempo=25) as r: return r.read(1048577)
     ids={}
     for n in (*NAMES,BASE):
-        row=only(query(f"'{parent}' in parents and trashed = false and name = '{RUN}-{n}'","id,name,parents,capabilities(canEdit)"))
+        row=only(query(f"'{parent}' in parents and trashed = false and name = '{RUN}-{n}'","id,name,parents,capabilities(canEdit)"), "ARQUIVO_TESTE")
         id=clean_id(row["id"])
-        if row.get("parents")!=[parent] or not row.get("capabilities",{}).get("canEdit") or get(id)!=seed(n):
-            raise RuntimeError("a pasta ou o arquivo não passaram na proteção da homologação")
+        if row.get("parents")!=[parent]:
+            raise FalhaDeIsolamento("PASTA_PAI_INESPERADA")
+        if not row.get("capabilities",{}).get("canEdit"):
+            raise FalhaDeIsolamento("SEM_EDICAO_NO_ARQUIVO_TESTE")
+        if get(id)!=seed(n):
+            raise FalhaDeIsolamento("CONTEUDO_INICIAL_DIVERGENTE")
         ids[n]=id
     assert len(set(ids.values()))==4
     def put(n, payload, mime):
@@ -100,6 +108,9 @@ def validate():
         print("Etapa 2: só o arquivo faltante foi reenviado; base íntegra e sem fila.")
 if __name__ == "__main__":
     try: validate()
+    except FalhaDeIsolamento as e:
+        print(f"Preparação do Drive recusada: {e}. Nenhum envio autorizado.",file=sys.stderr)
+        sys.exit(1)
     except Exception as e:
         print("Ensaio encerrado sem confirmar a integração com o Drive ("+type(e).__name__+").",file=sys.stderr)
         sys.exit(1)

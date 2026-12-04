@@ -75,10 +75,10 @@ RELATORIO_FORA = "linhas-fora-do-painel-conferencia.csv"
 PLANILHA_DO_PAINEL = "PAINEL - dados publicados GEDIV.xlsx"
 # 03/12/2026, ordem dela: "vai ficar retido até eu ver essa planilha para corrigir". A leitura continua; o envio do
 # painel só volta quando ela autorizar (trocar para "1").
-# 03/12/2026 23:56 BRT, palavra dela: "eu vou dizer sim mesmo sem conferir. Eu quero conferir depois e poder mudar o
-# dado." O envio volta a "1": cada leitura publica a aba Publicada, se o gabarito der erro 0. A correção dela na
-# planilha do painel volta para o painel na leitura seguinte (correcao_painel).
-PUBLICAR_PAINEL = "1"
+# 04/12/2026 00:17 BRT, palavra dela: "vamos refinar... Vamos subir certo, porque eu não quero estar apagando incêndio".
+# Continua RETIDO. A correção dela na planilha do painel já volta para a base (correcao_painel) e entra no painel
+# quando ela liberar o envio.
+PUBLICAR_PAINEL = "0"
 def _pacote_do_painel(dados: Path) -> dict:
     """Exatamente o pacote que o envio do painel mandaria (com nomes se a tela completa já foi liberada)."""
     from observatorio.nuvem import cloudflare as CF

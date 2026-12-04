@@ -89,9 +89,10 @@ def _linha(r: dict) -> list:
 
 LEIA_ME = [
     ["Aba", "O que tem"],
-    ["Publicada", "Exatamente as decisões do painel. Para corrigir um dado, mude aqui mesmo (Nome, Matrícula, Grupo, "
-                  "Tipo, Resultado, Classe ou nível) e feche: na leitura seguinte (9h04 ou 14h04) o painel recebe o "
-                  "valor novo. Grupo e Tipo valem para a resenha inteira."],
+    ["Publicada", "Exatamente as decisões que o painel mostraria. O painel novo está RETIDO até você liberar. Para "
+                  "corrigir um dado, mude aqui mesmo (Nome, Matrícula, Grupo, Tipo, Resultado, Classe ou nível) e "
+                  "feche: na leitura seguinte (9h04 ou 14h04) o robô guarda o valor novo. Grupo e Tipo valem para a "
+                  "resenha inteira."],
     ["Suas correções", "O que você mudou na aba Publicada e o robô guardou. Valor fora das listas oficiais aparece "
                        "aqui com o motivo e não vai ao painel."],
     ["Entrada", "Todas as decisões dos 2 eixos lidas do Diário. A coluna 'Vai ao painel?' diz SIM ou NÃO e, quando é "

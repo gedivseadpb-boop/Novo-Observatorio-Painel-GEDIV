@@ -722,6 +722,9 @@ def confirmadas(banco_caminho: str | Path, aplicar_gabarito: bool = True) -> set
         # nível I–X (horizontal: 1 por vez, fora do GAJ). O que não passa fica fora até ela marcar SIM.
         from . import checagem_painel
         ids -= set(checagem_painel.barradas(banco_caminho)) - set(aprovadas or ())
+        # Regra permanente dela (04/12/2026): nada de "não informado" ou "outros" no painel. Sem classificação
+        # completa a decisão fica fora mesmo com SIM, até ser lida ou corrigida por ela na planilha do painel.
+        ids -= set(checagem_painel.sem_classificacao(banco_caminho))
         ids -= _barradas_pela_resenha(con, ids)
         # Duplicidade (03/12/2026, critério dela: a matrícula): a mesma progressão da mesma pessoa publicada de novo
         # em outro ato conta uma vez só, a mais nova. O resto (mesmo ato, indeferidas repetidas) só vai a conferir.

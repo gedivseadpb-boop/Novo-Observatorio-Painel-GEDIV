@@ -12,6 +12,13 @@ a que, além de confirmada pelas leituras, tiver cada campo dentro da lista ofic
 
 A linha que não passa fica na Entrada com o motivo em português, sem travar as outras. A conferência dela (SIM na
 planilha mãe) vale mais que a checagem: linha com SIM dela não é barrada aqui.
+
+REGRA PERMANENTE (palavra dela, 04/12/2026 00:23): "eu não quero outros gráficos na planilha do dashboard com
+informações assim, não informado. Outros. ... isso não existe." Por isso o painel nunca tem categoria "não informado",
+"outros", "sem modalidade" ou "pendente": decisão sem classificação completa (grupo e tipo da progressão, tipo do
+tempo de serviço, resultado Deferido ou Indeferido, classe ou nível da progressão deferida) NÃO vai ao painel, nem com
+SIM dela, até a classificação ser lida ou corrigida por ela na planilha. Ela fica na Entrada com o motivo. Um painel de
+observação para correção dos diários pode existir depois, só quando ela pedir.
 """
 from __future__ import annotations
 
@@ -35,16 +42,25 @@ def _det(texto) -> dict:
     return d if isinstance(d, dict) else {}
 
 
-def motivo(eixo, modalidade, resultado, grupo, grupo_expressao, subcategoria, detalhe: dict) -> str | None:
-    """Por que a decisão não pode ir ao painel (None = passa)."""
+RESULTADOS = ("DEFERIDO", "INDEFERIDO")
+
+
+def falta_classificacao(eixo, modalidade, resultado, grupo, grupo_expressao, subcategoria, detalhe: dict) -> str | None:
+    """Motivo quando falta algum campo de classificação (regra permanente: nada de "não informado" no painel).
+    Vale mesmo com SIM dela. None = classificação completa."""
+    if eixo not in (C.PROGRESSAO, C.TEMPO):
+        return "fora dos 2 eixos"
     if eixo == C.PROGRESSAO:
         g = C.grupo_efetivo(grupo, grupo_expressao or "") or ""
         if g not in C.GRUPO_POR_CODIGO:
             return "grupo fora da lista oficial dos grupos GEDIV"
         if modalidade not in (C.VERTICAL, C.HORIZONTAL):
             return "não se sabe se a progressão é vertical ou horizontal"
-        if resultado != "DEFERIDO":
-            return None
+    elif subcategoria not in C.SUBCATEGORIA_POR_CODIGO:
+        return "tipo de tempo de serviço fora da lista oficial"
+    if resultado not in RESULTADOS:
+        return "resultado não lido (nem deferido nem indeferido)"
+    if eixo == C.PROGRESSAO and resultado == "DEFERIDO":
         if modalidade == C.VERTICAL:
             de = str(detalhe.get("classe_anterior") or "").strip().upper()
             para = str(detalhe.get("classe_posterior") or "").strip().upper()
@@ -52,25 +68,38 @@ def motivo(eixo, modalidade, resultado, grupo, grupo_expressao, subcategoria, de
                 return "classe nova não lida ou fora de A a F"
             if de not in CLASSES:
                 return "classe anterior não lida ou fora de A a F"
+        else:
+            de = str(detalhe.get("nivel_anterior") or "").strip().upper()
+            para = str(detalhe.get("nivel_atual") or "").strip().upper()
+            if de not in NIVEIS or para not in NIVEIS:
+                return "nível anterior ou novo não lido (I a X)"
+    return None
+
+
+def motivo(eixo, modalidade, resultado, grupo, grupo_expressao, subcategoria, detalhe: dict) -> str | None:
+    """Por que a decisão não pode ir ao painel (None = passa)."""
+    falta = falta_classificacao(eixo, modalidade, resultado, grupo, grupo_expressao, subcategoria, detalhe)
+    if falta:
+        return falta
+    if eixo == C.PROGRESSAO:
+        g = C.grupo_efetivo(grupo, grupo_expressao or "") or ""
+        if resultado != "DEFERIDO":
+            return None
+        if modalidade == C.VERTICAL:
+            de = str(detalhe.get("classe_anterior") or "").strip().upper()
+            para = str(detalhe.get("classe_posterior") or "").strip().upper()
             if de == para:
                 return f"classe anterior igual à nova ({de})"
             return None
         de = str(detalhe.get("nivel_anterior") or "").strip().upper()
         para = str(detalhe.get("nivel_atual") or "").strip().upper()
-        if de not in NIVEIS or para not in NIVEIS:
-            return "nível anterior ou novo não lido (I a X)"
         if g not in regra_niveis.GRUPOS_COM_REGRA_PROPRIA and regra_niveis.salto_irregular(de, para):
             return regra_niveis.MOTIVO.format(de=de, para=para)
         return None
-    if eixo == C.TEMPO:
-        if subcategoria not in C.SUBCATEGORIA_POR_CODIGO:
-            return "tipo de tempo de serviço fora da lista oficial"
-        return None
-    return "fora dos 2 eixos"
+    return None
 
 
-def barradas(banco_caminho: str | Path) -> dict[str, str]:
-    """{id: motivo} das decisões vigentes da GEDIV que a checagem não deixa ir ao painel."""
+def _avaliar(banco_caminho: str | Path, funcao) -> dict[str, str]:
     banco = Path(banco_caminho)
     if not banco.is_file():
         return {}
@@ -79,7 +108,17 @@ def barradas(banco_caminho: str | Path) -> dict[str, str]:
         for did, eixo, mod, res, grupo, gexp, sub, det in con.execute(
                 "SELECT d.id, a.eixo, a.modalidade, d.resultado, a.grupo, a.grupo_expressao, a.subcategoria, d.detalhe "
                 "FROM decisao d JOIN ato a ON a.id = d.ato_id WHERE d.vigente = 1 AND a.gerencia = 'GEDIV'"):
-            m = motivo(eixo, mod, res, grupo, gexp, sub, _det(det))
+            m = funcao(eixo, mod, res, grupo, gexp, sub, _det(det))
             if m:
                 saida[did] = m
     return saida
+
+
+def barradas(banco_caminho: str | Path) -> dict[str, str]:
+    """{id: motivo} das decisões vigentes da GEDIV que a checagem não deixa ir ao painel."""
+    return _avaliar(banco_caminho, motivo)
+
+
+def sem_classificacao(banco_caminho: str | Path) -> dict[str, str]:
+    """{id: motivo} das decisões com classificação incompleta: ficam fora do painel mesmo com SIM dela."""
+    return _avaliar(banco_caminho, falta_classificacao)

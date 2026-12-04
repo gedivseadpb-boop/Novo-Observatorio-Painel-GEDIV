@@ -57,3 +57,36 @@ class TesteChecagemPainel(unittest.TestCase):
         self.assertIn("grupo", motivo(P, H, "DEFERIDO", None, "", None, {"nivel_anterior": "I", "nivel_atual": "II"}))
         self.assertIsNone(motivo(T, None, "DEFERIDO", None, "", "TS-01", {}))
         self.assertIn("tipo", motivo(T, None, "DEFERIDO", None, "", None, {}))
+
+
+class TesteSemNaoInformado(unittest.TestCase):
+    """Regra dela (04/12/2026): nada de "não informado"/"outros" no painel; sem classificação completa não vai,
+    nem com SIM dela. Diferenças de regra (classe igual, salto de nível) continuam podendo ser liberadas pelo SIM."""
+
+    def test_falta_classificacao(self):
+        from observatorio.operacao.checagem_painel import falta_classificacao as F
+        P, T, V, H = "PROGRESSAO", "TEMPO_SERVICO", "VERTICAL", "HORIZONTAL"
+        self.assertIn("resultado", F(P, V, None, "AST", "", None, {}))
+        self.assertIn("resultado", F(P, V, "NAO_INFORMADO", "AST", "", None, {}))
+        self.assertIn("resultado", F(T, None, None, None, "", "TS-01", {}))
+        self.assertIn("grupo", F(P, V, "INDEFERIDO", None, "", None, {}))
+        self.assertIn("vertical ou horizontal", F(P, None, "INDEFERIDO", "AST", "", None, {}))
+        self.assertIn("classe nova", F(P, V, "DEFERIDO", "AST", "", None, {}))
+        self.assertIn("nível", F(P, H, "DEFERIDO", "AST", "", None, {"nivel_anterior": "I"}))
+        self.assertIn("tipo", F(T, None, "DEFERIDO", None, "", None, {}))
+        self.assertIsNone(F(T, None, "INDEFERIDO", None, "", "ABONO_PERMANENCIA", {}))   # TS sem grupo é normal
+        self.assertIsNone(F(P, V, "INDEFERIDO", "AST", "", None, {}))                    # indeferida não tem classe nova
+        # regra (não classificação): o SIM dela ainda pode liberar
+        self.assertIsNone(F(P, V, "DEFERIDO", "AST", "", None, {"classe_anterior": "B", "classe_posterior": "B"}))
+        self.assertIsNone(F(P, H, "DEFERIDO", "AST", "", None, {"nivel_anterior": "II", "nivel_atual": "IV"}))
+
+    def test_planilha_sem_rotulo_de_vazio(self):
+        from observatorio.operacao import planilha_painel as PP
+        linha = PP._linha({"detalhe": "{}", "eixo": "TEMPO_SERVICO", "modalidade": None, "resultado": None,
+                           "numero": None, "sufixo": None, "data_publicacao": "2026-12-01", "pagina": 3,
+                           "servidor": "X", "matricula": "1", "grupo": None, "grupo_expressao": "",
+                           "subcategoria": None, "url": "", "id": "a"})
+        texto = " ".join(str(c) for c in linha).lower()
+        for proibido in ("não informado", "não lid", "outros", "pendente", "não se aplica"):
+            self.assertNotIn(proibido, texto)
+        self.assertNotIn("Não informado no Diário", " ".join(" ".join(map(str, l)) for l in PP._listas()))

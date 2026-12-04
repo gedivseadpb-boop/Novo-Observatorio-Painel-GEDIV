@@ -29,7 +29,9 @@ COLUNAS = ["Data", "Resenha", "Órgão", "Página", "Nome", "Matrícula", "Grupo
 EIXO = {C.PROGRESSAO: "Progressão", C.TEMPO: "Tempo de serviço"}
 TIPO_PROGRESSAO = {C.VERTICAL: "Progressão vertical", C.HORIZONTAL: "Progressão horizontal"}
 RESULTADO = {"DEFERIDO": "Deferido", "INDEFERIDO": "Indeferido"}
-SEM_GRUPO = "Não informado no Diário"
+# Regra permanente dela (04/12/2026): "não informado", "outros", "não lido" não existem nesta planilha nem no painel.
+# Campo que o Diário não traz (grupo e classe no tempo de serviço) ou que o robô não leu fica VAZIO; a linha sem
+# classificação completa não vai à aba Publicada e a coluna "Por que não vai" da Entrada diz o que falta.
 FORA_SEM_MOTIVO = "as leituras do Diário ainda não concordam (ou você marcou NÃO)"
 
 
@@ -43,24 +45,26 @@ def _det(texto) -> dict:
 
 def _grupo(grupo, expressao) -> str:
     g = C.grupo_efetivo(grupo, expressao or "") or ""
-    return f"{g} · {C.GRUPO_POR_CODIGO[g].nome}" if g in C.GRUPO_POR_CODIGO else SEM_GRUPO
+    return f"{g} · {C.GRUPO_POR_CODIGO[g].nome}" if g in C.GRUPO_POR_CODIGO else ""
 
 
 def _tipo(eixo, modalidade, subcategoria) -> str:
     if eixo == C.PROGRESSAO:
-        return TIPO_PROGRESSAO.get(modalidade, "Progressão (vertical ou horizontal não lido)")
+        return TIPO_PROGRESSAO.get(modalidade, "")
     s = C.SUBCATEGORIA_POR_CODIGO.get(subcategoria)
-    return s.nome if s else "Tempo de serviço (tipo não lido)"
+    return s.nome if s else ""
 
 
 def _de_para(eixo, modalidade, resultado, det: dict) -> tuple[str, str]:
     if eixo != C.PROGRESSAO or resultado != "DEFERIDO":
         return "", ""
     if modalidade == C.VERTICAL:
-        return (f"Classe {det['classe_anterior']}" if det.get("classe_anterior") else "não lida",
-                f"Classe {det['classe_posterior']}" if det.get("classe_posterior") else "não lida")
-    return (f"Nível {det['nivel_anterior']}" if det.get("nivel_anterior") else "não lido",
-            f"Nível {det['nivel_atual']}" if det.get("nivel_atual") else "não lido")
+        return (f"Classe {det['classe_anterior']}" if det.get("classe_anterior") else "",
+                f"Classe {det['classe_posterior']}" if det.get("classe_posterior") else "")
+    if modalidade != C.HORIZONTAL:
+        return "", ""
+    return (f"Nível {det['nivel_anterior']}" if det.get("nivel_anterior") else "",
+            f"Nível {det['nivel_atual']}" if det.get("nivel_atual") else "")
 
 
 def _decisoes(banco: Path) -> list[dict]:
@@ -81,10 +85,10 @@ def _linha(r: dict) -> list:
     resenha = str(r["numero"] or "")
     if r["sufixo"]:
         resenha = f"{resenha} · {str(r['sufixo']).strip(' -/')}" if resenha else str(r["sufixo"])
-    return [r["data_publicacao"] or "", resenha or "não lida", str(r["sufixo"] or "").strip(" -/"), r["pagina"],
+    return [r["data_publicacao"] or "", resenha, str(r["sufixo"] or "").strip(" -/"), r["pagina"],
             r["servidor"] or "", r["matricula"] or "", _grupo(r["grupo"], r["grupo_expressao"]),
             EIXO.get(r["eixo"], ""), _tipo(r["eixo"], r["modalidade"], r["subcategoria"]),
-            RESULTADO.get(r["resultado"], "Não informado"), de, para, str(r["url"] or "").split("#")[0], r["id"]]
+            RESULTADO.get(r["resultado"], ""), de, para, str(r["url"] or "").split("#")[0], r["id"]]
 
 
 LEIA_ME = [
@@ -111,13 +115,17 @@ LEIA_ME = [
     ["Órgão", "Setor que assinou a resenha."],
     ["Página", "Página do Diário onde está a decisão."],
     ["Nome / Matrícula", "Servidor da decisão, como está no Diário."],
-    ["Grupo", "Grupo ocupacional (lista dos grupos GEDIV). Tempo de serviço normalmente não traz grupo no Diário."],
+    ["Grupo", "Grupo ocupacional (lista dos grupos GEDIV). Tempo de serviço não traz grupo no Diário: fica vazio."],
     ["Eixo", "Progressão ou Tempo de serviço. Só estes 2 eixos entram; atos normativos, leis e portarias gerais não."],
     ["Tipo", "Progressão vertical, progressão horizontal ou o tipo de tempo de serviço."],
     ["Classe ou nível", "Vertical: classe de A a F, e vale ir de qualquer classe para outra (A→C, C→B). Horizontal: "
                         "nível de I a X, subindo 1 por vez (o GAJ tem regra própria). Indeferida não tem classe nova."],
     ["Link do Diário", "PDF oficial da edição, no site do Diário."],
     ["Código da decisão", "Identificador interno da decisão, para achar a mesma linha nas outras planilhas."],
+    ["Sem 'não informado'", "Regra sua (04/12/2026): no painel e nesta planilha não existe 'não informado', 'outros' "
+                            "nem 'não lido'. Decisão sem grupo, tipo, resultado ou classe/nível lidos não vai ao "
+                            "painel; fica na Entrada, com o motivo em 'Por que não vai'. Campo que o Diário não traz "
+                            "(grupo e classe no tempo de serviço) fica vazio."],
     ["", ""],
     ["Por que mudou", "Esta planilha substitui o painel-observatorio.csv para você conferir. Lá as colunas tinham nomes "
                       "do programa: 'actType' era o tipo de publicação (sempre RESENHA, por isso não informava nada) e "
@@ -131,7 +139,7 @@ def _listas() -> list[list]:
         "Eixo": list(EIXO.values()),
         "Tipo": list(TIPO_PROGRESSAO.values()) + [s.nome for s in C.SUBCATEGORIAS],
         "Resultado": list(RESULTADO.values()),
-        "Grupo": [f"{g.codigo} · {g.nome}" for g in C.GRUPOS] + [SEM_GRUPO + " (só tempo de serviço)"],
+        "Grupo": [f"{g.codigo} · {g.nome}" for g in C.GRUPOS],
         "Classe (vertical)": [f"Classe {c}" for c in checagem_painel.CLASSES],
         "Nível (horizontal)": [f"Nível {n}" for n in checagem_painel.NIVEIS],
     }
@@ -144,7 +152,7 @@ def _totais(publicadas: list[list]) -> list[list]:
     saida = [["Total de decisões na aba Publicada", len(publicadas)], ["", ""]]
     for titulo in ("Eixo", "Grupo", "Tipo", "Resultado", "Classe ou nível novo"):
         saida.append([titulo, "Decisões"])
-        cont = Counter(r[idx[titulo]] or "(não se aplica)" for r in publicadas)
+        cont = Counter(r[idx[titulo]] for r in publicadas if r[idx[titulo]])   # vazio não vira categoria
         saida += [[k, n] for k, n in sorted(cont.items(), key=lambda x: (-x[1], str(x[0])))]
         saida.append(["", ""])
     saida.append(["Mês", "Decisões"])

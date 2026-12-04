@@ -2,6 +2,14 @@
 
 Formato curto: contexto → decisão → consequência. Decisões novas entram no topo.
 
+## D-57 · Painel sem "não informado" nem "outros"; correção pela planilha do painel (04/12/2026)
+- **Regra permanente (palavras dela, 04/12/2026 00:23):** "eu não quero outros gráficos na planilha do dashboard com informações assim, não informado. Outros. [...] isso não existe. Se isso for para existir futuramente, a gente vai fazer um painel [...] de observação para correção dos diários. Mas isso quando a gente já verificar tudo."
+- **Decisão:** decisão sem classificação completa não vai ao painel, nem com SIM dela: progressão sem grupo da lista oficial ou sem Vertical/Horizontal; tempo de serviço sem tipo da lista oficial; resultado que não seja Deferido ou Indeferido; progressão deferida sem classe (A–F) ou nível (I–X) lidos (`checagem_painel.falta_classificacao`, aplicada em `concordancia.confirmadas`). Ela fica na aba Entrada com o motivo e volta sozinha quando a leitura achar o campo ou quando ela corrigir na planilha. Classe igual e salto de nível continuam podendo ser liberados pelo SIM dela (são regra, não falta de dado).
+- **Planilha do painel:** nenhum "não informado", "não lido", "(não se aplica)" ou grupo "Não informado no Diário". Campo que o Diário não traz (grupo e classe no tempo de serviço) fica vazio e não vira categoria nos Totais.
+- **Correção pela planilha (palavras dela, 03/12/2026 23:56):** "Eu quero conferir depois e poder mudar o dado." O que ela muda na aba Publicada vira correção guardada (`correcao_painel`), aplicada à base em toda leitura e respeitada pelo gabarito.
+- **Pendente na tela do painel (sem mexer em cabeçalho nem cores):** tirar a opção de resultado "Outro", a legenda e a aba escondidas "Outros benefícios", a linha "Grupo não informado" com zero e a nota "Outros termos em análise". Só quando ela liberar a publicação. O painel de observação para correção dos diários não é feito agora.
+- **Publicação:** continua desligada (`PUBLICAR_PAINEL = "0"`). Palavras dela, 04/12/2026 00:17: "vamos refinar [...] Vamos subir certo, porque eu não quero estar apagando incêndio."
+
 ## D-56 · Painel retido; porta de entrada com checagem pelas listas oficiais (03/12/2026)
 - **Ordem da responsável:** o painel novo fica retido até ela ver e corrigir a planilha com os números que vão para o dashboard. A nuvem continua lendo o Diário e atualizando a base, mas não envia nada ao painel (`PUBLICAR_PAINEL = "0"` em `nuvem/producao/rodar.py`). O painel no ar não muda.
 - **Proposta aceita por ela:** uma planilha só, "PAINEL - dados publicados GEDIV" (privada, no Drive dela), com as abas Publicada, Entrada, Conferir por ato, Totais, Listas oficiais e Leia-me, colunas em português e valores só das listas oficiais. Só a linha que passa na checagem (`observatorio/operacao/checagem_painel.py`) pode ir ao painel; a que não passa fica na Entrada com o motivo, sem travar as outras. SIM dela na conferência vale mais que a checagem.

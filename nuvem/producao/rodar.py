@@ -75,7 +75,10 @@ RELATORIO_FORA = "linhas-fora-do-painel-conferencia.csv"
 PLANILHA_DO_PAINEL = "PAINEL - dados publicados GEDIV.xlsx"
 # 03/12/2026, ordem dela: "vai ficar retido até eu ver essa planilha para corrigir". A leitura continua; o envio do
 # painel só volta quando ela autorizar (trocar para "1").
-PUBLICAR_PAINEL = "0"
+# 03/12/2026 23:56 BRT, palavra dela: "eu vou dizer sim mesmo sem conferir. Eu quero conferir depois e poder mudar o
+# dado." O envio volta a "1": cada leitura publica a aba Publicada, se o gabarito der erro 0. A correção dela na
+# planilha do painel volta para o painel na leitura seguinte (correcao_painel).
+PUBLICAR_PAINEL = "1"
 def _pacote_do_painel(dados: Path) -> dict:
     """Exatamente o pacote que o envio do painel mandaria (com nomes se a tela completa já foi liberada)."""
     from observatorio.nuvem import cloudflare as CF
@@ -88,14 +91,51 @@ def _pacote_do_painel(dados: Path) -> dict:
     return json.loads((dados / "exportacao" / "preliminar.json").read_text(encoding="utf-8"))
 
 
+def _baixar_do_drive(nome: str, destino: Path) -> bool:
+    """Baixa o arquivo de nome exato do Drive (só se houver um). Sem log de conteúdo."""
+    q = f"name = '{nome}' and trashed = false"
+    url = estado.API + "?" + urllib.parse.urlencode({"q": q, "fields": "files(id)", "supportsAllDrives": "true",
+                                                     "includeItemsFromAllDrives": "true"})
+    with estado._pedir(url) as r:
+        achados = json.loads(r.read()).get("files", [])
+    if len(achados) != 1:
+        return False
+    with estado._pedir(f"{estado.API}/{achados[0]['id']}?alt=media&supportsAllDrives=true") as r:
+        destino.write_bytes(r.read())
+    return True
+
+
+def _correcoes_da_planilha(dados: Path, quando: str) -> None:
+    """O que ela mudou na aba Publicada da planilha do painel vira correção guardada (e aplicada já)."""
+    from observatorio.operacao import correcao_painel
+    banco = dados / estado.BANCO
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            local = Path(tmp) / "painel.xlsx"
+            if not _baixar_do_drive(PLANILHA_DO_PAINEL, local):
+                print(f"CORRECOES_DO_PAINEL ({quando}): planilha não encontrada", flush=True)
+                return
+            r = correcao_painel.registrar(banco, local)
+        a = correcao_painel.aplicar(banco)
+        print(f"CORRECOES_DO_PAINEL ({quando}): {r['situacao']}; {r['corrigidas']} linha(s) e {r['campos']} campo(s) "
+              f"novos; {r['recusadas']} recusado(s); {a['decisoes_com_correcao']} linha(s) corrigidas no total",
+              flush=True)
+    except Exception as erro:                  # nunca impede a leitura nem a base de voltar ao Drive
+        print(f"CORRECOES_DO_PAINEL ({quando}): não lidas ({type(erro).__name__})", flush=True)
+
+
 def _subir_planilha_do_painel(dados: Path) -> dict | None:
     """Planilha PRIVADA "PAINEL - dados publicados GEDIV" (abas Publicada, Entrada, Conferir por ato, Totais, Listas
-    oficiais). No registro público saem só os números."""
-    from observatorio.operacao import planilha_painel
-    conteudo, resumo = planilha_painel.gerar(dados, _pacote_do_painel(dados))
+    oficiais, Suas correções). No registro público saem só os números. Guarda o retrato da aba Publicada para saber,
+    na leitura seguinte, o que ela mudou."""
+    from observatorio.operacao import correcao_painel, planilha_painel
+    versao, retrato = correcao_painel.nova_versao(), []
+    conteudo, resumo = planilha_painel.gerar(dados, _pacote_do_painel(dados), versao=versao, retrato=retrato)
     with tempfile.TemporaryDirectory() as tmp:
         (Path(tmp) / PLANILHA_DO_PAINEL).write_bytes(conteudo)
         feitos = _atualizar_planilhas(Path(tmp), (PLANILHA_DO_PAINEL,))
+    if feitos:
+        correcao_painel.guardar_retrato(dados / estado.BANCO, versao, retrato, planilha_painel.COLUNAS)
     return resumo if feitos else None
 
 
@@ -203,6 +243,8 @@ def principal() -> int:
         rl = releitura.baixar_lote(dados)           # um lote delas por leitura, pela porta, até a fila acabar
         print(f"RELEITURA: {rl['baixadas']} de {rl['tentadas']} edição(ões) antigas baixadas para reler; "
               f"{rl['na_fila'] - rl['baixadas']} ainda na fila", flush=True)
+        if os.environ.get("GEDIV_NUVEM_TESTE") != "1":
+            _correcoes_da_planilha(dados, "início")
         antes = _contagens(dados)
 
         from observatorio.operacao import rotina
@@ -222,6 +264,7 @@ def principal() -> int:
         print(f"LIDAS_NA_NUVEM: {encerradas} edição(ões) lidas e conferidas sem guardar o PDF", flush=True)
         planilhas = [] if os.environ.get("GEDIV_NUVEM_TESTE") == "1" else _atualizar_planilhas(painel)
         if os.environ.get("GEDIV_NUVEM_TESTE") != "1":
+            _correcoes_da_planilha(dados, "fim")      # o que ela mudou enquanto a leitura rodava
             try:
                 n = _subir_planilha_do_painel(dados)
                 print(f"PLANILHA_DO_PAINEL: {json.dumps(n) if n is not None else 'não atualizada'} "

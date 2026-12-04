@@ -222,6 +222,8 @@ def executar(dados: str | Path, *, fontes=("auniao",), dias_recuo: int = 3, reve
             etapa("reanalise", ["reanalisar", "--dados", str(pasta)])
             # 03/12/2026: o que ela conferiu vence uma releitura pior da mesma página (vazio, nome cortado, dígito a mais)
             etapa("restaurar_conferidos", ["restaurar-conferidos", "--dados", str(pasta)])
+            # 03/12/2026: o que ela mudou na planilha do painel vale por último (é a palavra mais nova dela)
+            etapa("correcoes_do_painel", ["aplicar-correcoes-painel", "--dados", str(pasta)])
             # 03/12/2026: a base oficial de conferência é a planilha mãe no Drive; a coleta só ACRESCENTA as decisões
             # novas no fim (nunca mexe no que ela preencheu, nem na OBSERVAÇÃO).
             etapa("base_de_conferencia", ["atualizar-base-conferencia", "--dados", str(pasta)])

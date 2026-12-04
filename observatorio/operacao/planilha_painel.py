@@ -89,8 +89,11 @@ def _linha(r: dict) -> list:
 
 LEIA_ME = [
     ["Aba", "O que tem"],
-    ["Publicada", "Exatamente as decisões que o painel mostraria hoje. O painel novo está RETIDO: nada é enviado até "
-                  "você liberar. O painel que está no ar não muda."],
+    ["Publicada", "Exatamente as decisões do painel. Para corrigir um dado, mude aqui mesmo (Nome, Matrícula, Grupo, "
+                  "Tipo, Resultado, Classe ou nível) e feche: na leitura seguinte (9h04 ou 14h04) o painel recebe o "
+                  "valor novo. Grupo e Tipo valem para a resenha inteira."],
+    ["Suas correções", "O que você mudou na aba Publicada e o robô guardou. Valor fora das listas oficiais aparece "
+                       "aqui com o motivo e não vai ao painel."],
     ["Entrada", "Todas as decisões dos 2 eixos lidas do Diário. A coluna 'Vai ao painel?' diz SIM ou NÃO e, quando é "
                 "NÃO, 'Por que não vai' explica."],
     ["Conferir por ato", "As decisões que ficaram fora, juntas por resenha/portaria. Resolve-se lendo o ato uma vez."],
@@ -148,7 +151,7 @@ def _totais(publicadas: list[list]) -> list[list]:
     return saida
 
 
-def gerar(dados: str | Path, pacote: dict) -> tuple[bytes, dict]:
+def gerar(dados: str | Path, pacote: dict, versao: str | None = None, retrato: list | None = None) -> tuple[bytes, dict]:
     """(conteúdo .xlsx, resumo só com números). ``pacote`` é o mesmo que o envio do painel mandaria."""
     banco = Path(dados) / "observatorio.sqlite3"
     ids_painel = {r.get("id") for r in (pacote.get("rows") or [])}
@@ -182,12 +185,26 @@ def gerar(dados: str | Path, pacote: dict) -> tuple[bytes, dict]:
             if e:
                 duplic.append([g["tipo"], e[0], e[1], e[3], e[4], e[5], e[6], e[8], e[9], e[10], e[11], e[14], e[15], i])
         duplic.append([""] * 14)
+    from . import correcao_painel as CP
+    banco_cp = Path(dados) / "observatorio.sqlite3"
+    suas = [["Código da decisão", "Coluna", "Valor guardado", "Situação"]]
+    for did, campos in sorted(CP.correcoes(banco_cp).items()):
+        for campo, valor in campos.items():
+            suas.append([did, campo, valor.split(":", 1)[-1] if campo in ("Tipo", "Classe ou nível anterior",
+                                                                         "Classe ou nível novo") else valor,
+                         "vale no painel"])
+    for momento, did, campo, valor, motivo in CP.recusadas(banco_cp):
+        suas.append([did, campo, valor, f"NÃO aplicada ({momento[:16]}): {motivo}"])
+    leia = LEIA_ME + ([["", ""], [CP.MARCA_VERSAO, versao]] if versao else [])
+    if retrato is not None:
+        retrato.extend(publicadas)
     conteudo = xlsx({
-        "Leia-me": LEIA_ME,
+        "Leia-me": leia,
         "Publicada": [COLUNAS] + publicadas,
         "Entrada": [COLUNAS + ["Vai ao painel?", "Por que não vai"]] + entrada,
         "Conferir por ato": conferir,
         "Duplicidades e republicações": duplic,
+        "Suas correções": suas,
         "Totais": _totais(publicadas),
         "Listas oficiais": _listas(),
     })

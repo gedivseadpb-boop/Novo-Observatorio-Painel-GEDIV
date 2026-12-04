@@ -117,6 +117,8 @@ def consolidar(dados, extras: list[Path] | None = None) -> dict:
         nao = [v for v in versoes if v["Resposta"] == "NAO"]
         finais.append(nao[-1] if nao else versoes[-1])
         conflitos += bool(nao) and len(nao) < len(versoes)
+    from . import correcao_painel                      # a correção dela na planilha do painel é a mais nova
+    finais = correcao_painel.ajustar_gabarito(dados / "observatorio.sqlite3", finais)
     destino = dados / "treino"
     destino.mkdir(parents=True, exist_ok=True)
     arq = destino / ARQUIVO
@@ -155,7 +157,8 @@ def _gabarito_gravado(dados) -> list[dict]:
             atual = por_id.get(l["ID_Decisao"])
             if atual is None or atual["Resposta"] != "NAO":          # basta um "Não" para valer o "Não"
                 por_id[l["ID_Decisao"]] = l
-    return list(por_id.values())
+    from . import correcao_painel                      # a correção dela na planilha do painel é a mais nova
+    return correcao_painel.ajustar_gabarito(treino.parent / "observatorio.sqlite3", list(por_id.values()))
 
 
 def _medir_gravado(dados, modo):

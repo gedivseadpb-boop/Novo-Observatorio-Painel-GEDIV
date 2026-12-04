@@ -131,7 +131,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="observatorio.operacao", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("comando", choices=["executar", "demonstracao", "publicar-snapshot-publico", "gerar-candidato-snapshot",
                                         "promover-snapshot-publico", "revogar-snapshot-publico", "backup", "verificar-backup", "restaurar",
-                                        "rotina-diaria", "exportar-csv", "exportar-preliminar", "exportar-painel", "enviar-nuvem", "exportar-publico", "descartar-pdfs", "diagnostico", "conferir-planilha", "conferir-leituras", "reanalisar", "triagem", "selecionar-treino", "diagnostico-desconhecidos", "diagnostico-painel", "lupa-leitura", "segundo-leitor", "mostrar-ato", "reler-edicoes", "tentativas", "copiar-edicao", "gerar-duvidas", "amostra-auditoria", "medir-precisao", "consolidar-gabarito", "atualizar-base-conferencia", "verificar-gabarito", "restaurar-conferidos", "baixar-base-conferencia", "subir-base-conferencia", "aprender", "completar-matriculas", "aplicar-duvidas", "variacoes-tec", "relatorio-republicacao", "ficha-treino", "abrir-treino", "gerar-revisao", "aplicar-revisao", "configurar-revisao", "agendar-windows", "prova-coleta", "validar-real", "ouro", "corpus",
+                                        "rotina-diaria", "exportar-csv", "exportar-preliminar", "exportar-painel", "enviar-nuvem", "exportar-publico", "descartar-pdfs", "diagnostico", "conferir-planilha", "conferir-leituras", "reanalisar", "triagem", "selecionar-treino", "diagnostico-desconhecidos", "diagnostico-painel", "lupa-leitura", "segundo-leitor", "mostrar-ato", "reler-edicoes", "tentativas", "copiar-edicao", "gerar-duvidas", "amostra-auditoria", "medir-precisao", "consolidar-gabarito", "atualizar-base-conferencia", "verificar-gabarito", "restaurar-conferidos", "aplicar-correcoes-painel", "baixar-base-conferencia", "subir-base-conferencia", "aprender", "completar-matriculas", "aplicar-duvidas", "variacoes-tec", "relatorio-republicacao", "ficha-treino", "abrir-treino", "gerar-revisao", "aplicar-revisao", "configurar-revisao", "agendar-windows", "prova-coleta", "validar-real", "ouro", "corpus",
                                         "sonda", "coletar-dia", "coletar-intervalo", "cobertura", "reabrir", "liberar-fonte"])
     ap.add_argument("origem", nargs="?")
     ap.add_argument("--dados", default="dados")
@@ -225,6 +225,10 @@ def main(argv=None) -> int:
         r = base_conferencia.acrescentar(a.dados, a.arquivo)
         print(json.dumps({k: v for k, v in r.items()}, ensure_ascii=False, indent=2))
         return saida.SUCESSO if r["situacao"] in ("CRIADA", "ACRESCENTADAS", "SEM_NOVIDADE") else saida.CONCLUIDO_COM_PENDENCIAS
+    if a.comando == "aplicar-correcoes-painel":
+        from . import correcao_painel
+        print(json.dumps(correcao_painel.aplicar(Path(a.dados) / "observatorio.sqlite3"), ensure_ascii=False))
+        return 0
     if a.comando == "restaurar-conferidos":
         from . import gabarito_completo
         print(json.dumps(gabarito_completo.restaurar_da_conferencia(a.dados), ensure_ascii=False))

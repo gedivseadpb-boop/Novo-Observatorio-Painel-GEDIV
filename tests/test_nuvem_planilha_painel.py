@@ -43,8 +43,9 @@ class TestPlanilhaDoPainel(unittest.TestCase):
             self.assertIn(l[7], ("Progressão", "Tempo de serviço"))
             self.assertNotIn("PLENA", " ".join(str(c) for c in l))
 
-    def test_publicacao_desligada_por_ordem_dela(self):
-        self.assertEqual(rodar.PUBLICAR_PAINEL, "0")
+    def test_publicacao_ligada_pela_palavra_dela(self):
+        # 03/12/2026 23:56 BRT: "eu vou dizer sim mesmo sem conferir. Eu quero conferir depois e poder mudar o dado."
+        self.assertEqual(rodar.PUBLICAR_PAINEL, "1")
 
 
 if __name__ == "__main__":

@@ -698,6 +698,9 @@ def confirmadas(banco_caminho: str | Path, aplicar_gabarito: bool = True) -> set
             return None
         ids, _, _ = _avaliar(con)
         aprovadas = aprovadas_na_conferencia(Path(banco_caminho).parent)
+        # 03/12/2026: linha que ela corrigiu na planilha do painel conta como conferida por ela
+        from . import correcao_painel
+        aprovadas = set(aprovadas or ()) | correcao_painel.corrigidas(banco_caminho)
         if aprovadas:
             vigentes = {r[0] for r in con.execute("SELECT id FROM decisao WHERE vigente = 1")}
             ids |= aprovadas & vigentes

@@ -1,11 +1,12 @@
-import contextlib, importlib.util, io, json, re, sqlite3, sys, tarfile, tempfile, types, urllib.parse
+import hashlib, contextlib, importlib.util, io, json, re, sqlite3, sys, tarfile, tempfile, types, urllib.parse
 from pathlib import Path
 from unittest.mock import patch
 
-FOLDER = "GEDIV | Teste isolado de reenvio | 2026-12-04"
 RUN = "gha-gediv-20261204-c7a1"
 NAMES = ("painel-observatorio.csv", "preliminar.json", "situacao-leituras.csv")
 BASE = "base-ensaio.tar.gz"
+PINS = {'painel-observatorio.csv': '2e65b785351ac3b1b0ac16d03cb22719e63b4ab6a3adfa1ab5fcbf6655b16e7e', 'preliminar.json': '2453bf4aabfd3a6038fcbf39b826bb752131841c6a36b67f857a44dce3695f71', 'situacao-leituras.csv': '552e020c133cc5a3245de018f001e8cdf2cb41c6fff0d3ca9820085a6c60a27d', 'base-ensaio.tar.gz': '6104f189eed44d3bc59a642bd4cc1edb665a9d3db52f9f40c65f6d93a3c46b12'}
+PARENT_PIN = '86ca931a0f3ce6c8031c09fa9382d9f8579798b9bf9abf0a86920116125470db'
 QUEUE = "reenvio-espelho-painel.json"
 VALID_ID = re.compile(r"[A-Za-z0-9_-]{10,120}\Z")
 HERE = Path(__file__).resolve().parent
@@ -39,15 +40,16 @@ def validate():
     def clean_id(id):
         if not VALID_ID.fullmatch(id): raise RuntimeError("identificador inválido")
         return id
-    fld=only(query(f"name = '{FOLDER}' and trashed = false and mimeType = 'application/vnd.google-apps.folder'","id,name"), "PASTA_TESTE")
-    parent=clean_id(fld["id"])
     def get(id):
         with pedir(f"{S.API}/{clean_id(id)}?alt=media&supportsAllDrives=true",tempo=25) as r: return r.read(1048577)
     ids={}
     for n in (*NAMES,BASE):
-        row=only(query(f"'{parent}' in parents and trashed = false and name = '{RUN}-{n}'","id,name,parents,capabilities(canEdit)"), "ARQUIVO_TESTE")
+        row=only(query(f"trashed = false and name = '{RUN}-{n}'","id,name,parents,capabilities(canEdit)"), "ARQUIVO_TESTE")
         id=clean_id(row["id"])
-        if row.get("parents")!=[parent]:
+        if hashlib.sha256(id.encode("ascii")).hexdigest()!=PINS[n]:
+            raise FalhaDeIsolamento("ARQUIVO_TESTE_ID_INESPERADO")
+        parents=row.get("parents") or []
+        if parents and (len(parents)!=1 or hashlib.sha256(clean_id(parents[0]).encode("ascii")).hexdigest()!=PARENT_PIN):
             raise FalhaDeIsolamento("PASTA_PAI_INESPERADA")
         if not row.get("capabilities",{}).get("canEdit"):
             raise FalhaDeIsolamento("SEM_EDICAO_NO_ARQUIVO_TESTE")
@@ -55,6 +57,7 @@ def validate():
             raise FalhaDeIsolamento("CONTEUDO_INICIAL_DIVERGENTE")
         ids[n]=id
     assert len(set(ids.values()))==4
+    print("Quatro arquivos de teste exclusivos conferidos; a publicação continua desligada.")
     def put(n, payload, mime):
         id=ids[n]
         if len(payload)>1048576: raise RuntimeError("carga de teste acima do limite")

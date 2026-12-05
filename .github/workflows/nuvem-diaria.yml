@@ -57,6 +57,7 @@ jobs:
         env:
           GOOGLE_TOKEN: ${{ steps.google.outputs.access_token }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          GEDIV_PASTA_ID: ${{ vars.GEDIV_PASTA_ID }}
           GEDIV_PORTA_URL: https://${{ vars.SUPABASE_PROJECT_REF }}.supabase.co/functions/v1/porta
         run: |
           set +e

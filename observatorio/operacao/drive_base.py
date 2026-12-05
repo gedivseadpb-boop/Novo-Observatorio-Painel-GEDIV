@@ -28,7 +28,7 @@ API = "https://www.googleapis.com/drive/v3/files"
 UPLOAD = "https://www.googleapis.com/upload/drive/v3/files"
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 # Planilha "GEDIV — 2 eixos — 01-01 a 03-12-2026 (para conferir).xlsx", na pasta 01.PROJETO DOE GEDIV.
-ID_PADRAO = "1FjYtXZ7p4fXtrmVngtulgondlyWJZhYM"
+ID_PADRAO = os.environ.get("GEDIV_BASE_CONFERENCIA_ID", "")
 COPIA = "base-conferencia-drive.xlsx"
 _CONTROLE = ".base-conferencia-drive.json"
 NOME_REGRAS = os.environ.get("GEDIV_REGRAS_NOME") or "regras-aprendidas.xlsx"   # outro nome só no teste da nuvem

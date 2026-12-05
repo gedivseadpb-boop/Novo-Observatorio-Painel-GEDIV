@@ -148,7 +148,7 @@ def aplicar(destino: Path, fonte: Path) -> dict:
 
 # ---------------------------------------------------------------- na rotina (uma vez só)
 # v2 = "GEDIV-2-eixos-01-01-a-03-12-2026-v2.xlsx" na pasta 01.PROJETO DOE GEDIV (só lida, nunca regravada)
-ID_V2 = "1V9Oa810nH8uCIy9y_zMnk6fOmkUczKsB"
+ID_V2 = os.environ.get("GEDIV_PLANILHA_V2_ID", "")
 PASTA = "ajustes"          # fora de revisao/, para a v2 nunca ser lida como gabarito
 FEITO = "matriculas-v2.feito"
 

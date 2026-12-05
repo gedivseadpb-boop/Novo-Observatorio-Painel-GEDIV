@@ -52,7 +52,9 @@ def _pedir(url: str, *, metodo: str = "GET", dados: bytes | None = None, cabecal
 
 
 def localizar() -> dict:
-    q = f"name = '{NOME_NO_DRIVE}' and trashed = false"
+    pasta_id = (os.environ.get("GEDIV_PASTA_ID") or "").strip()
+    filtro_pasta = f" and '{pasta_id}' in parents" if pasta_id else ""
+    q = f"name = '{NOME_NO_DRIVE}' and trashed = false{filtro_pasta}"
     url = API + "?" + urllib.parse.urlencode({"q": q, "fields": "files(id,version,size,md5Checksum)",
                                               "supportsAllDrives": "true", "includeItemsFromAllDrives": "true"})
     with _pedir(url) as r:

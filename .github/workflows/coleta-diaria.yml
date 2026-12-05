@@ -11,13 +11,9 @@ name: Coleta diária do DOE-PB
 #   Bancos, PDFs e backups nunca entram no Git nem em artefatos do GitHub.
 # - Falha de acesso à fonte deixa o workflow vermelho: o GitHub avisa o responsável por e-mail.
 on:
-  schedule:
-    - cron: "4 12 * * *"   # 09:04 America/Sao_Paulo (UTC-3)
-    - cron: "4 17 * * *"   # 14:04 America/Sao_Paulo (UTC-3)
+  # Agendamento legado desativado (05/12/2026): a leitura 2x/dia roda via nuvem-diaria.yml (porta Supabase SP).
+  # Mantido apenas disparo manual para eventual runner próprio da SEAD.
   workflow_dispatch:
-  push:
-    paths:
-      - ".github/workflows/coleta-diaria.yml"
 
 permissions:
   contents: read

@@ -1,5 +1,13 @@
 # Checkpoint — último estado verificado
 
+## Homologação v5 — 05/12/2026 (em andamento)
+
+- Base `b0d89b985f2f252526cae0f8d09c45cedf148192`; branch de homologação `homologacao/erro0-v5-20261205`. Patch com SHA-256 `3c607b36a4f619c7e9d9ff88b17f4e1156442f085da17dd5029b8b14ae2c82cd` aplicado após a remoção solicitada dos artefatos legados. Exemplos de nomes e matrículas foram substituídos por dados explicitamente fictícios antes da publicação da branch.
+- Testes solicitados: 128 executados, 119 aprovados e 9 pulados; os testes reais dos módulos novos dependem de PDFs ausentes em caminhos fixos de outro ambiente. Suíte Python completa: 1.175 testes, 28 pulados e nenhuma falha com `NODE_OPTIONS=--test-reporter=tap`; sem essa opção há uma falha por diferença de formato na saída do Node 24. Após a troca dos exemplos, os testes afetados passaram (14 executados, 1 pulado). `npm test`: 12 aprovados e 2 falhas já existentes em `claude/nuvem`; o layout aprovado e os testes JS não foram alterados. A responsável autorizou excepcionalmente o commit e o push da branch com essas falhas.
+- `PUBLICAR_PAINEL` permanece `"0"`. Sem teste em nuvem: o workflow fixa o checkout em `claude/nuvem` e sua rotina pode regravar a base e planilhas reais. Falta um ensaio comprovadamente isolado; o workflow passa `GEDIV_PASTA_ID` da variável do repositório, mas a consulta às variáveis e segredos da Actions retornou 403 e sua configuração não foi verificada.
+- O gatilho `push` da coleta legada foi removido da branch de homologação, pois poderia iniciar uma coleta ao enviar a branch; somente o disparo manual permanece. A pasta principal no Drive já apresentava acesso restrito e permissão direta para o robô na consulta; nenhuma permissão foi alterada.
+- Os módulos de leitura espacial, regras STE100 e fila nova ainda não foram identificados na rotina principal. Não há placar real antes/depois nem fila atualizada comprovados. Não houve merge, publicação ou disparo do workflow.
+
 **Data:** 30/11/2026 (BRT) · **Branch:** `claude/loving-goldberg-j5zhoj` (branch padrão do repositório) · **Release:** [`v1.0.0`](https://github.com/gedivseadpb-boop/Novo-Observatorio-Painel-GEDIV/releases/tag/v1.0.0) no commit `ea07564`
 
 ## Estado de fim do dia (30/11/2026) — resumo em `docs/RESUMO_FIM_DO_DIA_2026-11-30.md`

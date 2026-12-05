@@ -573,10 +573,22 @@ def _pagina_com_ocr_esgotado(numero: int, pagina) -> dict:
 
 def ler_arquivo(caminho: str | Path) -> dict:
     import pdfplumber  # importado aqui para que a coleta funcione sem esta biblioteca
+    from . import glifos_tounicode
+
+    # Caso 002: injeta CMaps /ToUnicode em cópia em memória somente quando houver fontes Type 3
+    # sem /ToUnicode (custo zero nos demais PDFs; nunca altera o arquivo original em disco).
+    fonte_pdf: str | object = str(caminho)
+    tounicode_reparadas: dict[int, int] = {}
+    try:
+        buf_reparado, tounicode_reparadas = glifos_tounicode.reparar_pdf_tounicode_em_memoria(caminho)
+        if buf_reparado is not None:
+            fonte_pdf = buf_reparado
+    except Exception:
+        tounicode_reparadas = {}
 
     paginas = []
     ocr.iniciar_arquivo()
-    with pdfplumber.open(str(caminho)) as documento:
+    with pdfplumber.open(fonte_pdf) as documento:
         for numero, pagina in enumerate(documento.pages, start=1):
             ocr.iniciar_pagina()
             try:
@@ -591,7 +603,7 @@ def ler_arquivo(caminho: str | Path) -> dict:
     if not paginas:
         raise ValueError("o documento não tem páginas")
     numero_edicao, data_edicao = identificar_edicao(paginas[0]["texto"])
-    return {"paginas": paginas, "numero_edicao": numero_edicao, "data_edicao": data_edicao}
+    return {"paginas": paginas, "numero_edicao": numero_edicao, "data_edicao": data_edicao, "tounicode_reparadas": tounicode_reparadas}
 
 
 def conferir_com_a_origem(resultado: dict, origens) -> list[str]:

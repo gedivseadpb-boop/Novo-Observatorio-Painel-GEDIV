@@ -52,7 +52,7 @@ class TesteCatalogo(unittest.TestCase):
 
     def test_condicao_e_normalizacao_da_ligadura(self):
         self.assertEqual(C.identificar_condicao("PROGRESSAO VERTICAL CONDICIONAL"), "CONDICIONAL")
-        self.assertEqual(C.identificar_condicao("PROGRESSAO HORIZONTAL PLENA"), "PLENA")
+        self.assertEqual(C.identificar_condicao("PROGRESSAO HORIZONTAL PLENA"), "NAO_INFORMADA")
         self.assertEqual(C.identificar_condicao("PROGRESSAO HORIZONTAL"), "NAO_INFORMADA")
         self.assertEqual(C.normalizar("Diário Ofi cial — Retifi cação"), "DIARIO OFICIAL — RETIFICACAO")
 

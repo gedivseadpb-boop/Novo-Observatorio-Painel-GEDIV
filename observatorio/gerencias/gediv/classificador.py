@@ -40,11 +40,19 @@ MARCA_AMBIGUA = "[LINHA DE TABELA SEM ATRIBUICAO SEGURA]"   # pagina.MARCA_AMBIG
 PAT_EXPEDIENTE = re.compile(r"EXPEDIENTE(?:\s+DO\s+DIA)?\s*:?\s*(\d{2})[-/.](\d{2})[-/.](20\d{2})")
 # Etapa 05.3.5: o "E" de "DIREITOS E VANTAGENS" pode faltar na leitura por OCR (letra isolada); a expressão continua
 # sendo a da GEDIV e, sobretudo, NÃO pode ser tomada por "outra gerência" (resenha 578/2026, DOE de 07/11/2026).
-PAT_GEDIV = re.compile(r"GER(?:ENCIA|\.)\s+EXEC(?:UTIVA|\.)\s+(?:D[EA]\s+)?CONC(?:ESSAO|\.)?\s*(?:D[EA]\s+)?"
-                       r"DIREITOS\s+(?:E\s+)?VANTAGENS|\bGEDIV\b")
-PAT_OUTRA_GERENCIA = re.compile(r"GER(?:ENCIA|\.)\s+(?:EXECUTIVA|EXEC\.|OPERACIONAL|OPER\.)\s+(?!.{0,40}DIREITOS\s+(?:E\s+)?VANTAGENS)")
+PAT_GEDIV = re.compile(
+    r"GER(?:ENCIA|EN\.?|\.)?\s+EXEC(?:UTIVA|\.)?\s+(?:D[EA]\s+)?CONC(?:ESSAO|ESS\.?|\.)?\s*(?:D[EA]\s+)?"
+    r"DIREITOS\s+(?:E\s+)?VANTAGENS|\bGEDIV\b"
+)
+PAT_OUTRA_GERENCIA = re.compile(
+    r"GER(?:ENCIA|EN\.?|\.)?\s+(?:EXECUTIVA|EXEC\.?|OPERACIONAL|OPER\.?)\s+"
+    r"(?!.{0,45}DIREITOS\s+(?:E\s+)?VANTAGENS)"
+)
 PAT_DEREH = re.compile(r"\bDEREH\b|DIRETORI?A?\s+EXECUTIV[OA]\s+DE\s+RECURSOS\s+HUMANOS")
-PAT_CABECALHO_UNIDADE = re.compile(r"^(?:SECRETARIA\s+DE\s+ESTADO|DIRETORIA\s+EXECUTIVA|GER(?:ENCIA|\.)\s+(?:EXEC|OPER)|GOVERNO\s+DO\s+ESTADO)")
+PAT_CABECALHO_UNIDADE = re.compile(
+    r"^(?:SECRETARIA\s+DE\s+ESTADO|DIRETORIA\s+EXECUTIVA|"
+    r"GER(?:ENCIA|EN\.?|\.)?\s+(?:EXEC|OPER)|GOVERNO\s+DO\s+ESTADO)"
+)
 PAT_OUTRA_SECRETARIA = re.compile(
     r"^(?:O\s+)?SECRETARI[AO]\s+DE\s+ESTADO\s+D[AEO]S?\s+(?!ADMINISTRACAO\b)"
     r"|^(?:CASA\s+CIVIL|PROCURADORIA\s+GERAL|CONTROLADORIA\s+GERAL|DEFENSORIA\s+PUBLICA"
@@ -596,6 +604,15 @@ def _evolucao(cauda: str, eixo, modalidade, subcategoria) -> tuple[str, dict]:
     campos distintos, com o valor como publicado; formato trocado (nível numa vertical, classe numa horizontal),
     salto ou regressão geram observação, nunca conversão."""
     cauda = re.sub(r"\s+", " ", re.sub(r"[$%*|¦│┃\[\]!]+", " ", cauda)).strip()
+    cauda = re.sub(
+        r"(?:\bCLASS(?:E|\.)?\s*)?\bANT(?:ERIOR|\.)?\s*(?:/\s*)?(?:CLASS(?:E|\.)?\s*)?ATUAL\b"
+        r"|\bCLASS(?:E|\.)?\s*ANT(?:ERIOR|\.)?(?=\s|$|/)"
+        r"|\bCLASS(?:E|\.)?\s*ATUAL\b",
+        " ",
+        cauda,
+        flags=re.IGNORECASE,
+    )
+    cauda = re.sub(r"\s+", " ", cauda).strip()
     if eixo == C.PROGRESSAO:
         classes = PAT_CLASSES.search(cauda)
         niveis = PAT_NIVEIS_NUMERADOS.search(cauda) or PAT_NIVEIS_ROMANOS.search(cauda)

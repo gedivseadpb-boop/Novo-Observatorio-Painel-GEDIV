@@ -507,7 +507,7 @@ def identificar_subcategoria(preambulo_normalizado: str, compacto: bool = False)
 def identificar_condicao(preambulo_normalizado: str) -> str:
     if re.search(r"\bCONDICIONAL\b|\bSOB\s+CONDICAO\b", preambulo_normalizado):
         return "CONDICIONAL"
-    return "PLENA" if re.search(r"\bPLENA\b", preambulo_normalizado) else "NAO_INFORMADA"
+    return "NAO_INFORMADA"
 
 
 def como_dicionario() -> dict:

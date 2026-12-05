@@ -40,9 +40,9 @@ DEREH = re.compile(r"\bDEREH?\b|DIRETORIA EXECUTIVA DE RECURSOS HUMANOS|DIRETOR 
 # palavras embaralhadas pela leitura ("GERENCIA EXECUTIVA CONC. DIREITOS VANTAGENS DE DE E") e a sigla.
 GEDIV = re.compile(
     r"\bGEDIV\b"
-    r"|GER[EÊ]?NCIA\.? EXEC(?:UTIVA|\.)? (?:DE )?(?:CONC(?:ESS[AÃ]O|\.)?|CONCESS) ?(?:DE )?DIREITOS (?:E )?VANTAGENS"
-    r"|GERENCIA EXECUTIVA CONC\.? DIREITOS VANTAGENS"
-    r"|(?:CONC(?:ESSAO|\.)|CONCESS)\.? DE DIREITOS E VANTAGENS")
+    r"|GER(?:[EÊ]?NCIA|EN\.?|\.)?\s+EXEC(?:UTIVA|\.)?\s+(?:D[EA]\s+)?(?:CONC(?:ESS[AÃ]O|ESS\.?|\.)?)\s*(?:D[EA]\s+)?DIREITOS\s+(?:E\s+)?VANTAGENS"
+    r"|GER(?:ENCIA|EN\.?|\.)?\s+EXEC(?:UTIVA|\.)?\s+CONC\.?\s+DIREITOS\s+VANTAGENS"
+    r"|(?:CONC(?:ESSAO|\.)|CONCESS)\.?\s+DE\s+DIREITOS\s+(?:E\s+)?VANTAGENS")
 RESENHA = re.compile(r"RESENHA\s*N?[O°º.]*\s*:?\s*(\d{1,4})\s*/\s*(\d{4})")
 CARIMBO = re.compile(r"PUBLIQUE-?\s?SE|REPUBLICAD[OA]|REPUBLIQUE-?SE|CUMPRA-?SE")
 

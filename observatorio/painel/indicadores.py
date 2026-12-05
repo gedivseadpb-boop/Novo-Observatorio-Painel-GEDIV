@@ -278,15 +278,15 @@ def classificar_nivel_vertical(linha: dict) -> dict:
 
 
 def _chave_grupo(linha: dict) -> str:
-    """Chave de agrupamento que preserva a separação normativa de expressões sem grupo homologado (TEC. ADM, STF)."""
+    """Chave de agrupamento canônica (TEC. ADM unificado em AST e STF em SFT; sem rótulos PENDENTE:*)."""
     efetivo = C.grupo_efetivo(linha.get("grupo"), linha.get("grupo_expressao"))   # D-53
     if efetivo:
         return efetivo
     exp = str(linha.get("grupo_expressao") or "").strip().upper()
-    if re.search(r"\bTEC\.?\s*ADM\b", exp):
-        return "PENDENTE:TEC. ADM"
+    if re.search(r"\bTEC\.?\s*ADM\b|TECNICO\s+ADM", exp):
+        return "AST"
     if re.search(r"\bSTF\b", exp):
-        return "PENDENTE:STF"
+        return "SFT"
     return "NAO_INFORMADO"
 
 
@@ -1001,7 +1001,7 @@ def _aplicar_protecao_publica(
         "PENDENTE:STF": "STF · expressão pendente de confirmação (SFT)",
     }
     por_grupo_det = _montar_grupos(
-        [(ch, [l for l in prog if _chave_grupo(l) == ch]) for ch in [g.codigo for g in C.GRUPOS] + ["PENDENTE:TEC. ADM", "PENDENTE:STF", "NAO_INFORMADO"]],
+        [(ch, [l for l in prog if _chave_grupo(l) == ch]) for ch in [g.codigo for g in C.GRUPOS] + ["NAO_INFORMADO"]],
         lambda chave: {
             "chave": chave,
             "grupo": chave if chave in C.GRUPO_POR_CODIGO else None,
@@ -1760,7 +1760,7 @@ def _painel(banco: Banco, bruto: dict | None, perfil: str, *, proteger_publico: 
              "horizontal": sum(l["modalidade"] == C.HORIZONTAL for l in linhas),
              "vertical": sum(l["modalidade"] == C.VERTICAL for l in linhas),
              **conta(linhas)}
-            for chave in [g.codigo for g in C.GRUPOS] + ["PENDENTE:TEC. ADM", "PENDENTE:STF", "NAO_INFORMADO"]
+            for chave in [g.codigo for g in C.GRUPOS] + ["NAO_INFORMADO"]
             for linhas in [[l for l in prog if _chave_grupo(l) == chave]] if linhas
         ],
         "por_nivel_vertical": niveis_lista,

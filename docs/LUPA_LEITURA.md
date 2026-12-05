@@ -4,9 +4,11 @@ Pedido da responsável: o robô se confere sozinho, sem revisão humana. A lupa 
 aceita uma decisão quando tudo fecha.
 
 ## O que a lupa confere
-- **Hierarquia:** Secretaria de Estado da Administração > DEREH > GEDIV (Gerência Executiva de Concessão de Direitos e
-  Vantagens) > Resenha nº/ano > expediente > tabela > carimbo (PUBLIQUE-SE / REPUBLICADO). Variantes da GEDIV lidas no
-  Diário: "CONC.", "CONCESSÃO", sem o "E", palavras embaralhadas pela leitura e a sigla.
+- **Hierarquia:** Secretaria de Estado da Administração (SEAD) > DEREH (Diretoria Executiva de Recursos Humanos) > GEDIV
+  (Gerência Executiva de Concessão de Direitos e Vantagens) > Resenha nº/ano > expediente > tabela > carimbo
+  (PUBLIQUE-SE / REPUBLICADO). Sem vínculo pelo GS (atos apenas com GS, sem DEREH e sem GEDIV, ficam fora). Variantes
+  da GEDIV lidas no Diário: "GERÊNCIA", "GEREN.", "GEREN", "GER.", "GER", "EXECUTIVA", "EXEC.", "EXEC", "CONCESSÃO",
+  "CONCESS.", "CONCESS", "CONC.", "CONC", "DIREITOS E VANTAGENS" ou sem o "E", palavras embaralhadas pela leitura e a sigla.
 - **Abono de Permanência** pode vir só com o cabeçalho da DEREH: o dado é da GEDIV (Tempo de Serviço).
 - **Vacância** é dado da DEREH e não entra (39 resenhas no banco de teste, todas fora; nenhuma contada).
 - **Colunas por modelo:** Progressão vertical e horizontal (classes A–J, níveis I–XII, "NÍVEL 2 NÍVEL 3" da Polícia

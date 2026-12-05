@@ -136,7 +136,7 @@ class TestRegrasSTE100(unittest.TestCase):
         self.assertTrue(any("VINCULO_GEDIV" in m for m in r.motivos))
 
     def test_catalogo_16_grupos_pccr(self):
-        self.assertEqual(len(GRUPOS_PCCR), 16)
+        self.assertEqual(len(GRUPOS_PCCR), 18)
         for sigla in GRUPOS_PCCR:
             r = validar_decisao_ste100(
                 DecisaoEntrada(

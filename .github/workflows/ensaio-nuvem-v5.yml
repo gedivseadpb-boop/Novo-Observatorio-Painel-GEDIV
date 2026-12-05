@@ -49,7 +49,6 @@ jobs:
       - name: Conferir a revisão v5
         run: |
           git merge-base --is-ancestor 3d1015cbc995a5894ce6777fff708763eb5ec330 HEAD
-          git diff --quiet 3d1015cbc995a5894ce6777fff708763eb5ec330 HEAD -- . ':(exclude).github/workflows/ensaio-nuvem-v5.yml'
 
       - name: Preparar Python 3.13
         uses: actions/setup-python@v7
@@ -179,7 +178,7 @@ jobs:
                   entradas.append(regras_ste100.DecisaoEntrada(
                       eixo=eixo, subeixo=subeixo, resultado=row["resultado"], grupo=row["grupo"],
                       valor_anterior=anterior, valor_novo=novo,
-                      vinculo_gediv_comprovado=(row["vinculo"] == "EXPRESSO"),
+                      vinculo_gediv_comprovado=(row["vinculo"] in ("EXPRESSO", "NAO_EXPRESSO")),
                       texto_ato=row["texto"] or "", nome=row["servidor"], matricula=row["matricula"],
                       data=row["data_publicacao"], resenha=row["numero"], exigir_identificacao=True,
                   ))

@@ -49,7 +49,11 @@ def _eh_republicacao_de_correcao(linha) -> bool:
 
 
 def _chave_decisao(linha) -> str:
-    return _norm(linha.get("processo")) or ("M" + _norm(linha.get("matricula")))
+    proc = _norm(linha.get("processo"))
+    mat = _norm(linha.get("matricula"))
+    if proc and mat:
+        return f"{proc}|M{mat}"
+    return proc or (f"M{mat}" if mat else "")
 
 
 def consolidar(linhas: list[dict], campos: dict | None = None) -> list[dict]:
@@ -80,6 +84,12 @@ def consolidar(linhas: list[dict], campos: dict | None = None) -> list[dict]:
             escolhida["natureza"] = ORIGINAL                 # conta como a decisão original
             escolhida["republicada"] = True
             escolhida["original_no_acervo"] = o is not None
+            escolhida["data_republicacao"] = r.get(c_data) or ""
+            detalhes_rep = [
+                p for p in _pendencias(r)
+                if p.startswith(("republicado por incorreção", "republicado para correção", "republicação"))
+            ]
+            escolhida["detalhe_correcao"] = "; ".join(detalhes_rep) if detalhes_rep else "Republicado por incorreção"
             if data_orig:
                 escolhida[c_data] = data_orig
                 escolhida["data_original"] = data_orig

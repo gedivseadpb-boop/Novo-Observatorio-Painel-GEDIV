@@ -6,7 +6,7 @@ Versão: 1.0 | Data: 05/12/2026 | Estilo: Linguagem Técnica Controlada (inspira
 
 ## 1. Objetivo e Escopo
 1. Leia exclusivamente publicações do Diário Oficial do Estado da Paraíba (A União), edições regulares e suplementos.
-2. Extraia somente atos administrativos vinculados à cadeia **SEAD → DEREH → GEDIV**.
+2. Extraia somente atos administrativos vinculados à cadeia **Secretaria de Estado da Administração (SEAD) → DEREH → GEDIV** (sem vínculo pelo `GS`; aceitando variações da GEDIV como `GEREN`, `GEREN.`, `GER`, `GER.`, `EXEC`, `EXEC.`, `CONC`, `CONC.`, `CONCESS`, `CONCESSÃO` e com ou sem o `E` em `DIREITOS E VANTAGENS`).
 3. Nunca altere arquivos, repositórios ou configurações do site do PCCR da Paraíba.
 4. Nunca publique dados sem autorização expressa da responsável.
 

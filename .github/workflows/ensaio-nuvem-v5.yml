@@ -1,0 +1,323 @@
+name: Ensaio em nuvem v5 (extração DOE-PB + leitura Erro 0)
+
+# Ensaio manual e isolado: sem Drive, publicação ou credenciais da Cloudflare.
+# PDFs, base temporária e dados individuais nunca são enviados como artefatos ou a logs.
+on:
+  workflow_dispatch:
+    inputs:
+      inicio:
+        description: Data inicial (AAAA-MM-DD)
+        required: true
+        default: "2026-01-06"
+        type: string
+      fim:
+        description: Data final (AAAA-MM-DD)
+        required: true
+        default: "2026-01-16"
+        type: string
+      limite:
+        description: Máximo de edições (1 a 15)
+        required: true
+        default: "5"
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: observatorio-ensaio-v5
+  cancel-in-progress: false
+
+jobs:
+  ensaio:
+    name: Extração e leitura v5 isoladas
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      PYTHONIOENCODING: utf-8
+      TZ: America/Sao_Paulo
+      GEDIV_PUBLICAR_PAINEL: "0"
+    steps:
+      - name: Baixar código da branch de homologação v5
+        uses: actions/checkout@v7
+        with:
+          ref: homologacao/erro0-v5-20261205
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Conferir a revisão v5
+        run: |
+          git merge-base --is-ancestor 3d1015cbc995a5894ce6777fff708763eb5ec330 HEAD
+          git diff --quiet 3d1015cbc995a5894ce6777fff708763eb5ec330 HEAD -- . ':(exclude).github/workflows/ensaio-nuvem-v5.yml'
+
+      - name: Preparar Python 3.13
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Instalar Tesseract em português
+        run: sudo apt-get update -q && sudo apt-get install -y -q tesseract-ocr tesseract-ocr-por
+
+      - name: Instalar dependências do Observatório
+        run: python -m pip install -q -r requirements.txt
+
+      - name: Executar ensaio em diretório temporário
+        timeout-minutes: 50
+        env:
+          GEDIV_PORTA_URL: https://${{ vars.SUPABASE_PROJECT_REF }}.supabase.co/functions/v1/porta
+          ENSAIO_INICIO: ${{ inputs.inicio }}
+          ENSAIO_FIM: ${{ inputs.fim }}
+          ENSAIO_LIMITE: ${{ inputs.limite }}
+        run: |
+          # A biblioteca de leitura e o CLI podem escrever conteúdo sensível em stdout/stderr.
+          # Todo o processamento é silenciado; só o placar validado abaixo chega ao log público.
+          set +e
+          python - <<'PY' > /dev/null 2>&1
+          import json
+          import os
+          import re
+          import sqlite3
+          import sys
+          import tempfile
+          from collections import Counter
+          from contextlib import closing
+          from datetime import date
+          from pathlib import Path
+
+          pasta = Path(os.environ["RUNNER_TEMP"]).resolve() / "ensaio_gediv_v5"
+          fase = "INICIALIZACAO"
+          try:
+              pasta.mkdir(mode=0o700, exist_ok=False)
+              temporarios = pasta / "tmp"
+              temporarios.mkdir(mode=0o700)
+              os.environ["TMPDIR"] = str(temporarios)
+              tempfile.tempdir = str(temporarios)
+              if os.environ.get("GEDIV_PUBLICAR_PAINEL") != "0":
+                  raise RuntimeError("publicação não retida")
+              fase = "PORTA"
+              porta = os.environ.get("GEDIV_PORTA_URL", "")
+              if not re.fullmatch(r"https://[a-z0-9-]+\.supabase\.co/functions/v1/porta", porta):
+                  raise ValueError("porta não configurada")
+              fase = "PARAMETROS"
+              inicio = date.fromisoformat(os.environ["ENSAIO_INICIO"])
+              fim = date.fromisoformat(os.environ["ENSAIO_FIM"])
+              limite = int(os.environ["ENSAIO_LIMITE"])
+              if fim < inicio or (fim - inicio).days >= 31 or not 1 <= limite <= 15:
+                  raise ValueError("parâmetros fora do limite")
+
+              from observatorio.gerencias.gediv import catalogo
+              from observatorio.leitura import glifos_tounicode, regras_ste100
+              from observatorio.operacao.__main__ import main as operacao_main
+
+              fase = "COLETA"
+              rc_coleta = int(operacao_main([
+                  "coletar-intervalo", "--fonte", "auniao",
+                  "--inicio", inicio.isoformat(), "--fim", fim.isoformat(),
+                  "--limite", str(limite), "--dados", str(pasta),
+              ]))
+              banco_path = pasta / "observatorio.sqlite3"
+              if not banco_path.is_file():
+                  raise RuntimeError("base temporária ausente")
+
+              fase = "TOUNICODE"
+              acervo = pasta / "acervo"
+              pdfs = sorted(acervo.rglob("*.pdf")) if acervo.is_dir() else []
+              if len(pdfs) > limite:
+                  raise RuntimeError("limite de PDFs ultrapassado")
+              pdfs_reparados = paginas_reparadas = fontes_reparadas = erros_reparo = 0
+              for pdf in pdfs:
+                  try:
+                      _buffer, estatisticas = glifos_tounicode.reparar_pdf_tounicode_em_memoria(pdf)
+                      if not isinstance(estatisticas, dict) or any(
+                          type(n) is not int or n < 1 for n in estatisticas.values()
+                      ):
+                          raise ValueError("estatística inválida")
+                      if estatisticas:
+                          pdfs_reparados += 1
+                          paginas_reparadas += len(estatisticas)
+                          fontes_reparadas += sum(estatisticas.values())
+                  except Exception:
+                      erros_reparo += 1
+
+              fase = "LEITURA"
+              rc_leitura = int(operacao_main(["executar", "--dados", str(pasta)]))
+
+              fase = "PLACAR"
+              with closing(sqlite3.connect(f"file:{banco_path.as_posix()}?mode=ro", uri=True)) as con:
+                  con.row_factory = sqlite3.Row
+                  edicoes = int(con.execute(
+                      "SELECT COUNT(*) FROM publicacao WHERE estado = 'BAIXADA'"
+                  ).fetchone()[0])
+                  paginas = int(con.execute("SELECT COUNT(*) FROM pagina").fetchone()[0])
+                  atos = int(con.execute("SELECT COUNT(*) FROM ato WHERE gerencia = 'GEDIV'").fetchone()[0])
+                  rows = con.execute("""
+                      SELECT d.servidor, d.matricula, d.detalhe,
+                             COALESCE(d.resultado, a.resultado) AS resultado,
+                             a.eixo, a.modalidade, a.grupo, a.subcategoria, a.numero,
+                             a.data_publicacao, a.vinculo, a.texto
+                      FROM decisao d JOIN ato a ON a.id = d.ato_id
+                      WHERE d.vigente = 1 AND a.gerencia = 'GEDIV'
+                  """).fetchall()
+              if edicoes > limite:
+                  raise RuntimeError("limite de edições ultrapassado")
+
+              entradas = []
+              for row in rows:
+                  # O banco guarda códigos do catálogo e detalhe em JSON, não rótulos nem texto livre.
+                  eixo = catalogo.EIXOS.get(row["eixo"], row["eixo"])
+                  sub = catalogo.SUBCATEGORIA_POR_CODIGO.get(row["subcategoria"])
+                  subeixo = catalogo.MODALIDADES.get(row["modalidade"], row["modalidade"]) or (sub.nome if sub else None)
+                  try:
+                      detalhe = json.loads(row["detalhe"] or "{}")
+                  except (TypeError, ValueError):
+                      detalhe = {}
+                  if not isinstance(detalhe, dict):
+                      detalhe = {}
+                  anterior = detalhe.get("classe_anterior") or detalhe.get("nivel_anterior")
+                  novo = detalhe.get("classe_posterior") or detalhe.get("nivel_atual")
+                  entradas.append(regras_ste100.DecisaoEntrada(
+                      eixo=eixo, subeixo=subeixo, resultado=row["resultado"], grupo=row["grupo"],
+                      valor_anterior=anterior, valor_novo=novo,
+                      vinculo_gediv_comprovado=(row["vinculo"] == "EXPRESSO"),
+                      texto_ato=row["texto"] or "", nome=row["servidor"], matricula=row["matricula"],
+                      data=row["data_publicacao"], resenha=row["numero"], exigir_identificacao=True,
+                  ))
+
+              aprovadas, bloqueadas = regras_ste100.validar_lote_painel_ste100(entradas)
+              codigos_permitidos = {
+                  "FORA_ESCOPO_GEDIV", "VINCULO_GEDIV_NAO_COMPROVADO", "NOME_AUSENTE",
+                  "MATRICULA_COLADA_NO_NOME", "ORGAO_OU_SECRETARIA_NO_NOME", "MATRICULA_AUSENTE",
+                  "EIXO_INVALIDO_OU_AUSENTE", "SUBEIXO_OU_MODALIDADE_FORA_CATALOGO",
+                  "RESULTADO_INVALIDO_OU_AUSENTE", "GRUPO_PCCR_AUSENTE_OU_NAO_HOMOLOGADO",
+                  "TROCA_CLASSE_POR_NIVEL_ANTERIOR", "TROCA_CLASSE_POR_NIVEL_NOVO",
+                  "CLASSE_ANTERIOR_NAO_LIDA_A_F", "CLASSE_NOVA_NAO_LIDA_A_F",
+                  "TROCA_NIVEL_POR_CLASSE_ANTERIOR", "TROCA_NIVEL_POR_CLASSE_NOVA",
+                  "NIVEL_ANTERIOR_NAO_LIDO_I_X", "NIVEL_NOVO_NAO_LIDO_I_X",
+                  "DUPLICATA_EXATA_MESMA_RESENHA", "OUTRO",
+              }
+              motivos = Counter()
+              retidas = excluidas = 0
+              for _entrada, avaliacao in bloqueadas:
+                  if avaliacao.status == "RETER":
+                      retidas += 1
+                  elif avaliacao.status == "EXCLUIR":
+                      excluidas += 1
+                  else:
+                      raise ValueError("estado de validação inesperado")
+                  for motivo in avaliacao.motivos or ["OUTRO"]:
+                      codigo = str(motivo).split(":", 1)[0]
+                      motivos[codigo if codigo in codigos_permitidos else "OUTRO"] += 1
+
+              resumo = {
+                  "edicoes_baixadas": edicoes,
+                  "paginas_lidas": paginas,
+                  "pdfs_analisados_tounicode": len(pdfs),
+                  "pdfs_reparo_tounicode": pdfs_reparados,
+                  "paginas_reparo_tounicode": paginas_reparadas,
+                  "fontes_reparo_tounicode": fontes_reparadas,
+                  "erros_reparo_tounicode": erros_reparo,
+                  "atos_detectados": atos,
+                  "decisoes_extraidas": len(rows),
+                  "aprovadas_v5_ok": len(aprovadas),
+                  "retidas_v5_fila": retidas,
+                  "excluidas_fora_escopo": excluidas,
+                  "codigo_coleta": rc_coleta,
+                  "codigo_leitura": rc_leitura,
+                  "motivos_retencao": dict(motivos),
+              }
+              (pasta / "placar-agregado.json").write_text(json.dumps(resumo, ensure_ascii=True), encoding="utf-8")
+              if rc_coleta not in (0, 3) or rc_leitura not in (0, 3) or not edicoes or erros_reparo:
+                  sys.exit(1)
+          except Exception as erro:
+              # Somente etapa e tipo, nunca a mensagem da exceção ou conteúdo do Diário.
+              if pasta.is_dir():
+                  (pasta / "falha.txt").write_text(f"{fase} {type(erro).__name__}", encoding="ascii")
+              sys.exit(1)
+          PY
+          codigo=$?
+          set -e
+          if [ -s "$RUNNER_TEMP/ensaio_gediv_v5/placar-agregado.json" ]; then
+            python - <<'PY'
+          import json
+          import os
+          import re
+          import sys
+          from pathlib import Path
+
+          try:
+              pasta = Path(os.environ["RUNNER_TEMP"]) / "ensaio_gediv_v5"
+              placar = json.loads((pasta / "placar-agregado.json").read_text(encoding="utf-8"))
+              chaves = {
+                  "edicoes_baixadas", "paginas_lidas", "pdfs_analisados_tounicode", "pdfs_reparo_tounicode",
+                  "paginas_reparo_tounicode", "fontes_reparo_tounicode", "erros_reparo_tounicode",
+                  "atos_detectados", "decisoes_extraidas", "aprovadas_v5_ok", "retidas_v5_fila",
+                  "excluidas_fora_escopo", "codigo_coleta", "codigo_leitura", "motivos_retencao",
+              }
+              if not isinstance(placar, dict) or set(placar) != chaves:
+                  raise ValueError("estrutura inesperada")
+              if not all(type(v) is int and 0 <= v <= 1000000 for k, v in placar.items() if k != "motivos_retencao"):
+                  raise ValueError("contagem inválida")
+              if not isinstance(placar["motivos_retencao"], dict):
+                  raise ValueError("códigos inválidos")
+              codigos_permitidos = {
+                  "FORA_ESCOPO_GEDIV", "VINCULO_GEDIV_NAO_COMPROVADO", "NOME_AUSENTE",
+                  "MATRICULA_COLADA_NO_NOME", "ORGAO_OU_SECRETARIA_NO_NOME", "MATRICULA_AUSENTE",
+                  "EIXO_INVALIDO_OU_AUSENTE", "SUBEIXO_OU_MODALIDADE_FORA_CATALOGO",
+                  "RESULTADO_INVALIDO_OU_AUSENTE", "GRUPO_PCCR_AUSENTE_OU_NAO_HOMOLOGADO",
+                  "TROCA_CLASSE_POR_NIVEL_ANTERIOR", "TROCA_CLASSE_POR_NIVEL_NOVO",
+                  "CLASSE_ANTERIOR_NAO_LIDA_A_F", "CLASSE_NOVA_NAO_LIDA_A_F",
+                  "TROCA_NIVEL_POR_CLASSE_ANTERIOR", "TROCA_NIVEL_POR_CLASSE_NOVA",
+                  "NIVEL_ANTERIOR_NAO_LIDO_I_X", "NIVEL_NOVO_NAO_LIDO_I_X",
+                  "DUPLICATA_EXATA_MESMA_RESENHA", "OUTRO",
+              }
+              if not all(k in codigos_permitidos and type(v) is int and 0 <= v <= 1000000
+                         for k, v in placar["motivos_retencao"].items()):
+                  raise ValueError("código ou contagem inválida")
+              if placar["decisoes_extraidas"] != placar["aprovadas_v5_ok"] + placar["retidas_v5_fila"] + placar["excluidas_fora_escopo"]:
+                  raise ValueError("placar inconsistente")
+              print("PLACAR_ENSAIO_V5 " + json.dumps(placar, ensure_ascii=True, sort_keys=True))
+              linhas = [
+                  "## Ensaio em nuvem v5 — resultado agregado", "",
+                  "| Indicador | Quantidade |", "|---|---:|",
+                  f"| Edições baixadas | {placar['edicoes_baixadas']} |",
+                  f"| Páginas lidas | {placar['paginas_lidas']} |",
+                  f"| PDFs analisados / reparados | {placar['pdfs_analisados_tounicode']} / {placar['pdfs_reparo_tounicode']} |",
+                  f"| Páginas / fontes reparadas | {placar['paginas_reparo_tounicode']} / {placar['fontes_reparo_tounicode']} |",
+                  f"| Erros ao medir reparo | {placar['erros_reparo_tounicode']} |",
+                  f"| Decisões extraídas | {placar['decisoes_extraidas']} |",
+                  f"| Aprovadas pelas travas v5 | {placar['aprovadas_v5_ok']} |",
+                  f"| Retidas para conferência | {placar['retidas_v5_fila']} |",
+                  f"| Excluídas de escopo | {placar['excluidas_fora_escopo']} |", "",
+                  "A aprovação automática pelas travas não substitui a conferência humana.", "",
+                  "### Códigos das travas", "", "| Código | Ocorrências |", "|---|---:|",
+              ]
+              for motivo, quantidade in sorted(placar["motivos_retencao"].items()):
+                  linhas.append(f"| `{motivo}` | {quantidade} |")
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as saida:
+                  saida.write("\n".join(linhas) + "\n")
+          except Exception:
+              print("ERRO_ENSAIO: não foi possível validar o placar agregado.")
+              sys.exit(1)
+          PY
+          else
+            if [ -s "$RUNNER_TEMP/ensaio_gediv_v5/falha.txt" ]; then
+              python - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+          try:
+              texto = (Path(os.environ["RUNNER_TEMP"]) / "ensaio_gediv_v5" / "falha.txt").read_text(encoding="ascii")
+              print("ERRO_ENSAIO: " + texto if re.fullmatch(r"[A-Z_]{1,30} [A-Za-z_][A-Za-z_0-9]{0,50}", texto) else "ERRO_ENSAIO")
+          except Exception:
+              print("ERRO_ENSAIO")
+          PY
+            else
+              echo "ERRO_ENSAIO: processamento interrompido antes do placar."
+            fi
+          fi
+          exit "$codigo"
+
+      - name: Limpar PDFs e banco temporário
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/ensaio_gediv_v5"

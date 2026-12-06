@@ -73,6 +73,7 @@ def cobertura(banco: B.Banco, inicio: date, fim: date, fontes: list[str], acervo
     arquivos = {a["sha256"]: a for a in banco.arquivos()}
     verificacoes = {v["sha256"]: v["integridade"] for v in banco.con.execute("SELECT sha256, integridade FROM verificacao_arquivo")}
     presenca: dict[str, str | None] = {}
+    descartados = banco.descartados()
 
     def prova(p) -> str | None:
         """None se a edição BAIXADA tem prova completa; senão, o que falta."""
@@ -86,6 +87,8 @@ def cobertura(banco: B.Banco, inicio: date, fim: date, fontes: list[str], acervo
             try:
                 if acervo is None:
                     presenca[sha] = "ACERVO_NAO_LOCALIZADO"
+                elif sha in descartados and not caminho.exists():
+                    presenca[sha] = None          # modo sem acervo: SHA e estrutura conferidos antes de apagar o PDF
                 elif not caminho.is_file() or caminho.stat().st_size != arquivos[sha]["tamanho"]:
                     presenca[sha] = "ARQUIVO_AUSENTE_NO_ACERVO"
                 else:

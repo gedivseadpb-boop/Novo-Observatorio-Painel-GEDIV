@@ -65,6 +65,13 @@ _CARGO_NO_NOME = re.compile(r"\b(?:PROFESSOR[A]?|ECONOMISTA|ENGENHEIR[OA]|MEDIC[
                             r"AUDITOR[A]?|ANALISTA|AUXILIAR|ADVOGAD[OA]|PSICOLOG[OA]|FARMACEUTIC[OA]|ODONTOLOG[OA]|"
                             r"NUTRICIONISTA|FISIOTERAPEUTA|ASSESSOR[A]?|ADMINISTRATIV[OA]|ASSISTENTE)\b")
 
+# Abono e outros atos em que a tabela traz lotação e cargo em colunas próprias: quando a leitura junta uma coluna a
+# mais, o nome da lotação vai parar no campo do nome (relato da responsável, 02/12/2026).
+_LOTACAO_NO_NOME = re.compile(r"\b(?:SECRETARIA|SEC|GERENCIA|DIRETORIA|COORDENADORIA|SUPERINTENDENCIA|DEPARTAMENTO|"
+                              r"REGIONAL|ESCOLA|EEEF|EEEFM|EEF|EEFM|ECIT|ECI|CRE|GRE|HOSPITAL|MATERNIDADE|UNIDADE|CENTRO|"
+                              r"NUCLEO|FUNDACAO|INSTITUTO|AGENCIA|COMPANHIA|CONTROLADORIA|PROCURADORIA|DEFENSORIA|"
+                              r"BATALHAO|DELEGACIA|COMANDO|GOVERNO|ESTADUAL|ESTADO|SAUDE|EDUCACAO|SEGURANCA|ADMINISTRACAO)\b")
+
 
 def _sem_acento(texto: str) -> str:
     import unicodedata
@@ -73,6 +80,29 @@ def _sem_acento(texto: str) -> str:
 
 _PROCESSO_OK = re.compile(r"^[A-Z]{2,6}-(?:PSE|PRC|OFI)-\d{4}[/-]\d{3,9}$|^\d{2,3}\.\d{3}-\d$")
 _MATRICULA_OK = re.compile(r"^\d{2,3}\.?\d{3}-?[\dX]$|^\d{5,8}$")
+
+
+def digito_matricula_ok(matricula: str | None) -> bool | None:
+    """Dígito verificador da matrícula estadual (PB): pesos 2, 3, 4... da direita para a esquerda, soma mod 11,
+    DV = (11 - resto) mod 10. Conferido em 30/30 matrículas da amostra de 01/12/2026 (6 e 7 dígitos).
+    Devolve None quando não dá para conferir (vazia ou fora do formato numérico)."""
+    d = re.sub(r"[.\s-]", "", (matricula or "").upper())
+    if not re.fullmatch(r"\d{5,8}[\dX]", d):
+        return None
+    base, dv = d[:-1], d[-1]
+    resto = sum(int(c) * peso for c, peso in zip(reversed(base), range(2, 20))) % 11
+    esperado = (11 - resto) % 10
+    return dv == str(esperado) or (dv == "X" and resto == 1)
+
+
+# Algarismo romano ilegível no fim do cargo ("PROFESSOR DE EDUCACAO BAS LL" em vez de "III"): OCR trocou I por L/1/|.
+_ROMANO_ILEGIVEL = re.compile(r"\b(?=[IL1|]*[L1|])[IL1|]{2,4}$")
+# Palavras de nome com 12 letras ou mais quase sempre são dois nomes colados pela leitura ("TANIAEULALIO").
+_NOMES_LONGOS_VALIDOS = {"VASCONCELLOS", "BITTENCOURTT", "MAXIMILIANA", "MAXIMILIANO"}
+
+
+def _nome_colado(nome: str) -> bool:
+    return any(len(p) >= 12 and p.isalpha() and p not in _NOMES_LONGOS_VALIDOS for p in _sem_acento(nome).split())
 
 
 _CLASSES = "ABCDEF"
@@ -124,14 +154,22 @@ def alertas(r: dict, duplicadas: set[str]) -> list[str]:
         m.append("matrícula ausente")
     elif not _MATRICULA_OK.match(mat):
         m.append("matrícula fora do padrão")
+    elif digito_matricula_ok(mat) is False:
+        m.append("matrícula com dígito verificador inválido")
     if not (r["servidor"] or "").strip():
         m.append("nome ausente")
     elif any(ch.isdigit() for ch in r["servidor"]):
         m.append("nome com dígitos (possível erro de OCR)")
+    elif _LOTACAO_NO_NOME.search(_sem_acento(r["servidor"]).upper()):
+        m.append("nome contém lotação (possível coluna a mais)")
     elif _CARGO_NO_NOME.search(_sem_acento(r["servidor"])):
         m.append("nome contém cargo (possível junção de colunas)")
+    elif _nome_colado(r["servidor"]):
+        m.append("nome com palavras coladas")
     if r["eixo"] == C.PROGRESSAO and not (r.get("cargo") or "").strip():
         m.append("cargo ausente")
+    elif _ROMANO_ILEGIVEL.search(_sem_acento(r.get("cargo") or "").strip()):
+        m.append("cargo com algarismo romano ilegível")
     if r["resultado"] not in ("DEFERIDO", "INDEFERIDO"):
         m.append("resultado não informado")
     if r["eixo"] == C.PROGRESSAO and not r["modalidade"]:
@@ -149,7 +187,68 @@ def alertas(r: dict, duplicadas: set[str]) -> list[str]:
     if json.loads(r["pendencias"] or "[]"):
         m.append("pendência do classificador")
     m += _alertas_de_nivel(r)
+    m += _CRUZAMENTOS.get(r["id"], [])
     return m
+
+
+# Cruzamentos internos da base inteira (preenchidos por preparar_cruzamentos antes de exportar).
+_CRUZAMENTOS: dict[str, list[str]] = {}
+
+
+def _sem_espaco(texto: str | None) -> str:
+    return re.sub(r"[^A-Z]", "", _sem_acento(texto or ""))
+
+
+def cruzamentos(linhas: list[dict]) -> dict[str, list[str]]:
+    """Conferências que olham a base inteira, sem ninguém abrir o PDF (02/12/2026):
+    - mesma matrícula com nomes diferentes em outras publicações (nome mal lido ou matrícula trocada);
+    - mesma matrícula com nome igual mas espaçado diferente (nome colado pela leitura);
+    - mesmo número de processo com matrículas diferentes (dígito do processo mal lido);
+    - mesmo número de resenha publicado em datas diferentes, fora de republicação (número mal lido)."""
+    motivos: dict[str, list[str]] = {}
+
+    def marca(ids, motivo):
+        for i in ids:
+            if motivo not in motivos.setdefault(i, []):
+                motivos[i].append(motivo)
+
+    por_mat: dict[str, list[dict]] = {}
+    por_proc: dict[str, set[str]] = {}
+    ids_proc: dict[str, list[str]] = {}
+    por_resenha: dict[tuple, set[str]] = {}
+    ids_resenha: dict[tuple, list[str]] = {}
+    for r in linhas:
+        mat = re.sub(r"\D", "", r.get("matricula") or "")
+        if mat:
+            por_mat.setdefault(mat, []).append(r)
+        proc = (r.get("processo") or "").replace(" ", "").upper()
+        if proc and mat:
+            por_proc.setdefault(proc, set()).add(mat)
+            ids_proc.setdefault(proc, []).append(r["id"])
+        if r.get("natureza") == C.ORIGINAL and r.get("numero") and r.get("data_publicacao"):
+            chave = (r.get("tipo"), str(r["numero"]), r.get("sufixo") or "", str(r["data_publicacao"])[:4])
+            por_resenha.setdefault(chave, set()).add(str(r["data_publicacao"]))
+            ids_resenha.setdefault(chave, []).append(r["id"])
+    for grupo in por_mat.values():
+        nomes = {(r.get("servidor") or "").strip() for r in grupo if (r.get("servidor") or "").strip()}
+        if len(nomes) < 2:
+            continue
+        juntos = {_sem_espaco(n) for n in nomes}
+        motivo = ("nome escrito com espaços diferentes em outra publicação da mesma matrícula" if len(juntos) == 1
+                  else "nome diferente em outra publicação da mesma matrícula")
+        marca([r["id"] for r in grupo], motivo)
+    for proc, mats in por_proc.items():
+        if len(mats) > 1:
+            marca(ids_proc[proc], "mesmo processo com outra matrícula")
+    for chave, datas in por_resenha.items():
+        if len(datas) > 1:
+            marca(ids_resenha[chave], "mesmo número de resenha em outra data")
+    return motivos
+
+
+def preparar_cruzamentos(linhas: list[dict]) -> None:
+    _CRUZAMENTOS.clear()
+    _CRUZAMENTOS.update(cruzamentos(linhas))
 
 
 def _linhas(banco: Path) -> list[dict]:
@@ -174,7 +273,9 @@ def _linhas_brutas(banco: Path) -> list[dict]:
 
 
 def _duplicadas(linhas: list[dict]) -> set[str]:
-    """Mesmo processo e mesma matrícula em mais de uma decisão ORIGINAL vigente do mesmo eixo."""
+    """Mesmo processo e mesma matrícula em mais de uma decisão ORIGINAL vigente do mesmo eixo.
+    Todo cálculo de alertas passa por aqui com a base inteira; por isso os cruzamentos internos são preparados aqui também."""
+    preparar_cruzamentos(linhas)
     vistos: dict[tuple, list[str]] = {}
     for r in linhas:
         if r["natureza"] == C.ORIGINAL and r["processo"] and r["matricula"]:

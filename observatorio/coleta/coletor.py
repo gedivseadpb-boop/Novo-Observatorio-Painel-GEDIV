@@ -424,10 +424,15 @@ def reconciliar(banco: B.Banco, acervo: Acervo) -> dict:
     resumo = {"reobter": 0, "verificados_agora": 0, "parciais_removidos": 0, "arquivos_sem_registro": 0}
     arquivos = {a["sha256"]: a for a in banco.arquivos()}
     verificados = {v["sha256"] for v in banco.con.execute("SELECT sha256 FROM verificacao_arquivo")}
+    descartados = banco.descartados()
+    resumo["descartados_de_proposito"] = 0
     for p in banco.publicacoes(estados=(B.BAIXADA,)):
         sha = p["sha256"]
         caminho = acervo.caminho(sha) if sha else None
         registro = arquivos.get(sha) if sha else None
+        if sha in descartados and registro is not None and sha in verificados and caminho is not None and not caminho.exists():
+            resumo["descartados_de_proposito"] += 1          # modo sem acervo: lido, classificado e apagado; não baixa de novo
+            continue
         if registro is None or caminho is None or not caminho.is_file() or caminho.stat().st_size != registro["tamanho"]:
             banco.marcar_para_reobter(p["id"], "ARQUIVO_AUSENTE_NO_ACERVO" if registro else "ARQUIVO_SEM_REGISTRO")
             resumo["reobter"] += 1
@@ -556,15 +561,27 @@ def importar_manual(banco: B.Banco, acervo: Acervo, dados: bytes, data: date, ur
 
 
 def houve_pendencia(resumo: dict) -> bool:
-    if (resumo.get("reconciliacao") or {}).get("reobter"):
-        return True
-    for parte in resumo["fontes"].values():
+    return bool(motivos_pendencia(resumo))
+
+
+def motivos_pendencia(resumo: dict) -> list[str]:
+    """Por que a coleta terminou com aviso (código 3), em frases curtas e sem dado pessoal (02/12/2026)."""
+    m: list[str] = []
+    reobter = (resumo.get("reconciliacao") or {}).get("reobter")
+    if reobter:
+        m.append(f"{reobter} arquivo(s) a obter de novo (ausente ou divergente no acervo)")
+    for sigla, parte in resumo["fontes"].items():
         if parte.get("suspensa") or parte["robots"] in ("RESTRINGE_A_COLETA", "INACESSIVEL", "RECUSADO", "FONTE_SUSPENSA"):
-            return True
-        if any("erro" in v for v in parte["varreduras"]):
-            return True
-        if parte.get("recentes") and ("erro" in parte["recentes"] or parte["recentes"].get("sem_data")):
-            return True
-        if any(parte["downloads"].get(k) for k in (B.FALHA_DOWNLOAD, B.INVALIDA, B.QUARENTENA, "ESGOTADA", "ADIADA", "SUSPENSA")):
-            return True
-    return False
+            m.append(f"{sigla}: fonte {'suspensa' if parte.get('suspensa') else parte['robots'].lower()}")
+        erros = sum(1 for v in parte["varreduras"] if "erro" in v)
+        if erros:
+            m.append(f"{sigla}: {erros} varredura(s) com erro")
+        recentes = parte.get("recentes") or {}
+        if "erro" in recentes:
+            m.append(f"{sigla}: erro ao ler a lista de edições recentes")
+        elif recentes.get("sem_data"):
+            m.append(f"{sigla}: edição recente sem data identificada")
+        for k in (B.FALHA_DOWNLOAD, B.INVALIDA, B.QUARENTENA, "ESGOTADA", "ADIADA", "SUSPENSA"):
+            if parte["downloads"].get(k):
+                m.append(f"{sigla}: {parte['downloads'][k]} download(s) {k.lower()}")
+    return m

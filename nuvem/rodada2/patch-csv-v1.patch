@@ -1,0 +1,1079 @@
+From 4ee6fbdf4726e56dab11f42cf422679c050264d6 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 16 Dec 2026 01:45:16 +0000
+Subject: [PATCH] =?UTF-8?q?rodada=201:=20painel=20l=C3=AA=20somente=20CSV?=
+ =?UTF-8?q?=20(decis=C3=B5es,=20atos,=20eventos,=20evid=C3=AAncias,=20mani?=
+ =?UTF-8?q?festo)?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- novo observatorio/operacao/pacote_csv.py: exportar (atômico) e carregar (tudo ou nada)
+- cloudflare.enviar/staging e nuvem/producao/rodar.py leem só o CSV; banco e
+  preliminar.json apenas escrevem o CSV antes
+- eventos: tornado sem efeito, republicação e retificação só com prova e alcance
+- testes: tests/test_painel_so_csv.py e tests/lateral_csv_jsdom.cjs
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ docs/CHECKPOINT.md                  |   7 +
+ nuvem/producao/rodar.py             |   5 +-
+ observatorio/nuvem/cloudflare.py    |  41 ++-
+ observatorio/operacao/pacote_csv.py | 456 ++++++++++++++++++++++++++++
+ tests/lateral_csv_jsdom.cjs         |  75 +++++
+ tests/test_nuvem_completo.py        |   3 +
+ tests/test_painel_so_csv.py         | 383 +++++++++++++++++++++++
+ 7 files changed, 959 insertions(+), 11 deletions(-)
+ create mode 100644 observatorio/operacao/pacote_csv.py
+ create mode 100644 tests/lateral_csv_jsdom.cjs
+ create mode 100644 tests/test_painel_so_csv.py
+
+diff --git a/docs/CHECKPOINT.md b/docs/CHECKPOINT.md
+index aecf6d2..88f37c5 100644
+--- a/docs/CHECKPOINT.md
++++ b/docs/CHECKPOINT.md
+@@ -2,6 +2,13 @@
+ 
+ **Data:** 30/11/2026 (BRT) · **Branch:** `claude/loving-goldberg-j5zhoj` (branch padrão do repositório) · **Release:** [`v1.0.0`](https://github.com/gedivseadpb-boop/Novo-Observatorio-Painel-GEDIV/releases/tag/v1.0.0) no commit `ea07564`
+ 
++## Rodada 1 — painel só com CSV (16/12/2026, cópia local, sem push)
++- **Causa (etapa 1):** com só o CSV na pasta, `cloudflare.enviar` parava em `preliminar.json ainda não foi gerado`; na tela completa, `gerar_completo` ia ao banco (`unable to open database file`). Não havia leitor de CSV.
++- **Correção (etapa 2):** novo `observatorio/operacao/pacote_csv.py` (decisoes, atos, eventos, evidencias e manifesto; `;`, UTF-8 com BOM, tudo como texto). `enviar`, `staging` e `nuvem/producao/rodar.py::_pacote_do_painel` leem SOMENTE o CSV (`pacote_da_tela`); banco e `preliminar.json` só escrevem o CSV antes (`produzir_csv`). A gravação é atômica: CSV inválido ou ID repetido não substitui a última saída válida. Ida e volta pelo CSV gera a mesma tela, byte a byte.
++- **Lateral e eventos (etapas 3 e 4):** cada decisão herda resenha, tipo e endereço do seu ato (`atos.csv`); ato com dados divergentes é recusado. Tornado sem efeito, republicação por incorreção e retificação só mudam linhas com prova (texto que declara, bloco do ato que publica, ato e data originais, alcance); sem prova, o evento fica retido. Sem efeito não vira indeferimento; republicação não duplica decisão.
++- **Testes:** `tests/test_painel_so_csv.py` (19) e `tests/lateral_csv_jsdom.cjs`. Suíte Python 1.162 OK, 18 pulados; `npm test` 12/14 (as 2 falhas já existiam antes, sem relação).
++- **Falta provar:** captura de tela real, clique no link do DOE (só abre do Brasil), execução real na Supabase/Cloudflare e as divergências de 02–03/12 (precisam da base de teste com dados nominais).
++
+ ## Estado de fim do dia (30/11/2026) — resumo em `docs/RESUMO_FIM_DO_DIA_2026-11-30.md`
+ - **Site:** prévia de novembro só com totais (202 registros) no ar desde `c08b31a`; dados completos só com o "pode publicar" dela (D-16, D-36).
+ - **Base:** 231 edições lidas; 3.606 decisões; confiança ALTA 2.841, BAIXA 765. CI verde (`7a5bdc3`).
+diff --git a/nuvem/producao/rodar.py b/nuvem/producao/rodar.py
+index d0f7fc8..c1d65e8 100644
+--- a/nuvem/producao/rodar.py
++++ b/nuvem/producao/rodar.py
+@@ -83,9 +83,8 @@ def _pacote_do_painel(dados: Path) -> dict:
+         completo = bool(CF._exigir(dados).get("completo_liberado"))
+     except Exception:
+         completo = False
+-    if completo:
+-        return CF.gerar_completo(dados)
+-    return json.loads((dados / "exportacao" / "preliminar.json").read_text(encoding="utf-8"))
++    CF.produzir_csv(dados, completo)
++    return CF.pacote_da_tela(dados, completo)          # a planilha de conferência lê o mesmo CSV da tela
+ 
+ 
+ def _subir_planilha_do_painel(dados: Path) -> dict | None:
+diff --git a/observatorio/nuvem/cloudflare.py b/observatorio/nuvem/cloudflare.py
+index 1c317ba..b54a640 100644
+--- a/observatorio/nuvem/cloudflare.py
++++ b/observatorio/nuvem/cloudflare.py
+@@ -422,6 +422,35 @@ def gerar_completo(dados) -> dict:
+     return json.loads(destino.read_text(encoding="utf-8"))
+ 
+ 
++def pasta_csv(dados, completo: bool) -> Path:
++    """Onde fica o CSV do painel: a única fonte da tela (rodada 1, 16/12/2026)."""
++    return Path(dados) / "exportacao" / "painel-csv" / ("completo" if completo else "preliminar")
++
++
++def produzir_csv(dados, completo: bool) -> dict | None:
++    """Etapa ANTERIOR à tela: o banco (tela completa) ou o preliminar.json (sem nomes) escrevem o CSV. Eles nunca
++    alimentam a tela direto. Sem banco e sem preliminar.json, vale o último CSV válido que já estiver na pasta."""
++    from ..operacao import pacote_csv as PCSV
++    pasta = pasta_csv(dados, completo)
++    if completo:
++        if (Path(dados) / "observatorio.sqlite3").is_file() or not PCSV.existe(pasta):
++            return PCSV.exportar(gerar_completo(dados), pasta)
++        return None
++    arq = Path(dados) / "exportacao" / "preliminar.json"
++    if arq.is_file():
++        return PCSV.exportar(json.loads(arq.read_text(encoding="utf-8")), pasta)
++    return None
++
++
++def pacote_da_tela(dados, completo: bool) -> dict:
++    """O pacote que a tela mostra, lido SOMENTE dos CSV (decisões, atos, eventos, evidências e manifesto)."""
++    from ..operacao import pacote_csv as PCSV
++    pasta = pasta_csv(dados, completo)
++    if not PCSV.existe(pasta):
++        raise ErroNuvem(f"o CSV do painel ainda não foi gerado ({pasta})")
++    return PCSV.carregar(pasta)
++
++
+ def enviar(dados, liberar: bool = False, completo: bool | None = None) -> dict:
+     """Envia o painel com as decisões confirmadas.
+ 
+@@ -433,13 +462,8 @@ def enviar(dados, liberar: bool = False, completo: bool | None = None) -> dict:
+         raise ErroNuvem("o primeiro envio do painel é manual: python -m observatorio.nuvem concluir")
+     if completo is None:
+         completo = bool(cfg.get("completo_liberado"))
+-    if completo:
+-        pacote = gerar_completo(dados)
+-    else:
+-        arq = Path(dados) / "exportacao" / "preliminar.json"
+-        if not arq.is_file():
+-            raise ErroNuvem("preliminar.json ainda não foi gerado (rode exportar-painel)")
+-        pacote = json.loads(arq.read_text(encoding="utf-8"))
++    produzir_csv(dados, completo)
++    pacote = pacote_da_tela(dados, completo)        # a tela lê SOMENTE o CSV
+     html, estado = montar_painel(pacote)
+     impressao = hashlib.sha256(html.encode()).hexdigest()
+     if cfg.get("ultimo_envio_sha256") == impressao and cfg.get("envio_liberado"):
+@@ -503,7 +527,8 @@ def staging(dados) -> dict:
+     cfg = _exigir(dados)
+     if not cfg.get("projeto"):
+         raise ErroNuvem("a nuvem ainda não foi configurada: rode python -m observatorio.nuvem configurar")
+-    pacote = gerar_completo(dados)
++    produzir_csv(dados, True)
++    pacote = pacote_da_tela(dados, True)             # só o CSV, como o envio
+     html, estado = montar_painel(pacote)            # mesma montagem e validação do enviar(completo=True)
+     html = com_faixa_teste(html)
+     base = _pasta_implantacao(dados, cfg)
+diff --git a/observatorio/operacao/pacote_csv.py b/observatorio/operacao/pacote_csv.py
+new file mode 100644
+index 0000000..6be5686
+--- /dev/null
++++ b/observatorio/operacao/pacote_csv.py
+@@ -0,0 +1,456 @@
++"""Pacote do painel em CSV: a ÚNICA fonte da tela (rodada 1, 16/12/2026).
++
++O banco e o preliminar.json continuam existindo, mas só ANTES da tela: eles escrevem estes CSV (``exportar``). A tela
++(Cloudflare, versão de teste e a planilha de conferência) lê somente os CSV (``carregar``). Excel serve só para
++conferência; "Publicada" é nome de aba da planilha, não opção nem pré-requisito do painel.
++
++Arquivos (separador ``;``, UTF-8 com BOM para o Excel abrir os acentos; abrir Matrícula, Processo, Resenha e códigos
++como TEXTO, porque zeros à esquerda contam):
++
++- ``decisoes.csv``  uma linha por decisão, ligada ao ato por ``id_ato``;
++- ``atos.csv``      um ato por linha (resenha, tipo, endereço oficial, página inicial);
++- ``eventos.csv``   republicação por incorreção, retificação e tornado sem efeito, com a prova (texto, bloco, alcance);
++- ``evidencias.csv`` recortes visuais TEMPORÁRIOS (nunca alimentam a tela; só a auditoria);
++- ``manifesto.csv`` chave;valor: contrato, estado, período, filtros, contagens e SHA-256 de cada arquivo.
++
++Regras de carga (tudo ou nada): cabeçalhos exatos, tipos (sim/nao, inteiros, datas AAAA-MM-DD), acentos sem
++corrupção, IDs únicos, toda decisão com o seu ato, todo evento apontando para atos e decisões existentes, contagens e
++SHA-256 iguais aos do manifesto. ``exportar`` grava numa pasta nova, confere tudo e só então troca: um CSV inválido
++nunca substitui a última saída válida.
++"""
++from __future__ import annotations
++
++import csv
++import hashlib
++import io
++import re
++import shutil
++import tempfile
++import unicodedata
++from datetime import date
++from pathlib import Path
++
++from . import preliminar as P
++from . import publico as PUB
++
++CONTRATO = "gediv-painel-csv"
++VERSAO_CONTRATO = "1"
++SEP = ";"
++ARQ_DECISOES, ARQ_ATOS, ARQ_EVENTOS, ARQ_EVIDENCIAS, ARQ_MANIFESTO = (
++    "decisoes.csv", "atos.csv", "eventos.csv", "evidencias.csv", "manifesto.csv")
++DADOS = (ARQ_DECISOES, ARQ_ATOS, ARQ_EVENTOS, ARQ_EVIDENCIAS)
++
++EXTRAS = ("detalhe", "retificacoesAplicadas", "conflitoAberto")
++# Campos do ATO: iguais em todas as decisões do mesmo ato (se divergirem, o pacote mistura atos e é recusado).
++NIVEL_ATO = {"resenha_id": "resenha_id", "resenha": "resenha", "actType": "tipo_ato", "url": "url_oficial"}
++COL_ATOS = ("id_ato", "resenha_id", "data_publicacao", "resenha", "tipo_ato", "url_oficial", "pagina_inicial")
++DETALHE = ("classe_anterior", "classe_posterior", "nivel_anterior", "nivel_atual", "evolucao_lida",
++           "classe_anterior_nao_lida")
++BOOLEANOS = {"groupPendingConfirmation", "refeito", "semEfeito"}
++ANULAVEIS = {"groupCanonical"}                     # None no pacote = célula vazia
++_ordem = []
++for _c in P.CAMPOS + P.VAZIOS + PUB.CAMPOS + PUB.VAZIOS:
++    if _c not in _ordem and _c not in ("id", "act", "page") and _c not in NIVEL_ATO:
++        _ordem.append(_c)
++COL_DECISOES = ("id_decisao", "id_ato", "pagina") + tuple(_ordem) + tuple("detalhe_" + d for d in DETALHE)
++
++TIPOS_EVENTO = ("republicacao", "retificacao", "sem_efeito", "correcao", "outro")
++ROTULO_TIPO = {"Republicação": "republicacao", "Retificação": "retificacao", "Tornado sem efeito": "sem_efeito",
++               "Correção": "correcao"}
++BLOCOS = ("titulo", "corpo", "tabela", "borda", "fecho", "assinatura", "continuacao")
++COL_EVENTOS = ("id_evento", "tipo_evento", "rotulo_painel", "validacao_origem", "texto_impresso", "bloco",
++               "id_ato_do_bloco", "data_publicacao_original", "data_evento", "id_ato_original", "id_ato_posterior",
++               "alcance", "ids_decisoes_afetadas", "pagina", "url_fonte", "situacao", "motivo")
++COL_EVIDENCIAS = ("id_evidencia", "id_ato", "pagina", "referencia_imagem", "valida_ate", "sha256", "link_oficial")
++# Na republicação aceita, o conteúdo vem da versão corrigida; id, ato, data e página ficam os do original (D-19).
++CONTEUDO_REPUBLICADO = ("merit", "group", "groupCanonical", "groupExpression", "groupLabel", "modality", "category",
++                        "condition", "levelFrom", "levelTo", "levelTransition", "levelStatus", "levelLabel",
++                        "levelReason", "server", "registration", "cargo")
++
++_DATA = re.compile(r"^\d{4}-\d{2}-\d{2}$")
++_MOJIBAKE = re.compile("Ã[\u0080-¿]|Â[\u0080-¿]|�")
++_HEX64 = re.compile(r"^[0-9a-f]{64}$")
++# Prova no texto impresso (sem acentos, maiúsculas). "Publique-se", asterisco ou pedido de cancelamento não bastam.
++_PROVA = {
++    "sem_efeito": re.compile(r"\bTORN(?:A|O|AM|OU|AR|ADO|ADA|ADOS|ADAS)\b(?:\W+\w+){0,6}?\W+SEM\s+EFEITO\b"),
++    "republicacao": re.compile(r"\bREPUBLICAD[OA]S?\b(?:\W+\w+){0,4}?\W+INCORREC"),
++    "retificacao": re.compile(r"\bRETIFIC(?:A|O|AR|ACAO|ADO|ADA)\b"),
++}
++
++
++class Recusado(P.Recusado):
++    """CSV fora do contrato: nada é carregado nem substituído."""
++
++
++def _sem_acento(s: str) -> str:
++    return "".join(c for c in unicodedata.normalize("NFD", s or "") if unicodedata.category(c) != "Mn").upper()
++
++
++def _oficial(url: str) -> bool:
++    return bool(re.match(r"^https://(?:www\.)?auniao\.pb\.gov\.br/[^\s#?]*$", url or ""))
++
++
++def _data_ok(v: str) -> bool:
++    if not _DATA.match(v or ""):
++        return False
++    try:
++        date.fromisoformat(v)
++        return True
++    except ValueError:
++        return False
++
++
++# ------------------------------------------------------------------------------------------------ escrita
++
++def _texto(v) -> str:
++    if v is None:
++        return ""
++    if v is True:
++        return "sim"
++    if v is False:
++        return "nao"
++    if isinstance(v, (int, str)):
++        return str(v)
++    raise Recusado(f"valor não tabular no pacote: {type(v).__name__}")
++
++
++def _csv_bytes(cabecalho, linhas) -> bytes:
++    buf = io.StringIO(newline="")
++    w = csv.writer(buf, delimiter=SEP, lineterminator="\r\n", quoting=csv.QUOTE_MINIMAL)
++    w.writerow(cabecalho)
++    for l in linhas:
++        w.writerow([l.get(c, "") for c in cabecalho])
++    return ("﻿" + buf.getvalue()).encode("utf-8")
++
++
++def _evento_para_csv(ev: dict) -> dict:
++    """Aceita o evento já no formato do contrato (colunas de COL_EVENTOS) ou o evento antigo do pacote (id, act,
++    suggestedAct, date, type, validation): o antigo não traz prova, então fica retido como estava."""
++    if "id_evento" in ev:
++        return {c: _texto(ev.get(c, "")) for c in COL_EVENTOS}
++    rotulo = ev.get("type") or ""
++    return {"id_evento": ev.get("id") or "", "tipo_evento": ROTULO_TIPO.get(rotulo, "outro"), "rotulo_painel": rotulo,
++            "validacao_origem": ev.get("validation") or "pendente", "texto_impresso": ev.get("description") or "",
++            "bloco": "", "id_ato_do_bloco": "", "data_publicacao_original": "", "data_evento": ev.get("date") or "",
++            "id_ato_original": ev.get("act") or "", "id_ato_posterior": ev.get("suggestedAct") or "",
++            "alcance": "", "ids_decisoes_afetadas": "", "pagina": _texto(ev.get("page") or ""),
++            "url_fonte": ev.get("url") or "", "situacao": "", "motivo": ""}
++
++
++def tabelas(pacote: dict) -> dict[str, tuple[tuple, list[dict]]]:
++    """Pacote (dicionário do painel) -> as linhas de cada CSV. Recusa ato com dados divergentes entre as decisões."""
++    estado = pacote.get("estado")
++    if estado not in ("PRELIMINAR", PUB.ESTADO):
++        raise Recusado(f"estado desconhecido: {estado!r}")
++    decisoes, atos = [], {}
++    for r in pacote["rows"]:
++        conhecidos = set(P.CAMPOS) | set(P.VAZIOS) | set(PUB.CAMPOS) | set(PUB.VAZIOS) | set(EXTRAS) | {"pdfNoAcervo", "urlOficial"}
++        if set(r) - conhecidos:
++            raise Recusado(f"campos fora do contrato: {sorted(set(r) - conhecidos)}")
++        if r.get("retificacoesAplicadas") or r.get("conflitoAberto") or r.get("pdfNoAcervo") or r.get("urlOficial"):
++            raise Recusado("linha com retificação aplicada, conflito aberto ou PDF próprio não cabe no CSV do painel")
++        det = r.get("detalhe") or {}
++        if set(det) - set(DETALHE):
++            raise Recusado(f"detalhe fora do contrato: {sorted(set(det) - set(DETALHE))}")
++        if not r.get("act"):
++            raise Recusado(f"decisão {r.get('id')} sem ato")
++        linha = {"id_decisao": _texto(r.get("id")), "id_ato": _texto(r["act"]), "pagina": _texto(r.get("page"))}
++        for c in _ordem:
++            linha[c] = _texto(r.get(c))
++        for d in DETALHE:
++            linha["detalhe_" + d] = _texto(det.get(d))
++        decisoes.append(linha)
++        ato = atos.setdefault(r["act"], {"id_ato": r["act"], **{col: _texto(r.get(k)) for k, col in NIVEL_ATO.items()},
++                                         "_datas": set(), "_paginas": set()})
++        for k, col in NIVEL_ATO.items():
++            if ato[col] != _texto(r.get(k)):
++                raise Recusado(f"ato {r['act']}: '{k}' diferente entre decisões do mesmo ato (mistura de atos)")
++        ato["_datas"].add(_texto(r.get("date")))
++        ato["_paginas"].add(int(r.get("page") or 0))
++    linhas_atos = []
++    for a in atos.values():
++        datas, paginas = sorted(a.pop("_datas")), sorted(a.pop("_paginas"))
++        a["data_publicacao"], a["pagina_inicial"] = datas[0], str(paginas[0])
++        linhas_atos.append(a)
++    eventos = [_evento_para_csv(ev) for ev in pacote.get("events") or []]
++    por_ato = _decisoes_por_ato(decisoes)
++    atos_idx = {a["id_ato"]: a for a in linhas_atos}
++    for ev in eventos:
++        ev["situacao"], ev["motivo"], _ = avaliar_evento(ev, atos_idx, por_ato)
++    return {ARQ_DECISOES: (COL_DECISOES, decisoes), ARQ_ATOS: (COL_ATOS, linhas_atos),
++            ARQ_EVENTOS: (COL_EVENTOS, eventos),
++            ARQ_EVIDENCIAS: (COL_EVIDENCIAS, [{c: _texto(e.get(c, "")) for c in COL_EVIDENCIAS}
++                                             for e in pacote.get("_evidencias") or []])}
++
++
++def _manifesto(pacote: dict, conteudos: dict[str, bytes], contagens: dict[str, int]) -> bytes:
++    itens = [("contrato", CONTRATO), ("versao_contrato", VERSAO_CONTRATO), ("estado", pacote["estado"]),
++             ("versao", pacote.get("versao") or ""), ("periodo_inicio", pacote["periodo"]["inicio"]),
++             ("periodo_fim", pacote["periodo"]["fim"]), ("gerado_em", pacote.get("gerado_em") or ""),
++             ("aviso", pacote.get("aviso") or ""), ("autorizacao", pacote.get("autorizacao") or ""),
++             ("filtros", "eixos=" + ",".join(P.EIXOS_NO_AR) + "; modalidades_progressao=" + ",".join(P.MODALIDADES_NO_AR))]
++    for k in ("processos_planilha_total", "retidas_sem_consenso"):
++        if k in pacote:
++            itens.append((k, _texto(pacote[k])))
++    for arq in DADOS:
++        itens.append(("linhas_" + arq, str(contagens[arq])))
++        itens.append(("sha256_" + arq, hashlib.sha256(conteudos[arq]).hexdigest()))
++    return _csv_bytes(("chave", "valor"), [{"chave": k, "valor": v} for k, v in itens])
++
++
++def existe(pasta) -> bool:
++    return (Path(pasta) / ARQ_MANIFESTO).is_file()
++
++
++def exportar(pacote: dict, pasta) -> dict:
++    """Grava os CSV numa pasta nova, carrega de volta, valida como a tela valida e só então troca a pasta anterior."""
++    pasta = Path(pasta)
++    t = tabelas(pacote)
++    conteudos = {arq: _csv_bytes(cab, linhas) for arq, (cab, linhas) in t.items()}
++    contagens = {arq: len(linhas) for arq, (_, linhas) in t.items()}
++    conteudos[ARQ_MANIFESTO] = _manifesto(pacote, conteudos, contagens)
++    pasta.parent.mkdir(parents=True, exist_ok=True)
++    nova = Path(tempfile.mkdtemp(prefix=pasta.name + ".novo-", dir=pasta.parent))
++    try:
++        for arq, b in conteudos.items():
++            (nova / arq).write_bytes(b)
++        carregado = carregar(nova)
++        (PUB.validar if carregado["estado"] == PUB.ESTADO else P.validar)(carregado)
++    except Exception:
++        shutil.rmtree(nova, ignore_errors=True)
++        raise
++    antiga = pasta.with_name(pasta.name + ".anterior")
++    shutil.rmtree(antiga, ignore_errors=True)
++    if pasta.exists():
++        pasta.rename(antiga)
++    nova.rename(pasta)
++    shutil.rmtree(antiga, ignore_errors=True)
++    return {"pasta": str(pasta), **{arq: contagens[arq] for arq in DADOS}}
++
++
++# ------------------------------------------------------------------------------------------------ leitura
++
++def _ler(pasta: Path, arq: str, cabecalho: tuple) -> list[dict]:
++    caminho = pasta / arq
++    if not caminho.is_file():
++        raise Recusado(f"{arq} não existe")
++    try:
++        texto = caminho.read_bytes().decode("utf-8-sig")
++    except UnicodeDecodeError as e:
++        raise Recusado(f"{arq} não está em UTF-8: {e}") from e
++    if _MOJIBAKE.search(texto):
++        raise Recusado(f"{arq}: acento corrompido (texto salvo em outra codificação)")
++    leitor = csv.reader(io.StringIO(texto, newline=""), delimiter=SEP)
++    linhas = list(leitor)
++    if not linhas or tuple(linhas[0]) != tuple(cabecalho):
++        raise Recusado(f"{arq}: cabeçalho diferente do contrato")
++    saida = []
++    for n, l in enumerate(linhas[1:], start=2):
++        if len(l) != len(cabecalho):
++            raise Recusado(f"{arq} linha {n}: {len(l)} colunas, o contrato tem {len(cabecalho)}")
++        saida.append(dict(zip(cabecalho, l)))
++    return saida
++
++
++def _bool(v: str, onde: str) -> bool:
++    if v not in ("sim", "nao"):
++        raise Recusado(f"{onde}: esperado sim/nao, veio {v!r}")
++    return v == "sim"
++
++
++def _int(v: str, onde: str) -> int:
++    if not re.fullmatch(r"[1-9]\d{0,4}", v or ""):
++        raise Recusado(f"{onde}: página deve ser inteiro positivo, veio {v!r}")
++    return int(v)
++
++
++def _unicos(linhas: list[dict], chave: str, arq: str) -> None:
++    vistos = set()
++    for l in linhas:
++        k = l[chave]
++        if not k:
++            raise Recusado(f"{arq}: {chave} vazio")
++        if k in vistos:
++            raise Recusado(f"{arq}: {chave} repetido ({k})")
++        vistos.add(k)
++
++
++def _decisoes_por_ato(decisoes: list[dict]) -> dict[str, list[str]]:
++    por: dict[str, list[str]] = {}
++    for d in decisoes:
++        por.setdefault(d["id_ato"], []).append(d["id_decisao"])
++    return por
++
++
++def avaliar_evento(ev: dict, atos: dict[str, dict], por_ato: dict[str, list[str]]) -> tuple[str, str, list[str]]:
++    """Decide se o evento pode mudar alguma decisão. Devolve (situacao, motivo, ids afetados).
++
++    ``aplicado`` só com: texto impresso que declara o evento; bloco do ato que publica o evento (nunca o carimbo do
++    vizinho); ato original localizado e com a data original igual; datas distintas; alcance provado (ato inteiro ou
++    linhas que pertencem ao ato original); página e endereço oficial. Faltando prova, o evento fica ``retido`` e as
++    decisões continuam como estavam."""
++    tipo = ev["tipo_evento"]
++    if tipo not in _PROVA:
++        return "retido", "tipo sem regra de efeito", []
++    texto = _sem_acento(ev["texto_impresso"])
++    if not texto.strip():
++        return "retido", "sem texto impresso", []
++    if not _PROVA[tipo].search(texto):
++        return "retido", "o texto não declara o evento", []
++    if ev["bloco"] not in BLOCOS:
++        return "retido", "bloco do ato não informado", []
++    if not ev["id_ato_posterior"] or ev["id_ato_do_bloco"] != ev["id_ato_posterior"]:
++        return "retido", "texto no bloco de outro ato (carimbo do vizinho)", []
++    orig = atos.get(ev["id_ato_original"])
++    if orig is None:
++        return "retido", "ato original não localizado", []
++    if ev["data_publicacao_original"] != orig["data_publicacao"]:
++        return "retido", "data da publicação original não confere com o ato", []
++    if not _data_ok(ev["data_evento"]) or ev["data_evento"] == ev["data_publicacao_original"]:
++        return "retido", "data do evento ausente ou igual à da publicação original", []
++    if not re.fullmatch(r"[1-9]\d{0,4}", ev["pagina"] or "") or not _oficial(ev["url_fonte"]):
++        return "retido", "fonte sem página ou sem endereço oficial", []
++    do_ato = por_ato.get(ev["id_ato_original"], [])
++    if ev["alcance"] == "ato":
++        return "aplicado", "", list(do_ato)
++    if ev["alcance"] == "linhas":
++        ids = [i for i in ev["ids_decisoes_afetadas"].split("|") if i]
++        if not ids or any(i not in do_ato for i in ids):
++            return "retido", "linha afetada fora do ato original", []
++        return "aplicado", "", ids
++    return "retido", "alcance não provado", []
++
++
++def carregar(pasta) -> dict:
++    """Os 5 CSV -> pacote do painel. Tudo ou nada: qualquer erro recusa a carga inteira."""
++    pasta = Path(pasta)
++    man = {l["chave"]: l["valor"] for l in _ler(pasta, ARQ_MANIFESTO, ("chave", "valor"))}
++    if man.get("contrato") != CONTRATO or man.get("versao_contrato") != VERSAO_CONTRATO:
++        raise Recusado("manifesto de outro contrato ou versão")
++    estado = man.get("estado")
++    if estado not in ("PRELIMINAR", PUB.ESTADO):
++        raise Recusado(f"estado desconhecido no manifesto: {estado!r}")
++    for arq in DADOS:
++        bruto = (pasta / arq).read_bytes() if (pasta / arq).is_file() else b""
++        if hashlib.sha256(bruto).hexdigest() != man.get("sha256_" + arq):
++            raise Recusado(f"{arq} diferente do registrado no manifesto (SHA-256)")
++    if not (_data_ok(man.get("periodo_inicio", "")) and _data_ok(man.get("periodo_fim", ""))):
++        raise Recusado("período do manifesto inválido")
++
++    atos_l = _ler(pasta, ARQ_ATOS, COL_ATOS)
++    dec_l = _ler(pasta, ARQ_DECISOES, COL_DECISOES)
++    ev_l = _ler(pasta, ARQ_EVENTOS, COL_EVENTOS)
++    evid_l = _ler(pasta, ARQ_EVIDENCIAS, COL_EVIDENCIAS)
++    for arq, linhas in ((ARQ_ATOS, atos_l), (ARQ_DECISOES, dec_l), (ARQ_EVENTOS, ev_l), (ARQ_EVIDENCIAS, evid_l)):
++        if str(len(linhas)) != man.get("linhas_" + arq):
++            raise Recusado(f"{arq}: {len(linhas)} linhas, o manifesto diz {man.get('linhas_' + arq)}")
++    _unicos(atos_l, "id_ato", ARQ_ATOS)
++    _unicos(dec_l, "id_decisao", ARQ_DECISOES)
++    _unicos(ev_l, "id_evento", ARQ_EVENTOS)
++    _unicos(evid_l, "id_evidencia", ARQ_EVIDENCIAS)
++
++    atos = {}
++    for a in atos_l:
++        if not _data_ok(a["data_publicacao"]):
++            raise Recusado(f"ato {a['id_ato']}: data de publicação inválida")
++        _int(a["pagina_inicial"], f"ato {a['id_ato']}")
++        if a["url_oficial"] and not _oficial(a["url_oficial"]):
++            raise Recusado(f"ato {a['id_ato']}: endereço fora do Diário Oficial")
++        atos[a["id_ato"]] = a
++    usados = set()
++    rows = []
++    ordem_linha = (PUB.CAMPOS + PUB.VAZIOS if estado == PUB.ESTADO else P.CAMPOS + P.VAZIOS) + EXTRAS
++    for d in dec_l:
++        onde = f"decisão {d['id_decisao']}"
++        ato = atos.get(d["id_ato"])
++        if ato is None:
++            raise Recusado(f"{onde}: ato {d['id_ato']} não está em atos.csv")
++        usados.add(d["id_ato"])
++        if not _data_ok(d["date"]):
++            raise Recusado(f"{onde}: data inválida")
++        pagina = _int(d["pagina"], onde)
++        if pagina < int(ato["pagina_inicial"]):
++            raise Recusado(f"{onde}: página antes do início do ato")
++        valores = {"id": d["id_decisao"], "act": d["id_ato"], "page": pagina,
++                   **{k: ato[col] for k, col in NIVEL_ATO.items()}}
++        for c in _ordem:
++            v = d[c]
++            if c in BOOLEANOS:
++                v = _bool(v, f"{onde}, {c}")
++            elif c in ANULAVEIS and v == "":
++                v = None
++            valores[c] = v
++        det = {}
++        for k in DETALHE:
++            v = d["detalhe_" + k]
++            if v:
++                det[k] = True if v == "sim" else v
++        valores.update(detalhe=det, retificacoesAplicadas=[], conflitoAberto=False)
++        rows.append({k: valores.get(k, "") for k in ordem_linha})
++    sobrando = set(atos) - usados
++    if sobrando:
++        raise Recusado(f"{len(sobrando)} ato(s) sem nenhuma decisão em decisoes.csv")
++    for e in evid_l:
++        if e["id_ato"] not in atos:
++            raise Recusado(f"evidência {e['id_evidencia']}: ato inexistente")
++        _int(e["pagina"], f"evidência {e['id_evidencia']}")
++        if not _data_ok(e["valida_ate"]) or not _HEX64.match(e["sha256"]) or not _oficial(e["link_oficial"]):
++            raise Recusado(f"evidência {e['id_evidencia']}: validade, SHA-256 ou link oficial inválido")
++
++    por_ato = _decisoes_por_ato(dec_l)
++    por_id = {r["id"]: r for r in rows}
++    fora: set[str] = set()
++    events = []
++    for ev in ev_l:
++        if ev["tipo_evento"] not in TIPOS_EVENTO:
++            raise Recusado(f"evento {ev['id_evento']}: tipo desconhecido")
++        if ev["data_evento"] and not _data_ok(ev["data_evento"]):
++            raise Recusado(f"evento {ev['id_evento']}: data inválida")
++        situacao, motivo, afetadas = avaliar_evento(ev, atos, por_ato)
++        if (situacao, motivo) != (ev["situacao"], ev["motivo"]):
++            raise Recusado(f"evento {ev['id_evento']}: situação gravada ({ev['situacao']}) não confere com a prova")
++        if situacao == "aplicado":
++            _aplicar(ev, afetadas, rows, por_id, fora, por_ato)
++        pub = {"id": ev["id_evento"], "act": ev["id_ato_original"], "suggestedAct": ev["id_ato_posterior"],
++               "date": ev["data_evento"], "type": ev["rotulo_painel"],
++               "validation": "conferido" if situacao == "aplicado" else (ev["validacao_origem"] or "pendente"),
++               "decisoesVinculadas": afetadas if estado == PUB.ESTADO else []}
++        if estado == PUB.ESTADO and (ev["texto_impresso"] or ev["url_fonte"] or ev["pagina"]):  # atrás do login
++            pub.update(description=ev["texto_impresso"], url=ev["url_fonte"],
++                       page=int(ev["pagina"]) if ev["pagina"] else "")
++        events.append(pub)
++    rows = [r for r in rows if r["id"] not in fora]
++    pacote = {"estado": estado, "versao": man.get("versao", ""),
++              "periodo": {"inicio": man["periodo_inicio"], "fim": man["periodo_fim"]},
++              "gerado_em": man.get("gerado_em", ""), "aviso": man.get("aviso", ""),
++              "autorizacao": man.get("autorizacao", "")}
++    for k in ("processos_planilha_total", "retidas_sem_consenso"):
++        if k in man:
++            if not re.fullmatch(r"\d+", man[k]):
++                raise Recusado(f"{k} deve ser inteiro não negativo")
++            pacote[k] = int(man[k])
++    pacote["rows"] = rows
++    pacote["events"] = events
++    return pacote
++
++
++def _chave(r: dict) -> str:
++    return re.sub(r"[^0-9A-Z]", "", (r.get("process") or "").upper())
++
++
++def _aplicar(ev, afetadas, rows, por_id, fora, por_ato) -> None:
++    """Efeito de um evento com prova. Tornado sem efeito marca só as linhas do alcance (não vira indeferimento).
++    Republicação: a versão posterior não duplica a decisão; o conteúdo corrigido entra na linha original."""
++    if ev["tipo_evento"] == "sem_efeito":
++        for i in afetadas:
++            por_id[i]["semEfeito"] = True
++    elif ev["tipo_evento"] == "republicacao":
++        posteriores = {_chave(por_id[i]): por_id[i] for i in por_ato.get(ev["id_ato_posterior"], []) if _chave(por_id[i])}
++        for i in afetadas:
++            orig = por_id[i]
++            rep = posteriores.get(_chave(orig))
++            if rep is None or rep["id"] in fora:
++                continue
++            for c in CONTEUDO_REPUBLICADO:
++                orig[c] = rep.get(c, orig.get(c))
++            fora.add(rep["id"])
+diff --git a/tests/lateral_csv_jsdom.cjs b/tests/lateral_csv_jsdom.cjs
+new file mode 100644
+index 0000000..4b03496
+--- /dev/null
++++ b/tests/lateral_csv_jsdom.cjs
+@@ -0,0 +1,75 @@
++'use strict';
++/**
++ * Rodada 1, etapa 3: abre a tela montada SÓ a partir do CSV (index.html gerado por montar_painel) em jsdom, clica em
++ * cada resenha pedida na coluna da direita e em cada processo dela, e devolve em JSON o que a lateral mostra:
++ * resenha, data, página, link "Abrir página N no DOE" e o histórico documental (eventos) do diálogo de detalhes.
++ * Uso: node tests/lateral_csv_jsdom.cjs <index.html> '<json [{"resenha_id":..., "ids":[...]}]>'
++ * Chamado por tests/test_painel_so_csv.py. Não precisa de navegador; não substitui captura de tela.
++ */
++const fs = require('node:fs');
++const { JSDOM, VirtualConsole } = require('jsdom');
++
++const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
++const txt = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
++
++(async () => {
++  const [, , htmlPath, pedidoJson] = process.argv;
++  const pedido = JSON.parse(pedidoJson);
++  const erros = [];
++  const vc = new VirtualConsole();
++  vc.on('jsdomError', (e) => erros.push(String((e && (e.stack || e.message)) || e).slice(0, 300)));
++  const dom = new JSDOM(fs.readFileSync(htmlPath, 'utf8'), {
++    url: 'https://staging.exemplo.invalid/', runScripts: 'dangerously', pretendToBeVisual: true, virtualConsole: vc,
++    beforeParse(w) {
++      w.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
++      w.HTMLDialogElement.prototype.close = function () { this.open = false; this.dispatchEvent(new w.Event('close')); };
++      w.matchMedia = () => ({ matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} });
++      w.scrollTo = () => {}; w.TextEncoder = TextEncoder; w.TextDecoder = TextDecoder;
++      w.Element.prototype.scrollIntoView = function () {};
++      w.fetch = async () => ({ ok: false, status: 404, json: async () => ({}), text: async () => '' });
++      Object.defineProperty(w, 'innerWidth', { value: 1440, configurable: true });
++    },
++  });
++  const w = dom.window, d = w.document;
++  const $ = (s) => d.querySelector(s), $$ = (s) => [...d.querySelectorAll(s)];
++  const click = async (el) => { el.dispatchEvent(new w.MouseEvent('click', { bubbles: true })); await sleep(30); };
++  for (let i = 0; i < 120 && !$('#records .record'); i++) await sleep(25);
++  await sleep(80);
++  const saida = { erros, total_lista: txt($('#resultCount')), resenhas: [] };
++  for (const p of pedido) {
++    while ($('#prev') && !$('#prev').disabled) await click($('#prev'));
++    let btn = null;
++    for (let i = 0; i < 400 && !(btn = $(`#records [data-select="${p.resenha_id}"]`)); i++) {
++      if (!$('#next') || $('#next').disabled) break;
++      await click($('#next'));
++    }
++    const item = { resenha_id: p.resenha_id, achada: !!btn, botao: txt(btn), processos: [] };
++    if (btn) {
++      await click(btn);
++      item.cabecalho = txt($('#resenhaProcessesCard .proc-head'));
++      item.linhas_na_lateral = $$('#resenhaProcessesCard tbody tr[data-proc-id]').map((tr) => tr.dataset.procId);
++      for (const id of p.ids) {
++        const tr = $(`#resenhaProcessesCard tbody tr[data-proc-id="${id}"]`);
++        if (tr) await click(tr);
++        const card = $('#selectedProcCard');
++        const dd = {};
++        const dts = card ? [...card.querySelectorAll('.sel-dt')] : [];
++        for (const dt of dts) dd[txt(dt)] = txt(dt.nextElementSibling);
++        const link = card && card.querySelector('a[data-doc-pdf]');
++        item.processos.push({ id, na_lateral: !!tr, campos: dd, doe: txt(card && card.querySelector('.sel-doe-sub')),
++                              link: link ? link.getAttribute('href') : '', texto_link: txt(link) });
++      }
++      const ver = $('#showDetails');
++      if (ver) {
++        await click(ver);
++        const corpo = $('#dialogBody');
++        item.dialogo = txt(corpo);
++        item.links_eventos = corpo ? [...corpo.querySelectorAll('a')].map((a) => a.getAttribute('href')) : [];
++        const dlg = $('#dialog'); if (dlg && dlg.open) dlg.close();
++      }
++    }
++    saida.resenhas.push(item);
++  }
++  process.stdout.write(JSON.stringify(saida));
++  w.close();
++})().catch((e) => { process.stderr.write(String(e && e.stack || e)); process.exit(1); });
+diff --git a/tests/test_nuvem_completo.py b/tests/test_nuvem_completo.py
+index 94dbd99..118655d 100644
+--- a/tests/test_nuvem_completo.py
++++ b/tests/test_nuvem_completo.py
+@@ -25,6 +25,9 @@ def completo() -> dict:
+                  process=f"SEAD-PRC-2026/{i + 1:05d}", cargo="Agente Administrativo")
+     p.pop("processos_planilha_total", None)
+     p.update(estado=PUB.ESTADO, versao=PUB.VERSAO, retidas_sem_consenso=3)
++    # mesma ordem de campos que publico.montar grava (a tela é montada a partir do CSV, que segue essa ordem)
++    p["rows"] = [{k: r[k] for k in PUB.CAMPOS + PUB.VAZIOS + ("detalhe", "retificacoesAplicadas", "conflitoAberto")}
++                 for r in p["rows"]]
+     return p
+ 
+ 
+diff --git a/tests/test_painel_so_csv.py b/tests/test_painel_so_csv.py
+new file mode 100644
+index 0000000..ecd0824
+--- /dev/null
++++ b/tests/test_painel_so_csv.py
+@@ -0,0 +1,383 @@
++"""Rodada 1 (16/12/2026): o painel consome SOMENTE CSV.
++
++Etapa 1: antes da correção, com só o CSV na pasta, o envio parava em "preliminar.json ainda não foi gerado" (e, na tela
++completa, em "unable to open database file"). Estes testes falham nesse código e passam depois dele.
++Etapa 2: tela só com CSV, ida e volta idêntica, totais iguais, CSV inválido não substitui saída válida.
++Etapa 3: cada decisão herda resenha, tipo e endereço do SEU ato (atos.csv), nunca do vizinho; link com #page=.
++Etapa 4: republicação por incorreção e tornado sem efeito com prova, alcance parcial e o negativo do carimbo vizinho.
++Dados 100% fictícios ou do preliminar público do repositório (sem nomes reais).
++"""
++from __future__ import annotations
++
++import collections
++import copy
++import hashlib
++import importlib.util
++import json
++import shutil
++import subprocess
++import tempfile
++import unittest
++from pathlib import Path
++from unittest import mock
++
++from observatorio.nuvem import cloudflare as CF
++from observatorio.operacao import pacote_csv as C
++from observatorio.operacao import publico as PUB
++
++from tests.test_nuvem_completo import PRELIMINAR, completo
++
++RAIZ = Path(__file__).resolve().parent.parent
++
++
++def preliminar() -> dict:
++    return json.loads(PRELIMINAR.read_text(encoding="utf-8"))
++
++
++def _pasta_dados(case, pacote: dict | None = None, completo_: bool = False, **cfg) -> Path:
++    t = tempfile.TemporaryDirectory()
++    case.addCleanup(t.cleanup)
++    dados = Path(t.name)
++    (dados / "nuvem").mkdir()
++    (dados / "nuvem" / "cloudflare.json").write_text(json.dumps({"projeto": "t", "kv_id": "k", **cfg}), encoding="utf-8")
++    if pacote is not None:
++        C.exportar(pacote, CF.pasta_csv(dados, completo_))
++    return dados
++
++
++def _sha_pasta(pasta: Path) -> dict:
++    return {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(pasta.iterdir())}
++
++
++def _regravar(pasta: Path, arq: str, troca) -> None:
++    """Muda um CSV e acerta o SHA no manifesto, para testar só a regra seguinte (e não a do SHA)."""
++    caminho = pasta / arq
++    caminho.write_text(troca(caminho.read_text(encoding="utf-8-sig")), encoding="utf-8-sig", newline="")
++    man = (pasta / C.ARQ_MANIFESTO).read_text(encoding="utf-8-sig").splitlines()
++    novo = hashlib.sha256(caminho.read_bytes()).hexdigest()
++    man = [f"sha256_{arq};{novo}" if l.startswith(f"sha256_{arq};") else l for l in man]
++    (pasta / C.ARQ_MANIFESTO).write_text("\r\n".join(man) + "\r\n", encoding="utf-8-sig", newline="")
++
++
++def _totais(pacote: dict) -> dict:
++    rows = pacote["rows"]
++    return {"decisoes": len(rows), "atos": len({r["act"] for r in rows}),
++            "eixo_resultado": sorted(collections.Counter((r["axis"], r["modality"], r["merit"]) for r in rows).items()),
++            "grupo": sorted(collections.Counter(r["group"] or "" for r in rows).items()),
++            "categoria": sorted(collections.Counter(r["category"] or "" for r in rows).items()),
++            "data": sorted(collections.Counter(r["date"] for r in rows).items()),
++            "eventos": len(pacote.get("events") or [])}
++
++
++@unittest.skipUnless(PRELIMINAR.is_file(), "sem publicacao/preliminar.json")
++class TestTelaSoComCsv(unittest.TestCase):
++    """Etapas 1 e 2."""
++
++    def test_envio_preliminar_so_com_csv(self):
++        pre = preliminar()
++        dados = _pasta_dados(self, pre)
++        self.assertFalse((dados / "exportacao" / "preliminar.json").exists())
++        self.assertFalse((dados / "observatorio.sqlite3").exists())
++        gravado = {}
++        with mock.patch.object(CF, "_kv_gravar", lambda cfg, k, v: gravado.__setitem__(k, v)):
++            r = CF.enviar(dados, liberar=True)
++        self.assertEqual(r["situacao"], "ENVIADO")
++        self.assertEqual(r["decisoes"], len(pre["rows"]))
++        html_json, estado_json = CF.montar_painel(pre)
++        self.assertEqual(gravado["painel:index.html"], html_json)        # mesma tela, byte a byte
++        self.assertEqual(gravado["painel:estado.json"], estado_json)
++
++    def test_envio_completo_so_com_csv_sem_banco(self):
++        pac = completo()
++        dados = _pasta_dados(self, pac, completo_=True)
++        gravado = {}
++        with mock.patch.object(CF, "_kv_gravar", lambda cfg, k, v: gravado.__setitem__(k, v)), \
++             mock.patch.object(CF, "gerar_completo", lambda d: self.fail("sem banco a tela não pode ir ao banco")):
++            r = CF.enviar(dados, liberar=True, completo=True)
++        self.assertEqual((r["situacao"], r["decisoes"]), ("ENVIADO", len(pac["rows"])))
++        self.assertEqual(gravado["painel:index.html"], CF.montar_painel(pac)[0])
++
++    def test_sem_csv_nada_e_publicado(self):
++        dados = _pasta_dados(self)
++        gravado = []
++        with mock.patch.object(CF, "_kv_gravar", lambda cfg, k, v: gravado.append(k)):
++            with self.assertRaises(CF.ErroNuvem):
++                CF.enviar(dados, liberar=True)
++        self.assertEqual(gravado, [])
++
++    def test_ida_e_volta_identica_preliminar_e_completo(self):
++        for pac in (preliminar(), completo()):
++            with tempfile.TemporaryDirectory() as t:
++                C.exportar(pac, Path(t) / "csv")
++                self.assertEqual(C.carregar(Path(t) / "csv"), pac)
++
++    def test_totais_e_filtros_batem_com_a_exportacao(self):
++        pre = preliminar()
++        with tempfile.TemporaryDirectory() as t:
++            r = C.exportar(pre, Path(t) / "csv")
++            volta = C.carregar(Path(t) / "csv")
++            self.assertEqual(_totais(volta), _totais(pre))
++            self.assertEqual(r[C.ARQ_DECISOES], len(pre["rows"]))
++            self.assertEqual(r[C.ARQ_ATOS], len({x["act"] for x in pre["rows"]}))
++            man = {l["chave"]: l["valor"] for l in C._ler(Path(t) / "csv", C.ARQ_MANIFESTO, ("chave", "valor"))}
++            self.assertEqual(man["filtros"], "eixos=progressao,tempo; modalidades_progressao=Vertical,Horizontal")
++            self.assertEqual(man["linhas_decisoes.csv"], str(len(pre["rows"])))
++
++    def test_formato_para_o_excel_zeros_e_acentos(self):
++        pac = completo()
++        pac["rows"][0].update(process="SEAD-PRC-2026/00012", registration="*****07", server="João Açaí Ônix Teste")
++        with tempfile.TemporaryDirectory() as t:
++            C.exportar(pac, Path(t) / "csv")
++            bruto = (Path(t) / "csv" / C.ARQ_DECISOES).read_bytes()
++            self.assertTrue(bruto.startswith(b"\xef\xbb\xbf"))           # BOM: o Excel abre os acentos
++            self.assertIn(b";", bruto.splitlines()[0])
++            self.assertNotIn(b"{", bruto)                                  # nada de JSON dentro das células
++            r0 = C.carregar(Path(t) / "csv")["rows"][0]
++            self.assertEqual((r0["process"], r0["registration"], r0["server"]),
++                             ("SEAD-PRC-2026/00012", "*****07", "João Açaí Ônix Teste"))
++
++    def test_csv_invalido_ou_id_repetido_nao_substitui_a_saida_valida(self):
++        pre = preliminar()
++        with tempfile.TemporaryDirectory() as t:
++            pasta = Path(t) / "csv"
++            C.exportar(pre, pasta)
++            antes = _sha_pasta(pasta)
++            repetido = copy.deepcopy(pre)
++            repetido["rows"].append(dict(repetido["rows"][0]))
++            outro_eixo = copy.deepcopy(pre)
++            outro_eixo["rows"][0]["axis"] = "vacancia"
++            mistura = copy.deepcopy(pre)
++            mistura["rows"][1]["act"] = mistura["rows"][0]["act"]
++            mistura["rows"][1]["resenha"] = "999/2026 · OUTRO ATO"
++            for ruim in (repetido, outro_eixo, mistura):
++                with self.assertRaises(Exception):
++                    C.exportar(ruim, pasta)
++                self.assertEqual(_sha_pasta(pasta), antes)
++            self.assertEqual(sorted(p.name for p in Path(t).iterdir()), ["csv"])   # nenhuma sobra de pasta nova
++
++    def test_envio_com_csv_corrompido_nao_publica(self):
++        dados = _pasta_dados(self, preliminar())
++        pasta = CF.pasta_csv(dados, False)
++        with open(pasta / C.ARQ_DECISOES, "ab") as f:
++            f.write(b"linha;a mais\r\n")
++        gravado = []
++        with mock.patch.object(CF, "_kv_gravar", lambda cfg, k, v: gravado.append(k)):
++            with self.assertRaises(C.Recusado):
++                CF.enviar(dados, liberar=True)
++        self.assertEqual(gravado, [])
++
++    def test_carga_recusa_cada_quebra_de_contrato(self):
++        pre = preliminar()
++        um = pre["rows"][0]["id"]
++        casos = {
++            "cabeçalho": (C.ARQ_DECISOES, lambda s: s.replace("id_decisao", "ID", 1)),
++            "ID repetido": (C.ARQ_DECISOES, lambda s: s.replace(pre["rows"][1]["id"], um, 1)),
++            "ato inexistente": (C.ARQ_DECISOES, lambda s: s.replace(pre["rows"][0]["act"], "ato-que-nao-existe", 1)),
++            "acento corrompido": (C.ARQ_ATOS, lambda s: s.replace("DEREH", "DEREH Ã§", 1)),
++            "sim/nao": (C.ARQ_DECISOES, lambda s: s.replace(";nao;", ";talvez;", 1)),
++            "data": (C.ARQ_DECISOES, lambda s: s.replace(pre["rows"][0]["date"], "2026-02-30", 1)),
++            "página com zero à esquerda": (C.ARQ_DECISOES, lambda s: s.replace(f"{um};{pre['rows'][0]['act']};{pre['rows'][0]['page']};",
++                                                                               f"{um};{pre['rows'][0]['act']};0{pre['rows'][0]['page']};", 1)),
++            "endereço fora do DOE": (C.ARQ_ATOS, lambda s: s.replace("https://auniao.pb.gov.br", "https://exemplo.com", 1)),
++        }
++        for nome, (arq, troca) in casos.items():
++            with self.subTest(nome), tempfile.TemporaryDirectory() as t:
++                pasta = Path(t) / "csv"
++                C.exportar(pre, pasta)
++                _regravar(pasta, arq, troca)
++                with self.assertRaises(C.Recusado):
++                    C.carregar(pasta)
++        with tempfile.TemporaryDirectory() as t:                           # SHA-256 do manifesto
++            pasta = Path(t) / "csv"
++            C.exportar(pre, pasta)
++            (pasta / C.ARQ_ATOS).write_bytes((pasta / C.ARQ_ATOS).read_bytes() + b"\r\n")
++            with self.assertRaises(C.Recusado):
++                C.carregar(pasta)
++
++    def test_rotina_da_nuvem_monta_a_planilha_pelo_mesmo_csv(self):
++        spec = importlib.util.spec_from_file_location("rodar_teste", RAIZ / "nuvem" / "producao" / "rodar.py")
++        rodar = importlib.util.module_from_spec(spec)
++        spec.loader.exec_module(rodar)
++        pre = preliminar()
++        dados = _pasta_dados(self, pre)
++        self.assertEqual(rodar._pacote_do_painel(dados), pre)
++
++
++# ------------------------------------------------------------------------------------ etapas 3 e 4 (fictício)
++
++def cenario() -> dict:
++    """Pacote completo fictício com: dois atos vizinhos na mesma página, um ato que continua na página seguinte, uma
++    republicação por incorreção e eventos de tornado sem efeito (positivo parcial e negativos)."""
++    pac = completo()
++    rows = pac["rows"]
++    por_ato = collections.OrderedDict()
++    for r in rows:
++        por_ato.setdefault(r["act"], []).append(r)
++    datas = sorted({r["date"] for r in rows})
++    # A e B: atos vizinhos (mesma edição e página), com pelo menos 2 decisões cada
++    pares = [(a, b) for a in por_ato for b in por_ato if a < b and len(por_ato[a]) >= 2 and len(por_ato[b]) >= 2
++             and por_ato[a][0]["url"] == por_ato[b][0]["url"] and por_ato[a][0]["page"] == por_ato[b][0]["page"]]
++    A, B = pares[0]
++    # B continua na página seguinte (mesmo ato, outra página)
++    por_ato[B][-1]["page"] = por_ato[B][0]["page"] + 1
++    # P: ato que publica os eventos, de outra data; R: republicação por incorreção de A
++    data_a = por_ato[A][0]["date"]
++    P_ = next(a for a in por_ato if por_ato[a][0]["date"] != data_a and a not in (A, B))
++    R = next(a for a in por_ato if por_ato[a][0]["date"] != data_a and a not in (A, B, P_))
++    for r in por_ato[R][1:]:
++        rows.remove(r)
++    rep = por_ato[R][0]
++    rep.update(process=por_ato[A][1]["process"], merit="deferido" if por_ato[A][1]["merit"] == "indeferido" else "indeferido")
++    url_p, pag_p = por_ato[P_][0]["url"], por_ato[P_][0]["page"]
++    base = {"tipo_evento": "sem_efeito", "rotulo_painel": "Tornado sem efeito", "validacao_origem": "pendente",
++            "bloco": "corpo", "id_ato_do_bloco": P_, "data_publicacao_original": data_a,
++            "data_evento": por_ato[P_][0]["date"], "id_ato_original": A, "id_ato_posterior": P_,
++            "alcance": "linhas", "ids_decisoes_afetadas": por_ato[A][0]["id"], "pagina": str(pag_p), "url_fonte": url_p,
++            "situacao": "", "motivo": ""}
++    texto_ok = "Torna sem efeito, em parte, a resenha publicada no Diário Oficial, quanto ao primeiro servidor."
++    pac["events"] = pac["events"] + [
++        {**base, "id_evento": "ev-sem-efeito-parcial", "texto_impresso": texto_ok},
++        {**base, "id_evento": "ev-carimbo-vizinho", "texto_impresso": texto_ok, "id_ato_do_bloco": B,
++         "ids_decisoes_afetadas": por_ato[A][1]["id"]},
++        {**base, "id_evento": "ev-publique-se", "texto_impresso": "Publique-se. *", "ids_decisoes_afetadas": por_ato[A][1]["id"]},
++        {**base, "id_evento": "ev-pedido-cancelamento", "texto_impresso": "Solicita o cancelamento da publicação.",
++         "ids_decisoes_afetadas": por_ato[A][1]["id"]},
++        {**base, "id_evento": "ev-republicacao", "tipo_evento": "republicacao", "rotulo_painel": "Republicação",
++         "texto_impresso": "Republicado por ter saído com incorreção.", "bloco": "titulo", "id_ato_do_bloco": R,
++         "id_ato_posterior": R, "data_evento": rep["date"], "ids_decisoes_afetadas": por_ato[A][1]["id"],
++         "url_fonte": rep["url"], "pagina": str(rep["page"])},
++    ]
++    return {"pacote": pac, "A": A, "B": B, "P": P_, "R": R, "a0": por_ato[A][0]["id"], "a1": por_ato[A][1]["id"],
++            "rep": rep["id"], "rep_merito": rep["merit"], "b_ult": por_ato[B][-1]["id"]}
++
++
++@unittest.skipUnless(PRELIMINAR.is_file(), "sem publicacao/preliminar.json")
++class TestLateralEEventos(unittest.TestCase):
++    def setUp(self):
++        self.c = cenario()
++        t = tempfile.TemporaryDirectory()
++        self.addCleanup(t.cleanup)
++        self.pasta = Path(t.name) / "csv"
++        C.exportar(self.c["pacote"], self.pasta)
++        self.carregado = C.carregar(self.pasta)
++        self.por_id = {r["id"]: r for r in self.carregado["rows"]}
++        self.eventos = {e["id"]: e for e in self.carregado["events"]}
++        self.csv_ev = {l["id_evento"]: l for l in C._ler(self.pasta, C.ARQ_EVENTOS, C.COL_EVENTOS)}
++
++    # etapa 3 ---------------------------------------------------------------------------------
++    def test_cada_decisao_herda_so_o_seu_ato(self):
++        atos = {a["id_ato"]: a for a in C._ler(self.pasta, C.ARQ_ATOS, C.COL_ATOS)}
++        for r in self.carregado["rows"]:
++            a = atos[r["act"]]
++            self.assertEqual((r["resenha"], r["actType"], r["url"], r["resenha_id"]),
++                             (a["resenha"], a["tipo_ato"], a["url_oficial"], a["resenha_id"]))
++        # mudar a resenha de A em atos.csv muda só as decisões de A, nunca as do vizinho B
++        A, B = self.c["A"], self.c["B"]
++        res_a = atos[A]["resenha"]
++        _regravar(self.pasta, C.ARQ_ATOS, lambda s: s.replace(f"{A};{atos[A]['resenha_id']};{atos[A]['data_publicacao']};{res_a};",
++                                                               f"{A};{atos[A]['resenha_id']};{atos[A]['data_publicacao']};{res_a} (corrigida);", 1))
++        novo = C.carregar(self.pasta)
++        for r in novo["rows"]:
++            if r["act"] == A:
++                self.assertTrue(r["resenha"].endswith("(corrigida)"))
++            else:
++                self.assertFalse(r["resenha"].endswith("(corrigida)"))
++
++    def test_ato_que_continua_na_pagina_seguinte_mantem_a_pagina_da_linha(self):
++        r = self.por_id[self.c["b_ult"]]
++        self.assertEqual(r["page"], min(x["page"] for x in self.carregado["rows"] if x["act"] == self.c["B"]) + 1)
++        self.assertEqual(CF_official(r["url"], r["page"]), r["url"] + f"#page={r['page']}")
++
++    # etapa 4 ---------------------------------------------------------------------------------
++    def test_tornado_sem_efeito_parcial_com_prova(self):
++        a0, a1 = self.por_id[self.c["a0"]], self.por_id[self.c["a1"]]
++        self.assertTrue(a0["semEfeito"])
++        self.assertFalse(a1["semEfeito"])                                    # linha não afetada fica intacta
++        original = {r["id"]: r for r in self.c["pacote"]["rows"]}[self.c["a0"]]
++        self.assertEqual(a0["merit"], original["merit"])                     # sem efeito não vira indeferimento
++        ev = self.eventos["ev-sem-efeito-parcial"]
++        self.assertEqual((ev["validation"], ev["act"], ev["suggestedAct"], ev["decisoesVinculadas"]),
++                         ("conferido", self.c["A"], self.c["P"], [self.c["a0"]]))
++        self.assertEqual(self.csv_ev["ev-sem-efeito-parcial"]["situacao"], "aplicado")
++
++    def test_negativos_carimbo_vizinho_publique_se_e_pedido(self):
++        for ev_id, motivo in (("ev-carimbo-vizinho", "texto no bloco de outro ato (carimbo do vizinho)"),
++                              ("ev-publique-se", "o texto não declara o evento"),
++                              ("ev-pedido-cancelamento", "o texto não declara o evento")):
++            l = self.csv_ev[ev_id]
++            self.assertEqual((l["situacao"], l["motivo"]), ("retido", motivo))
++            self.assertEqual(self.eventos[ev_id]["validation"], "pendente")
++            self.assertEqual(self.eventos[ev_id]["decisoesVinculadas"], [])
++
++    def test_republicacao_nao_duplica_e_traz_o_conteudo_corrigido(self):
++        self.assertNotIn(self.c["rep"], self.por_id)                          # a versão posterior não vira 2ª decisão
++        a1 = self.por_id[self.c["a1"]]
++        orig = {r["id"]: r for r in self.c["pacote"]["rows"]}[self.c["a1"]]
++        self.assertEqual(a1["merit"], self.c["rep_merito"])                  # conteúdo da versão corrigida
++        self.assertEqual((a1["date"], a1["act"], a1["page"]), (orig["date"], orig["act"], orig["page"]))  # data original
++        self.assertEqual(len(self.carregado["rows"]), len(self.c["pacote"]["rows"]) - 1)
++        self.assertEqual(self.csv_ev["ev-republicacao"]["situacao"], "aplicado")
++
++    def test_ato_original_ausente_ou_data_igual_fica_retido(self):
++        pac = copy.deepcopy(self.c["pacote"])
++        ev = dict(next(e for e in pac["events"] if e.get("id_evento") == "ev-sem-efeito-parcial"))
++        pac["events"].append({**ev, "id_evento": "ev-sem-original", "id_ato_original": "ato-fora-do-csv"})
++        pac["events"].append({**ev, "id_evento": "ev-mesma-data", "data_evento": ev["data_publicacao_original"]})
++        with tempfile.TemporaryDirectory() as t:
++            C.exportar(pac, Path(t) / "csv")
++            l = {x["id_evento"]: x for x in C._ler(Path(t) / "csv", C.ARQ_EVENTOS, C.COL_EVENTOS)}
++        self.assertEqual(l["ev-sem-original"]["motivo"], "ato original não localizado")
++        self.assertEqual(l["ev-mesma-data"]["motivo"], "data do evento ausente ou igual à da publicação original")
++
++    def test_situacao_adulterada_no_csv_e_recusada(self):
++        _regravar(self.pasta, C.ARQ_EVENTOS, lambda s: s.replace(
++            "texto no bloco de outro ato (carimbo do vizinho)", "", 1).replace(";retido;\r\n", ";aplicado;\r\n", 1))
++        with self.assertRaises(C.Recusado):
++            C.carregar(self.pasta)
++
++    @unittest.skipUnless(shutil.which("node") and (RAIZ / "node_modules" / "jsdom").is_dir(), "sem node/jsdom")
++    def test_lateral_na_tela_montada_so_com_csv(self):
++        """Clica, na tela montada a partir do CSV, nas resenhas A e B (vizinhas na mesma página) e em cada processo."""
++        html, _ = CF.montar_painel(self.carregado)
++        por = collections.defaultdict(list)
++        for r in self.carregado["rows"]:
++            por[r["act"]].append(r)
++        pedido = [{"resenha_id": por[a][0]["resenha_id"], "ids": [r["id"] for r in por[a]]} for a in (self.c["A"], self.c["B"])]
++        with tempfile.TemporaryDirectory() as t:
++            (Path(t) / "index.html").write_text(html, encoding="utf-8")
++            out = subprocess.run(["node", str(RAIZ / "tests" / "lateral_csv_jsdom.cjs"), str(Path(t) / "index.html"),
++                                  json.dumps(pedido)], capture_output=True, text=True, timeout=180, cwd=RAIZ)
++        self.assertEqual(out.returncode, 0, out.stderr[-800:])
++        tela = json.loads(out.stdout)
++        self.assertEqual(tela["erros"], [])
++        self.assertTrue(tela["total_lista"].startswith(f"{len(self.carregado['rows'])} decisões confirmadas"))
++        for item, ato in zip(tela["resenhas"], (self.c["A"], self.c["B"])):
++            self.assertTrue(item["achada"])
++            self.assertEqual(sorted(item["linhas_na_lateral"]), sorted(r["id"] for r in por[ato]))   # só as linhas do ato
++            for p in item["processos"]:
++                r = self.por_id[p["id"]]
++                self.assertEqual(p["campos"]["Resenha / ato"], r["resenha"])
++                self.assertEqual(p["campos"]["Página no DOE"], str(r["page"]))
++                self.assertEqual(p["link"], f"{r['url']}#page={r['page']}")
++                self.assertEqual(p["texto_link"], f"↗ Abrir página {r['page']} no DOE")
++        a, b = tela["resenhas"]
++        ev = next(e for e in self.c["pacote"]["events"] if e.get("id_evento") == "ev-sem-efeito-parcial")
++        self.assertIn(ev["texto_impresso"], a["dialogo"])                    # evento vinculado aparece na lateral de A
++        self.assertIn(f"{ev['url_fonte']}#page={ev['pagina']}", a["links_eventos"])
++        self.assertNotIn("Publique-se", a["dialogo"])                       # evento retido não aparece como alteração
++        self.assertNotIn("Histórico documental", b["dialogo"])              # o vizinho B não herda o evento de A
++        ult = next(p for p in b["processos"] if p["id"] == self.c["b_ult"])
++        self.assertTrue(ult["link"].endswith(f"#page={self.por_id[self.c['b_ult']]['page']}"))  # continuação: página seguinte
++
++    def test_a_tela_monta_com_os_eventos(self):
++        html, _ = CF.montar_painel(self.carregado)
++        self.assertIn('"id":"ev-sem-efeito-parcial"', html)
++
++
++def CF_official(url, page):
++    """Mesma regra da função official() do painel: só o DOE, e #page= com a página da linha."""
++    return f"{url}#page={page}" if url.startswith("https://auniao.pb.gov.br/") and page else ""
++
++
++if __name__ == "__main__":
++    unittest.main()
+-- 
+2.43.0
+

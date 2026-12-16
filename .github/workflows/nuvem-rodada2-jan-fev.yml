@@ -1,0 +1,119 @@
+name: Teste na nuvem - rodada 2 - janeiro e fevereiro de 2026 com o CSV v1 (cópia, sem publicar)
+
+# Pedido dela em 16/12/2026 (bastão de janeiro e fevereiro + CSV v1). Base = o código que baixou e leu o Diário de
+# 15/12 (dcb45fe) + o patch do CSV v1 (conferido pelo SHA-256 e pela árvore). Baixa as edições de janeiro e fevereiro
+# de 2026 pela porta de São Paulo numa pasta NOVA e temporária, lê, confere as leituras, gera o pacote CSV v1 e monta
+# a tela de teste só a partir dele (nada é enviado), e compara com o painel (só leitura da planilha do painel).
+# Não usa nem regrava base nenhuma (real ou de teste), não mexe na planilha mãe, não publica a porta, não envia nada
+# ao painel; nenhum PDF vai para o Drive ou para o GitHub (são apagados no fim). Detalhe com nomes só em CSVs
+# privados já criados no Drive dela. O registro desta execução é público: mostra só etapas, códigos e contagens.
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/nuvem-teste]
+    paths:
+      - ".github/workflows/nuvem-rodada2-jan-fev.yml"
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: observatorio-rodada2-jan-fev
+  cancel-in-progress: false
+
+jobs:
+  leitura:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    env:
+      PYTHONIOENCODING: utf-8
+      TZ: America/Sao_Paulo
+      BASE: dcb45fe9366e5055d50b7ece8b16fe1ea508678e
+      ARVORE_B: 0374aff748a7d0efaff4248d3d3c8e69ebb72e8b
+      PATCH_SHA256: d3ae7df2b23635a3ad952b15b842ac624cda107425c9a2a2da31e7f90737434b
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Montar a versão B (base de 15/12 + patch do CSV v1) e conferir os códigos
+        run: |
+          echo "$PATCH_SHA256  nuvem/rodada2/patch-csv-v1.patch" | sha256sum -c -
+          git worktree add -q --detach "$RUNNER_TEMP/B" "$BASE"
+          git -C "$RUNNER_TEMP/B" apply --index "$GITHUB_WORKSPACE/nuvem/rodada2/patch-csv-v1.patch"
+          test "$(git -C "$RUNNER_TEMP/B" write-tree)" = "$ARVORE_B"
+          mkdir -p "$RUNNER_TEMP/B/nuvem/rodada2"
+          cp nuvem/rodada2/jan_fev.py "$RUNNER_TEMP/B/nuvem/rodada2/"
+          echo "versão B conferida: base $BASE + patch $PATCH_SHA256 = árvore $ARVORE_B"
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Tesseract com idioma português (OCR)
+        run: sudo apt-get update -q && sudo apt-get install -y -q tesseract-ocr tesseract-ocr-por
+
+      - name: Bibliotecas da leitura de PDF
+        working-directory: ${{ runner.temp }}/B
+        run: python -m pip install -q -r requirements.txt openpyxl
+
+      - name: Baixar, ler e conferir janeiro e fevereiro (pasta nova; só contagens no registro)
+        working-directory: ${{ runner.temp }}/B
+        env:
+          GEDIV_PORTA_URL: https://${{ vars.SUPABASE_PROJECT_REF }}.supabase.co/functions/v1/porta
+        run: |
+          DADOS="$RUNNER_TEMP/dados"; SAIDA="$RUNNER_TEMP/saida"; mkdir -p "$DADOS" "$SAIDA"
+          set +e
+          python -m observatorio.operacao coletar-intervalo --inicio 2026-01-01 --fim 2026-01-31 --dados "$DADOS" > "$SAIDA/coleta-jan.json" 2> "$SAIDA/coleta-jan.err"; echo "coleta janeiro: código $?"
+          python -m observatorio.operacao coletar-intervalo --inicio 2026-02-01 --fim 2026-02-28 --dados "$DADOS" > "$SAIDA/coleta-fev.json" 2> "$SAIDA/coleta-fev.err"; echo "coleta fevereiro: código $?"
+          python -m observatorio.operacao cobertura --inicio 2026-01-01 --fim 2026-02-28 --dados "$DADOS" --saida "$SAIDA/cobertura.json" > /dev/null 2> "$SAIDA/cobertura.err"; echo "cobertura: código $?"
+          python -m observatorio.operacao executar --dados "$DADOS" > "$SAIDA/leitura.json" 2> "$SAIDA/leitura.err"; echo "leitura: código $?"
+          python -m observatorio.operacao conferir-leituras --dados "$DADOS" > "$SAIDA/conferencia.json" 2> "$SAIDA/conferencia.err"; echo "conferência das leituras: código $?"
+          python -m observatorio.operacao reanalisar --dados "$DADOS" > "$SAIDA/reanalise.json" 2> "$SAIDA/reanalise.err"; echo "reanálise: código $?"
+          set -e
+          grep -ohE '"categoria": *"[A-Z_0-9]+"' "$SAIDA"/coleta-*.json | sort | uniq -c || true
+          python - "$SAIDA/cobertura.json" <<'PY'
+          import json, sys
+          try:
+              m = json.load(open(sys.argv[1], encoding="utf-8"))
+              print("COBERTURA lacunas:", len(m.get("lacunas") or []), "| sem data identificada:", len(m.get("sem_data_identificada") or []))
+          except Exception as e:
+              print("COBERTURA não lida:", type(e).__name__)
+          PY
+          for f in "$SAIDA"/*.err; do
+            grep -ohE '^[A-Za-z_.]*(Error|Exception|ErroEstado|ErroNuvem|ErroRede|Recusado)\b' "$f" | sort | uniq -c | sed "s|^|$(basename "$f"): |" || true
+            grep -oE '(observatorio|nuvem)/[a-z_/]+\.py", line [0-9]+, in [A-Za-z_0-9<>]+$' "$f" | tail -4 || true
+          done
+
+      - name: Google - entrar sem arquivo de chave
+        id: google
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_SA_EMAIL }}
+          token_format: access_token
+          access_token_lifetime: 3600s
+          access_token_scopes: https://www.googleapis.com/auth/drive
+
+      - name: Inventário, versão A, versão B (CSV v1 e tela de teste) e comparação com o painel (só contagens)
+        working-directory: ${{ runner.temp }}/B
+        env:
+          GOOGLE_TOKEN: ${{ steps.google.outputs.access_token }}
+        run: |
+          set +e
+          python nuvem/rodada2/jan_fev.py "$RUNNER_TEMP/dados" 2> "$RUNNER_TEMP/erros.txt"
+          CODIGO=$?
+          set -e
+          grep -ohE '^[A-Za-z_.]*(Error|Exception|ErroEstado|Recusado)\b' "$RUNNER_TEMP/erros.txt" | sort | uniq -c || true
+          grep -oE '(observatorio|nuvem)/[a-z_/]+\.py", line [0-9]+, in [A-Za-z_0-9<>]+$' "$RUNNER_TEMP/erros.txt" | tail -8 || true
+          exit $CODIGO
+
+      - name: Apagar os PDFs
+        if: always()
+        working-directory: ${{ runner.temp }}/B
+        run: |
+          python -m observatorio.operacao descartar-pdfs --dados "$RUNNER_TEMP/dados" > /dev/null 2>&1; echo "descarte: código $?"
+          find "$RUNNER_TEMP/dados" -iname '*.pdf' -delete 2>/dev/null || true
+          echo "PDFs restantes: $(find "$RUNNER_TEMP/dados" -iname '*.pdf' 2>/dev/null | wc -l)"

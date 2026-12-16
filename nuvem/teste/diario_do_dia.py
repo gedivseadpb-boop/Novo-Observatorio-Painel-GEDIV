@@ -128,7 +128,7 @@ def principal(dia: str, nome_csv_dia: str, nome_csv_comparacao: str) -> int:
         # 3) releitura de teste x o que o painel mostra, nas datas que as duas têm
         publicada = _publicada()
         datas_teste = {str(r[0])[:10] for r in todas}
-        janela = sorted(d for d in datas_teste if d != dia)
+        janela = sorted(datas_teste)  # inclui o próprio dia: compara assim que o painel tiver as linhas dele
         por_chave: dict[tuple, list[list]] = {}
         for r in todas:
             por_chave.setdefault(_chave(r[0], r[1], r[5]), []).append(r)
@@ -159,7 +159,13 @@ def principal(dia: str, nome_csv_dia: str, nome_csv_comparacao: str) -> int:
             "nao_achadas_na_releitura": placar["não achada na releitura"],
             "lidas_no_teste_e_fora_do_painel": so_teste,
             "campos_diferentes": dict(campos_dif)}, ensure_ascii=True), flush=True)
-        print(f"DIA_{dia}_NO_PAINEL: {sum(1 for p in publicada if str(p[0] or '')[:10] == dia)} linha(s)", flush=True)
+        do_dia_painel = [p for p in publicada if str(p[0] or "")[:10] == dia]
+        chaves_dia = {_chave(r[0], r[1], r[5]) for r in do_dia}
+        iguais_dia = sum(1 for l in saida[1:] if l[0] == dia and l[4] == "igual")
+        print("DIA_NO_PAINEL " + json.dumps({"dia": dia, "linhas_no_painel": len(do_dia_painel),
+              "linhas_na_releitura": len(do_dia), "iguais": iguais_dia,
+              "da_releitura_fora_do_painel": sum(1 for k in chaves_dia if k not in {_chave(p[0], p[1], p[5]) for p in do_dia_painel})},
+              ensure_ascii=True), flush=True)
     return 0
 
 

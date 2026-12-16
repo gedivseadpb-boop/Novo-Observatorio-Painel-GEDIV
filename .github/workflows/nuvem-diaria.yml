@@ -1,14 +1,14 @@
 name: Observatório na nuvem (leitura 2x por dia)
 
-# Roda sozinho às 09h04 e 14h04 (Brasília), sem o computador da responsável.
+# Roda sozinho às 08h37 e 13h37 (Brasília; fora da virada da hora, quando o GitHub atrasa menos), sem o computador da responsável.
 # Usa o programa do ramo "claude/nuvem": baixa a base do Drive, lê o Diário Oficial pela porta de São Paulo,
 # atualiza a planilha do painel no Drive e o painel na Cloudflare, e regrava a base. Não guarda os diários.
 # Enquanto a base não estiver no Drive, só avisa "aguardando a base" e termina sem fazer nada.
 # O registro desta execução é público: mostra só etapas, códigos e contagens.
 on:
   schedule:
-    - cron: "4 12 * * *"   # 09h04 em Brasília
-    - cron: "4 17 * * *"   # 14h04 em Brasília
+    - cron: "37 11 * * *"  # 08h37 em Brasília
+    - cron: "37 16 * * *"  # 13h37 em Brasília
   workflow_dispatch:
 
 permissions:

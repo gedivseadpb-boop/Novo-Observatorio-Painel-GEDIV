@@ -1,0 +1,87 @@
+name: Teste na nuvem - Diário de 15-12 até o formato do painel (base de teste)
+
+# Mesmo caminho da leitura diária (GitHub -> porta em São Paulo -> site do A União), com a base de TESTE
+# (teste-nuvem-estado.tar.gz). Depois, gera as decisões de 15/12 no formato da aba Publicada e compara a releitura
+# com a planilha do painel (só leitura). Não mexe na base real nem na planilha mãe, não envia nada ao painel e
+# nenhum PDF vai para o Drive. Pedido dela em 16/12 01h04 UTC.
+# O registro desta execução é público: mostra só etapas, códigos e contagens.
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/nuvem-teste]
+    paths:
+      - ".github/workflows/nuvem-teste-15-12.yml"
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: observatorio-nuvem-teste
+  cancel-in-progress: false
+
+jobs:
+  leitura:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    env:
+      PYTHONIOENCODING: utf-8
+      TZ: America/Sao_Paulo
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Tesseract com idioma português (OCR)
+        run: sudo apt-get update -q && sudo apt-get install -y -q tesseract-ocr tesseract-ocr-por
+
+      - name: Bibliotecas da leitura de PDF
+        run: python -m pip install -q -r requirements.txt openpyxl
+
+      - name: Google - entrar sem arquivo de chave
+        id: google
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_SA_EMAIL }}
+          token_format: access_token
+          access_token_lifetime: 3600s
+          access_token_scopes: https://www.googleapis.com/auth/drive
+
+      - name: Ler o Diário na base de teste (sem planilha e sem painel)
+        env:
+          GOOGLE_TOKEN: ${{ steps.google.outputs.access_token }}
+          GEDIV_ESTADO_NOME: teste-nuvem-estado.tar.gz
+          GEDIV_NUVEM_TESTE: "1"
+          GEDIV_PORTA_URL: https://${{ vars.SUPABASE_PROJECT_REF }}.supabase.co/functions/v1/porta
+        run: |
+          set +e
+          python nuvem/producao/rodar.py 2> "$RUNNER_TEMP/erros.txt"
+          CODIGO=$?
+          set -e
+          # Mensagens de erro podem conter dados: o registro público mostra só o tipo do erro.
+          grep -ohE '^[A-Za-z_.]*(Error|Exception|ErroEstado|ErroNuvem|ErroRede)\b' "$RUNNER_TEMP/erros.txt" | sort | uniq -c || true
+          grep -hE '^(base baixada|base regravada|FALHOU)' "$RUNNER_TEMP/erros.txt" | sed -E 's/[0-9a-zA-Z_-]{25,}/<id>/g' || true
+          # Só ONDE o erro aconteceu no código (arquivo, linha, função) e o nome da variável: nunca dados.
+          grep -oE '(observatorio|nuvem)/[a-z_/]+\.py", line [0-9]+, in [A-Za-z_0-9<>]+$' "$RUNNER_TEMP/erros.txt" | tail -12 || true
+          grep -oE "^UnboundLocalError: cannot access local variable '[a-z_0-9]+'" "$RUNNER_TEMP/erros.txt" || true
+          exit $CODIGO
+
+      - name: Diário de 15/12 no formato do painel e comparação com o painel (só contagens no registro)
+        if: always()
+        env:
+          GOOGLE_TOKEN: ${{ steps.google.outputs.access_token }}
+          GEDIV_ESTADO_NOME: teste-nuvem-estado.tar.gz
+        run: |
+          set +e
+          python nuvem/teste/diario_do_dia.py 2026-12-15 2> "$RUNNER_TEMP/erros2.txt"
+          CODIGO=$?
+          set -e
+          grep -ohE '^[A-Za-z_.]*(Error|Exception|ErroEstado)\b' "$RUNNER_TEMP/erros2.txt" | sort | uniq -c || true
+          grep -hE '^base baixada' "$RUNNER_TEMP/erros2.txt" || true
+          grep -oE '(observatorio|nuvem)/[a-z_/]+\.py", line [0-9]+, in [A-Za-z_0-9<>]+$' "$RUNNER_TEMP/erros2.txt" | tail -12 || true
+          exit $CODIGO

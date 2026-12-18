@@ -104,11 +104,11 @@ class TestAbonoPermanenciaEComparativoMensal(unittest.TestCase):
                 # Mês 1 (2026-09): 3 Abono + 5 TS-01 + 5 Progressão Vertical
                 bloco_m1 = "\n\n".join([
                     _resenha("820/2026", "ABONO DE PERMANENCIA", [
-                        f"SAD-PSE-2099/8200{i} 950.82{i}-{i} SERVIDOR FICTICIO ABONO M{i} PROFESSOR SEE"
+                        f"SAD-PSE-2099/8200{i} 950.82{i}-{i} SERVIDOR FICTICIO ABONO M{'ABCDEF'[i]} PROFESSOR SEE"
                         for i in range(1, 4)
                     ]),
                     _resenha("821/2026", "ANOTACAO DE TEMPO DE SERVICO/CONTRIBUICAO", [
-                        f"SAD-PSE-2099/8210{i} 950.83{i}-{i} SERVIDOR FICTICIO TS M{i} AGENTE SEAD"
+                        f"SAD-PSE-2099/8210{i} 950.83{i}-{i} SERVIDOR FICTICIO TS M{'ABCDEF'[i]} AGENTE SEAD"
                         for i in range(1, 6)
                     ]),
                     (
@@ -117,7 +117,7 @@ class TestAbonoPermanenciaEComparativoMensal(unittest.TestCase):
                         "O SECRETARIO DEFERIU os pedidos de PROGRESSAO VERTICAL do grupo MAG:\n"
                         "PROCESSO MATRICULA NOME CARGO LOTACAO CLASSE\n"
                         + "\n".join(
-                            f"SAD-PSE-2099/8220{i} 950.84{i}-{i} SERVIDOR FICTICIO VERT M{i} PROFESSOR SEE A B"
+                            f"SAD-PSE-2099/8220{i} 950.84{i}-{i} SERVIDOR FICTICIO VERT M{'ABCDEF'[i]} PROFESSOR SEE A B"
                             for i in range(1, 6)
                         )
                         + "\nPUBLIQUE-SE."
@@ -126,11 +126,11 @@ class TestAbonoPermanenciaEComparativoMensal(unittest.TestCase):
                 # Mês 2 (2026-10): 3 Abono + 5 TS-05 (total Abono no período = 6 >= 5, mas 3 por mês < 5!)
                 bloco_m2 = "\n\n".join([
                     _resenha("830/2026", "ABONO DE PERMANENCIA", [
-                        f"SAD-PSE-2099/8300{i} 950.85{i}-{i} SERVIDOR FICTICIO ABONO N{i} ENFERMEIRO SES"
+                        f"SAD-PSE-2099/8300{i} 950.85{i}-{i} SERVIDOR FICTICIO ABONO N{'ABCDEF'[i]} ENFERMEIRO SES"
                         for i in range(1, 4)
                     ]),
                     _resenha("831/2026", "LICENCA ESPECIAL", [
-                        f"SAD-PSE-2099/8310{i} 950.86{i}-{i} SERVIDOR FICTICIO LIC N{i} PROFESSOR SEE"
+                        f"SAD-PSE-2099/8310{i} 950.86{i}-{i} SERVIDOR FICTICIO LIC N{'ABCDEF'[i]} PROFESSOR SEE"
                         for i in range(1, 6)
                     ]),
                 ])

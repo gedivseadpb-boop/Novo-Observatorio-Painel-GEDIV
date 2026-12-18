@@ -50,6 +50,10 @@ class Recusado(ValueError):
 EVENTO_CAMPOS = ("id", "act", "suggestedAct", "date", "type", "validation", "decisoesVinculadas")
 
 
+# D-46 (02/12/2026, responsável): por enquanto só os 2 eixos vão ao ar. Nada é apagado do banco.
+EIXOS_NO_AR = ("progressao", "tempo")
+
+
 def validar(pacote: dict) -> dict:
     """Verificação fechada: só campos permitidos, nada individual, só decisões em conferência do período."""
     if pacote.get("estado") != "PRELIMINAR":
@@ -69,6 +73,8 @@ def validar(pacote: dict) -> dict:
             raise Recusado(f"decisão fora do período autorizado: {r['date']}")
         if r.get("validation") != "pendente" or r.get("natureza") != "original":
             raise Recusado("só decisões originais em conferência entram no preliminar")
+        if r.get("axis") not in EIXOS_NO_AR:
+            raise Recusado("só os 2 eixos (Progressão Funcional e Tempo de Serviço/Contribuição) vão ao ar por enquanto")
     for ev in pacote.get("events") or []:
         extras_ev = set(ev) - set(EVENTO_CAMPOS)
         if extras_ev:
@@ -113,6 +119,8 @@ def exportar(dados, inicio: date | None, fim: date | None, saida) -> dict:
             continue
         if r.get("natureza") != "original" or r.get("validation") != "pendente":
             continue
+        if r.get("axis") not in EIXOS_NO_AR:              # D-46: outras gerências, atos normativos, vacância etc. depois
+            continue
         proc = (r.get("process") or "").strip()
         codigo = pseud.setdefault(proc, f"P-{len(pseud) + 1:04d}") if proc else ""
         limpa = {c: r.get(c) for c in CAMPOS}
@@ -148,7 +156,7 @@ def exportar(dados, inicio: date | None, fim: date | None, saida) -> dict:
               "processos_planilha_total": int(total_planilha),
               "aviso": "Dados PRELIMINARES, em conferência pela GEDIV: extraídos automaticamente do Diário Oficial e "
                        "ainda não conferidos. Podem mudar. Nenhum dado individual é publicado.",
-              "autorizacao": "D-16 (responsável pelo projeto, 28/11/2026)", "rows": rows, "events": events}
+              "autorizacao": "D-16 (28/11/2026) e D-44 (02/12/2026), responsável pelo projeto", "rows": rows, "events": events}
     resumo = validar(pacote)
     destino = Path(saida)
     destino.parent.mkdir(parents=True, exist_ok=True)

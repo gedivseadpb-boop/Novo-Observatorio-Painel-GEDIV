@@ -513,6 +513,7 @@ def _calcular_unidades(linhas: list[dict], logico: dict) -> dict:
         pedidos_keys.add((pk, sk, l.get("eixo") or "", l.get("modalidade") or l.get("subcategoria") or ""))
 
     serv_res: dict[str, set[str]] = {}
+    matriculas_por_nome: dict[str, set[str]] = {}
     sem_matricula_valida = 0
     for l in linhas:
         mk = normalizar_matricula(l.get("matricula"))
@@ -520,6 +521,8 @@ def _calcular_unidades(linhas: list[dict], logico: dict) -> dict:
             sem_matricula_valida += 1
             continue
         serv_res.setdefault(mk, set()).add(l["resultado"])
+        if nome := _nome_pessoa(l):
+            matriculas_por_nome.setdefault(nome, set()).add(mk)
 
     serv_so_def = sum(v == {"DEFERIDO"} for v in serv_res.values())
     serv_misto_com_def = sum("DEFERIDO" in v and len(v) > 1 for v in serv_res.values())
@@ -558,6 +561,12 @@ def _calcular_unidades(linhas: list[dict], logico: dict) -> dict:
             "indeferido_e_nao_informado": serv_ind_e_ni,
             "somente_nao_informado": serv_somente_ni,
             "linhas_sem_matricula_valida": sem_matricula_valida,
+            # D-43: matrícula e pessoa são contadas separadamente. "total" acima conta MATRÍCULAS (cada matrícula
+            # é uma pessoa, mas uma pessoa pode ter mais de uma). Pessoas são estimadas pelo nome publicado:
+            # homônimos ficariam juntos, por isso é uma contagem aproximada e nunca substitui as matrículas.
+            "matriculas": len(serv_res),
+            "pessoas_pelo_nome": len(matriculas_por_nome),
+            "nomes_com_mais_de_uma_matricula": sum(len(v) > 1 for v in matriculas_por_nome.values()),
         },
     }
 
@@ -573,8 +582,19 @@ def _matricula_valida(linha: dict) -> str | None:
     return normalizar_matricula(linha.get("matricula"))
 
 
+def _nome_pessoa(linha: dict) -> str:
+    """Nome normalizado (sem acento, maiúsculas, espaços simples): usado só para CONTAR pessoas, nunca exibido."""
+    return " ".join(_sem_acento(str(linha.get("servidor") or "")).upper().split())
+
+
 def _pessoas_distintas(linhas: list[dict]) -> int:
-    return len({m for l in linhas if (m := _matricula_valida(l))})
+    """Pessoas para a proteção de privacidade (D-43): uma pessoa pode ter mais de uma matrícula, então matrículas
+    distintas podem contar a mesma pessoa duas vezes. Usa o MENOR entre matrículas distintas e nomes distintos
+    (das linhas com matrícula válida): homônimos só reduzem a conta, o que deixa a proteção mais rígida, nunca mais frouxa."""
+    validas = [(m, _nome_pessoa(l)) for l in linhas if (m := _matricula_valida(l))]
+    matriculas = len({m for m, _ in validas})
+    nomes = len({n for _, n in validas if n})
+    return min(matriculas, nomes) if nomes else matriculas
 
 
 def _proteger_inteiro(valor: int | None, pessoas: int) -> int | None:

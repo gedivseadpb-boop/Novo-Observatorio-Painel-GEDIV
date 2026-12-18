@@ -10,6 +10,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from observatorio.gerencias.gediv import catalogo as C
 from observatorio.gerencias.gediv import processo as PROC
 from observatorio.nucleo.banco import Banco
 from observatorio.operacao import csv_diario as X
@@ -19,8 +20,8 @@ CAB = ("SECRETARIA DE ESTADO DA ADMINISTRAÇÃO RESENHA Nº : {n}/2026\n"
        "DIRETORIA EXECUTIVA DE RECURSOS HUMANOS EXPEDIENTE DO DIA : 08-10-2026\n"
        "GERÊNCIA EXECUTIVA DE CONCESSÃO DE DIREITOS E VANTAGENS\n")
 BLOCO = (CAB.format(n=301) + "O Diretor DEFERIU os processos de LICENÇA ESPECIAL:\n"
-         "SEC.EST.SAUDE SAD-PSE-2026/90301 9000301 PESSOA FICTICIA DA SILVA TREZENTOS\n"
-         "SEC.EST.SAUDE SAD-PSE-2026/90302 9000302 OUTRA PESSOA FICTICIA DOS SANTOS\nPUBLIQUE-SE")
+         "SEC.EST.SAUDE SAD-PSE-2026/90301 9000305 PESSOA FICTICIA DA SILVA TREZENTOS\n"
+         "SEC.EST.SAUDE SAD-PSE-2026/90302 9000313 OUTRA PESSOA FICTICIA DOS SANTOS\nPUBLIQUE-SE")
 
 
 def ler(caminho: Path) -> list[dict]:
@@ -74,7 +75,7 @@ class TesteExportacao(unittest.TestCase):
         X.exportar(self.dados)
         texto = (self.dados / "exportacao" / "observatorio-publico.csv").read_text(encoding="utf-8-sig")
         self.assertNotIn("FICTICIA", texto)                 # nenhum nome por extenso
-        self.assertNotIn("9000301", texto)                  # nenhuma matrícula completa
+        self.assertNotIn("9000305", texto)                  # nenhuma matrícula completa
         self.assertIn("900****", texto)
         linha = ler(self.dados / "exportacao" / "observatorio-publico.csv")[0]
         self.assertEqual(linha["Servidor_Iniciais"], "P.F.S.T.")
@@ -95,7 +96,7 @@ class TesteExportacao(unittest.TestCase):
         self.assertNotIn("Motivo_Alerta", ler(self.dados / "exportacao" / "observatorio-publico.csv")[0])
 
     def test_regras_de_consistencia(self):
-        base = {"id": "x", "processo": "SAD-PSE-2026/90301", "matricula": "123.456-7", "servidor": "MARIA SOUZA",
+        base = {"id": "x", "processo": "SAD-PSE-2026/90301", "matricula": "123.456-1", "servidor": "MARIA SOUZA",
                 "resultado": "DEFERIDO", "eixo": "PROGRESSAO", "modalidade": "VERTICAL", "grupo": "AST",
                 "subcategoria": None, "metodo": "TEXTO", "conflito": 0, "pendencias": "[]",
                 "cargo": "TECNICO ADMINISTRATIVO", "detalhe": '{"classe_anterior": "A", "classe_posterior": "B"}'}
@@ -126,6 +127,39 @@ class TesteExportacao(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(cli(["exportar-csv", "--dados", str(self.dados)]), 0)
         self.assertTrue((self.dados / "exportacao" / "observatorio-publico.csv").is_file())
+
+
+class TesteConferenciaAutomatica(unittest.TestCase):
+    """Conferências que substituem a revisão manual (02/12/2026). Dados FICTÍCIOS."""
+
+    def test_digito_verificador_da_matricula(self):
+        self.assertTrue(X.digito_matricula_ok("123.456-1"))
+        self.assertFalse(X.digito_matricula_ok("123.456-2"))
+        self.assertTrue(X.digito_matricula_ok("9000305"))
+        self.assertIsNone(X.digito_matricula_ok("12A45"))
+        self.assertIsNone(X.digito_matricula_ok(None))
+
+    def test_nome_colado_e_romano_ilegivel(self):
+        self.assertTrue(X._nome_colado("PESSOA FICTICIADASILVA"))
+        self.assertFalse(X._nome_colado("PESSOA FICTICIA DA SILVA"))
+        self.assertFalse(X._nome_colado("JOSE VASCONCELLOS"))
+        self.assertTrue(X._ROMANO_ILEGIVEL.search("BAS LL"))
+        self.assertFalse(X._ROMANO_ILEGIVEL.search("BAS III"))
+
+    def test_cruzamentos_na_base(self):
+        def linha(i, mat, nome, proc, numero, data):
+            return {"id": i, "matricula": mat, "servidor": nome, "processo": proc, "natureza": C.ORIGINAL,
+                    "tipo": "PORTARIA", "numero": numero, "sufixo": "", "data_publicacao": data}
+        linhas = [linha("a", "9000305", "PESSOA FICTICIA UM", "SAD-PSE-2026/1", 10, "2026-03-01"),
+                  linha("b", "9000305", "PESSOA FICTICIAUM", "SAD-PSE-2026/2", 11, "2026-03-02"),
+                  linha("c", "9000313", "OUTRA PESSOA", "SAD-PSE-2026/1", 12, "2026-03-03"),
+                  linha("d", "9000321", "TERCEIRA PESSOA", "SAD-PSE-2026/4", 12, "2026-03-09"),
+                  linha("e", "9000330", "QUARTA PESSOA", "SAD-PSE-2026/5", 13, "2026-03-10")]
+        m = X.cruzamentos(linhas)
+        self.assertIn("nome escrito com espaços diferentes em outra publicação da mesma matrícula", m["a"])
+        self.assertIn("mesmo processo com outra matrícula", m["c"])
+        self.assertIn("mesmo número de resenha em outra data", m["d"])
+        self.assertNotIn("e", m)
 
 
 if __name__ == "__main__":

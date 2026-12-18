@@ -49,7 +49,7 @@ LICENCA_ESPECIAL_DEREH = (CABECALHO_DEREH.format(n=938) + "O DIRETOR EXECUTIVO D
 class TesteGruposDefinitivos(unittest.TestCase):
     def test_os_dezesseis_codigos_na_ordem_definida(self):
         self.assertEqual([g.codigo for g in C.GRUPOS],
-                         ["MAG", "SSA", "GAJ", "FAP", "AST", "ANS", "ESP", "DPS", "SFT", "OSPB", "GPC", "SEI", "SAT", "ACI", "PPGG", "INT"])
+                         ["MAG", "SSA", "GAJ", "FAP", "AST", "ANS", "ESP", "DPS", "SFT", "OSPB", "GPC", "SEI", "SAT", "ACI", "PPGG", "INT", "ATI", "CEHAP"])
         self.assertNotIn("SAUDE", C.GRUPO_POR_CODIGO)
         self.assertNotIn("ESPECIAL", C.GRUPO_POR_CODIGO)
         self.assertNotIn("TEC-ADM", C.GRUPO_POR_CODIGO)

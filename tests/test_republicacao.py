@@ -219,3 +219,23 @@ class TesteTecAdmComCargoTruncado(unittest.TestCase):
         self.assertEqual(C.avaliar_grupo(pre, cargos=["TECNICO ADMINISTRATIVO", "TECNICO", "TECNICO DMINISTRATIVO"])[0], "AST")
         self.assertIsNone(C.avaliar_grupo(pre, cargos=["TECNICO ADMINISTRATIVO", "ENGENHEIRO CIVIL"])[0])
         self.assertIsNone(C.avaliar_grupo(pre, cargos=["TECNICO EM ENFERMAGEM"])[0])
+
+
+class TesteCarimboRepublicadoLogoAbaixoDoPubliqueSe(unittest.TestCase):
+    """Pedido de 02/12/2026: o carimbo "REPUBLICADO" logo abaixo do "Publique-se" marca a resenha como republicação,
+    também na progressão vertical e com ruído de OCR. Dados FICTÍCIOS."""
+
+    def classificar(self, resto):
+        texto = ORIGINAL.replace("\nPUBLIQUE-SE", "") + "\n" + resto
+        return K.classificar([(1, texto)], "z" * 64)
+
+    def test_variantes_do_carimbo(self):
+        for resto in ("PUBLIQUE-SE\nREPUBLICADO\n", "PUBLIQUE-SE.\nREPUBLICADA\n", "Publique-se\nRepublicado por incorreção\n",
+                      "PUBLIQUE-SE\nREPUBLlCADO POR INCORREÇAO\n"):
+            r = self.classificar(resto)
+            self.assertEqual(r.atos[0].natureza, C.REPUBLICACAO, resto)
+
+    def test_sem_carimbo_continua_original_e_vertical(self):
+        r = self.classificar("PUBLIQUE-SE\n")
+        self.assertEqual(r.atos[0].natureza, C.ORIGINAL)
+        self.assertEqual(r.atos[0].modalidade, C.VERTICAL)

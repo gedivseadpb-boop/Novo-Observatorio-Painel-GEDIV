@@ -27,7 +27,7 @@ import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 
-VERSAO_ESQUEMA = 9
+VERSAO_ESQUEMA = 11
 
 DESCOBERTA = "DESCOBERTA"
 BAIXADA = "BAIXADA"
@@ -511,8 +511,40 @@ CREATE UNIQUE INDEX evento_decisao_unico ON evento_decisao (evento_id, decisao_i
 CREATE INDEX evento_decisao_decisao ON evento_decisao (decisao_id)
 """
 
+# Versão 10 (02/12/2026): modo "sem acervo" — o PDF é apagado depois de lido e classificado, mas o SHA-256, o
+# tamanho e a verificação estrutural continuam registrados. A linha em `descarte` diz que a ausência do arquivo é
+# intencional: a reconciliação não o baixa de novo e a cobertura continua provada. Se o mesmo conteúdo voltar a ser
+# baixado, a linha é apagada.
+_ESQUEMA_V10 = """
+CREATE TABLE descarte (
+    sha256        TEXT PRIMARY KEY REFERENCES arquivo(sha256),
+    descartado_em TEXT NOT NULL,
+    motivo        TEXT NOT NULL
+)
+"""
+
+# Versão 11: leitura múltipla com votação (decisão de 02/12/2026: sem revisão humana manual). Cada decisão vigente é
+# conferida contra leituras independentes da mesma página (pypdf, pypdfium2, pdftotext, OCR Tesseract); a reanálise por
+# IA, quando configurada, é mais um voto. Guarda só nomes de campos e de leitores, nunca os valores lidos.
+_ESQUEMA_V11 = """
+CREATE TABLE consenso (
+    decisao_id    TEXT PRIMARY KEY,
+    sha256        TEXT NOT NULL,
+    situacao      TEXT NOT NULL,
+    leitores      TEXT NOT NULL,
+    divergencias  TEXT NOT NULL,
+    versao        TEXT NOT NULL,
+    conferido_em  TEXT NOT NULL,
+    ia_situacao   TEXT,
+    ia_votos      INTEGER,
+    ia_em         TEXT
+);
+CREATE INDEX consenso_arquivo ON consenso (sha256)
+"""
+
 _MIGRACOES = ((1, _ESQUEMA), (2, _ESQUEMA_V2), (3, _ESQUEMA_V3), (4, _ESQUEMA_V4), (5, _ESQUEMA_V5), (6, _ESQUEMA_V6),
-              (7, _ESQUEMA_V7), (8, _ESQUEMA_V8), (9, _ESQUEMA_V9))
+              (7, _ESQUEMA_V7), (8, _ESQUEMA_V8), (9, _ESQUEMA_V9), (10, _ESQUEMA_V10),
+              (11, _ESQUEMA_V11))
 _CRIAR = re.compile(r"^CREATE\s+(?:UNIQUE\s+)?(TABLE|INDEX)\s+(\w+)", re.I)
 _ADICIONAR = re.compile(r"^ALTER\s+TABLE\s+(\w+)\s+ADD\s+COLUMN\s+(\w+)", re.I)
 
@@ -831,6 +863,7 @@ class Banco:
             self.con.execute(
                 "INSERT INTO arquivo (sha256, tamanho, caminho, guardado_em) VALUES (?,?,?,?) ON CONFLICT (sha256) DO NOTHING",
                 (sha256, tamanho, caminho, momento))
+            self.con.execute("DELETE FROM descarte WHERE sha256 = ?", (sha256,))   # conteúdo de volta ao acervo
             self.con.execute(
                 "INSERT INTO versao (publicacao_id, sha256, observada_em) VALUES (?,?,?) ON CONFLICT (publicacao_id, sha256) DO NOTHING",
                 (publicacao_id, sha256, momento))
@@ -930,6 +963,7 @@ class Banco:
                 "INSERT INTO arquivo (sha256, tamanho, caminho, guardado_em) VALUES (?,?,?,?) ON CONFLICT (sha256) DO NOTHING",
                 (sha256, tamanho, caminho, momento),
             )
+            self.con.execute("DELETE FROM descarte WHERE sha256 = ?", (sha256,))   # conteúdo de volta ao acervo
             anterior = self.con.execute("SELECT sha256 FROM publicacao WHERE id = ?", (publicacao_id,)).fetchone()[0]
             self.con.execute(
                 "INSERT INTO versao (publicacao_id, sha256, observada_em) VALUES (?,?,?) ON CONFLICT (publicacao_id, sha256) DO NOTHING",
@@ -975,6 +1009,16 @@ class Banco:
 
     def arquivos(self):
         return self.con.execute("SELECT * FROM arquivo ORDER BY sha256").fetchall()
+
+    def descartados(self) -> set[str]:
+        """SHA-256 dos PDFs apagados de propósito depois de lidos (modo sem acervo)."""
+        return {r[0] for r in self.con.execute("SELECT sha256 FROM descarte")}
+
+    def registrar_descarte(self, sha256: str, motivo: str) -> None:
+        with self.con:
+            self.con.execute("INSERT INTO descarte (sha256, descartado_em, motivo) VALUES (?,?,?) "
+                             "ON CONFLICT (sha256) DO UPDATE SET descartado_em = excluded.descartado_em, motivo = excluded.motivo",
+                             (sha256, agora(), motivo))
 
     # --- lotes -----------------------------------------------------------
     def pendentes(self, fonte: str, max_tentativas: int, mes: str | None = None):
@@ -1061,8 +1105,9 @@ class Banco:
                      "(SELECT MAX(id) FROM tentativa_leitura u WHERE u.sha256 = a.sha256))")
         return self.con.execute(
             "SELECT a.* FROM arquivo a LEFT JOIN leitura l ON l.sha256 = a.sha256 "
-            "WHERE l.sha256 IS NULL OR (l.versao_leitor <> :v AND NOT EXISTS (SELECT 1 FROM tentativa_leitura t "
-            f"WHERE t.sha256 = a.sha256 AND t.versao_leitor = :v)){extra} ORDER BY a.guardado_em, a.sha256",
+            "WHERE NOT EXISTS (SELECT 1 FROM descarte x WHERE x.sha256 = a.sha256) AND ("
+            "l.sha256 IS NULL OR (l.versao_leitor <> :v AND NOT EXISTS (SELECT 1 FROM tentativa_leitura t "
+            f"WHERE t.sha256 = a.sha256 AND t.versao_leitor = :v)){extra}) ORDER BY a.guardado_em, a.sha256",
             {"v": versao_leitor}).fetchall()
 
     def tentativas_de_leitura(self, sha256: str):

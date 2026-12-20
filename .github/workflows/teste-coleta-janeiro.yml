@@ -1,4 +1,4 @@
-# DISPARO ÚNICO DE TESTE (autorizado pela responsável em 20/12/2026). Roda só num push a ESTE ramo de teste (o GitHub
+# DISPARO ÚNICO DE TESTE (2ª tentativa: a 1ª parou antes de baixar, por erro do roteiro) (autorizado pela responsável em 20/12/2026). Roda só num push a ESTE ramo de teste (o GitHub
 # só aceita disparo manual de workflow que esteja no ramo padrão, e o ramo padrão não foi tocado). Sem agendamento. Coleta janeiro/2026 em A União pela porta Supabase e roda a versão consolidada até Excel/CSV
 # no próprio executor. Sem Google Drive, sem Cloudflare, sem segredos: usa apenas a identidade OIDC do repositório.
 # Nada é enviado como artefato do job (repositório público); os registros trazem só contagens e SHA-256.

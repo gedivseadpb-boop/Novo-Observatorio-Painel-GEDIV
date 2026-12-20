@@ -26,5 +26,5 @@ resumo = {"pdfs_baixados": len(linhas), "integros": sum(l["pdf_integro"] for l i
           "cobertura": inv.get("cobertura") if isinstance(inv, dict) else None, "totais": inv.get("totais") if isinstance(inv, dict) else None,
           "dias": [{k: d.get(k) for k in ("data", "situacao", "estado", "publicacoes", "baixadas", "motivo") if k in d} for d in (inv.get("dias") or [])] if isinstance(inv, dict) else None,
           "pdfs": linhas,
-          "descobrir": carregar(T / "descobrir.json"), "lote_resumo": {k: v for k, v in carregar(T / "lote.json").items() if not isinstance(v, list)} if isinstance(carregar(T / "lote.json"), dict) else None}
+          "descobrir": carregar(T / "descobrir.json"), "piloto": carregar(T / "piloto.json"), "lote_resumo": {k: v for k, v in carregar(T / "lote.json").items() if not isinstance(v, list)} if isinstance(carregar(T / "lote.json"), dict) else None}
 print("RESUMO_COLETA " + json.dumps(resumo, ensure_ascii=False))

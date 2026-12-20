@@ -1,10 +1,12 @@
-# DISPARO ÚNICO DE TESTE (autorizado pela responsável em 20/12/2026). Só manual (workflow_dispatch): sem agendamento
-# e sem gatilho de push. Coleta janeiro/2026 em A União pela porta Supabase e roda a versão consolidada até Excel/CSV
+# DISPARO ÚNICO DE TESTE (autorizado pela responsável em 20/12/2026). Roda só num push a ESTE ramo de teste (o GitHub
+# só aceita disparo manual de workflow que esteja no ramo padrão, e o ramo padrão não foi tocado). Sem agendamento. Coleta janeiro/2026 em A União pela porta Supabase e roda a versão consolidada até Excel/CSV
 # no próprio executor. Sem Google Drive, sem Cloudflare, sem segredos: usa apenas a identidade OIDC do repositório.
 # Nada é enviado como artefato do job (repositório público); os registros trazem só contagens e SHA-256.
 name: Teste único — coleta e leitura de janeiro (consolidada)
 on:
-  workflow_dispatch:
+  push:
+    branches: [claude/teste-coleta-janeiro-20261220]
+    paths: [".github/workflows/teste-coleta-janeiro.yml"]
 permissions:
   contents: read
   id-token: write

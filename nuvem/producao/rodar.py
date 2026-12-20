@@ -47,18 +47,43 @@ def _conta_cloudflare() -> None:
         os.environ["CLOUDFLARE_ACCOUNT_ID"] = contas[0]["id"]
 
 
+def _buscar_no_drive(nome: str, pasta: str | None = None) -> list[dict]:
+    q = f"name = '{nome}' and trashed = false and mimeType != 'application/vnd.google-apps.folder'"
+    if pasta:
+        q += f" and '{pasta}' in parents"
+    url = estado.API + "?" + urllib.parse.urlencode({"q": q, "fields": "files(id)", "supportsAllDrives": "true",
+                                                     "includeItemsFromAllDrives": "true"})
+    with estado._pedir(url) as r:
+        return json.loads(r.read()).get("files", [])
+
+
+def _pasta_da_base() -> str | None:
+    """Pasta do Drive onde está a base do robô ("2 - NUVEM"); None se não der para saber."""
+    try:
+        pais = estado.localizar().get("parents") or []
+    except estado.ErroEstado:
+        return None
+    return pais[0] if len(pais) == 1 else None
+
+
 def _atualizar_planilhas(pasta_painel: Path, nomes=PLANILHAS) -> list[str]:
-    """Regrava no Drive os arquivos da planilha do painel que já existem lá (criados uma vez pelo computador)."""
-    feitos = []
+    """Regrava no Drive os arquivos da planilha do painel que já existem lá (criados uma vez pelo computador).
+    Se houver cópias com o mesmo nome em outras pastas (caso de 05/12/2026), vale só o da pasta da base do robô;
+    se ali também não houver exatamente um, nada é gravado."""
+    feitos, pasta_robo = [], None
     for nome in nomes:
         local = pasta_painel / nome
         if not local.is_file():
             continue
-        q = f"name = '{nome}' and trashed = false and mimeType != 'application/vnd.google-apps.folder'"
-        url = estado.API + "?" + urllib.parse.urlencode({"q": q, "fields": "files(id)", "supportsAllDrives": "true",
-                                                         "includeItemsFromAllDrives": "true"})
-        with estado._pedir(url) as r:
-            achados = json.loads(r.read()).get("files", [])
+        achados = _buscar_no_drive(nome)
+        if len(achados) > 1:
+            pasta_robo = pasta_robo or _pasta_da_base()
+            if pasta_robo:
+                na_pasta = _buscar_no_drive(nome, pasta_robo)
+                if len(na_pasta) == 1:
+                    print(f"planilha {nome}: {len(achados)} arquivo(s) com esse nome no Drive; "
+                          "atualizado o da pasta do robô", flush=True)
+                    achados = na_pasta
         if len(achados) != 1:
             print(f"planilha {nome}: {len(achados)} arquivo(s) com esse nome no Drive; não atualizada", flush=True)
             continue

@@ -14,6 +14,7 @@ import json
 import sys
 from pathlib import Path
 
+from ...nucleo.acervo import Acervo
 from ...nucleo.banco import Banco
 from . import catalogo, processo
 
@@ -36,12 +37,11 @@ def main(argv=None) -> int:
     banco = Banco(Path(a.dados) / "observatorio.sqlite3")
     try:
         if a.comando == "complementar":
-            from ...nucleo.acervo import Acervo
             from .paddle_complementar import Config, complementar
             dados = complementar(banco, Acervo(Path(a.dados)/"acervo"),
                                  Config(a.paddleocr_modelos, a.paddleocr_python), a.limite)
         else:
-            dados = processo.classificar_pendentes(banco, a.refazer) if a.comando == "classificar" else processo.situacao(banco)
+            dados = processo.classificar_pendentes(banco, a.refazer, acervo=Acervo(Path(a.dados) / "acervo")) if a.comando == "classificar" else processo.situacao(banco)
         print(json.dumps(dados, ensure_ascii=False, indent=2))
         return 3 if a.comando == "complementar" and (dados["recuperados"] or dados["sinalizados"] or dados["falhas"]) else 0
     finally:

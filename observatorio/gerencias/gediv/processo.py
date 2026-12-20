@@ -9,6 +9,7 @@ import json
 import re
 from collections import Counter
 
+from ...nucleo.acervo import Acervo
 from ...nucleo.banco import Banco, normalizar_matricula, normalizar_processo, normalizar_texto
 from . import catalogo as C
 from .classificador import PAT_MATRICULA, PAT_PROCESSO, PAT_PROCESSO_ANTIGO, _tema, classificar
@@ -17,7 +18,7 @@ GERENCIA = "GEDIV"
 INICIO_DA_BASE = "2026-01-01"     # primeira data coberta pela coleta histórica
 
 
-def classificar_pendentes(banco: Banco, refazer: bool = False) -> dict:
+def classificar_pendentes(banco: Banco, refazer: bool = False, *, acervo: Acervo | None = None) -> dict:
     """Classifica os arquivos lidos ainda não classificados com a versão atual das regras."""
     if refazer:
         fila = [l["sha256"] for l in banco.leituras() if l["situacao"] != "ERRO"]
@@ -29,6 +30,13 @@ def classificar_pendentes(banco: Banco, refazer: bool = False) -> dict:
         try:
             paginas = banco.paginas(sha)
             resultado = classificar([(p["numero"], p["texto"]) for p in paginas], sha)
+            if acervo is not None and re.fullmatch(r"[0-9a-f]{64}", sha):
+                from .evidencia_grade import registrar
+                try:
+                    registrar(resultado, [(p["numero"], p["texto"]) for p in paginas], sha, acervo.caminho(sha))
+                except Exception:
+                    # Evidência complementar: falha do PDF local não autoriza alterar o Processo nem perder a classificação.
+                    resultado.pendencias.append("evidência de grade não verificável na fonte local; conferir")
             from .paddle_complementar import preservar_propostas
             preservar_propostas(banco, resultado, sha)
             ruins = [p["numero"] for p in paginas if p["qualidade"] not in ("OK", "VAZIA")]

@@ -23,7 +23,13 @@ def gerar(dados) -> dict:
     originais_finais = [r for r in finais if r["natureza"] == "ORIGINAL"]
     reps = [r for r in brutas if r["natureza"] == "REPUBLICACAO" and republicacao._eh_republicacao_de_correcao(r)]
     ids = {(r["tipo"], r["numero"], r["sufixo"]) for r in reps}
-    chaves = [(r["tipo"], r["numero"], r["sufixo"], r["processo"] or r["matricula"]) for r in originais_finais]
+    # Presença documental por par completo, sem validar vínculo ou atribuir efeito.
+    def chave(r, data):
+        return (r["tipo"], r["numero"], r["sufixo"], r["eixo"], data, r["processo"], r["matricula"])
+    chaves = [chave(r, r["data_publicacao"]) for r in originais_finais]
+    presentes = set(chaves)
+    com_original = sum(1 for r in reps if r["processo"] and r["matricula"] and republicacao.data_original(r)
+                       and chave(r, republicacao.data_original(r)) in presentes)
     return {
         "situacao": "GERADO",
         "atos_republicados": len(ids),
@@ -31,7 +37,7 @@ def gerar(dados) -> dict:
         "decisoes_originais_sem_consolidar": len(originais_brutas),
         "decisoes_contadas_apos_consolidar": len(originais_finais),
         "diferenca": len(originais_finais) - len(originais_brutas),
-        "republicadas_com_original_no_acervo": sum(1 for r in originais_finais if r.get("republicada") and r.get("original_no_acervo")),
-        "republicadas_sem_original_no_acervo": sum(1 for r in originais_finais if r.get("republicada") and not r.get("original_no_acervo")),
+        "republicadas_com_original_no_acervo": com_original,
+        "republicadas_sem_original_no_acervo": len(reps) - com_original,
         "decisoes_duplicadas_apos_consolidar": len(chaves) - len(set(chaves)),
     }

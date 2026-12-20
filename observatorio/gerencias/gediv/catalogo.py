@@ -33,7 +33,7 @@ from pathlib import Path
 # 2026.11.29-7 (D-28): leitura completa da palavra "republicação" e marcação "N/A" quando não há data da publicação original
 # 2026.12.02-1 (D-43): os 17 grupos do PCCR informados pela GEDIV em 02/12/2026 (entram ATI e Companhia Estadual de
 #                      Habitação; ESP fica reconhecido, mas fora do PCCR; INT = Interpa; GAJ = Polícia Penal; SSA, nunca SAU)
-VERSAO_REGRAS_BASE = "gediv-2026.12.02-1"
+VERSAO_REGRAS_BASE = "gediv-2026.12.18-consolidada-881ddfd"
 
 # Equivalências condicionais ('TEC. ADM' -> AST, 'STF' -> SFT) só são aplicadas quando constam do registro
 # versionado de homologações da GEDIV, com o ato que as homologou. Sem homologação, o ato fica sem grupo e com

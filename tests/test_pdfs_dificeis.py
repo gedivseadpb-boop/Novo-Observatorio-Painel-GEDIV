@@ -36,7 +36,10 @@ class TesteDocumentoComHifenENivelNumerado(unittest.TestCase):
     def test_oficio_com_hifen_e_niveis_numerados(self):
         r = um(GPC)
         self.assertEqual([(a.numero, a.grupo, a.modalidade) for a in r.atos], [("971/2026", "GPC", C.HORIZONTAL)])
-        self.assertEqual([d.processo for d in r.decisoes], ["SDS-OFI-2026-90826"] * 3)      # como publicado, com hífen
+        # Grade com rótulo "Nº do Documento": o número fica no campo Documento, como publicado; Processo não publicado.
+        self.assertEqual([d.processo for d in r.decisoes], [None] * 3)
+        self.assertEqual([d.detalhe["numero_documento_impresso"] for d in r.decisoes], ["SDS-OFI-2026-90826"] * 3)
+        self.assertTrue(all("Processo não publicado" in " ".join(d.detalhe["pendencias"]) for d in r.decisoes))
         self.assertEqual(len({d.id for d in r.decisoes}), 3)                                  # o mesmo ofício, 3 decisões
         self.assertEqual([(d.servidor, d.cargo) for d in r.decisoes],
                          [("PESSOA FICTICIA UM", "INVESTIGADOR DE POLICIA CIVIL"), ("PESSOA FICTICIA DOIS", "NECROTOMISTA POLICIAL"),

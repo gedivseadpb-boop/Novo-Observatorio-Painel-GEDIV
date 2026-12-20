@@ -15,6 +15,7 @@ A entrada é o texto de cada página já reconstruído coluna a coluna pela leit
 """
 from __future__ import annotations
 
+from collections import Counter
 import hashlib
 import re
 from dataclasses import dataclass, field
@@ -22,7 +23,7 @@ from dataclasses import dataclass, field
 from . import catalogo as C
 from . import exclusoes as EX
 
-# Número do processo/documento. O separador antes do número final é "/" (SAD-PSE-2026/12345) ou, em ofícios
+# Número do processo/documento. O separador antes do número final é "/" (SAD-PSE-2099/00000) ou, em ofícios
 # da Polícia Civil, "-" (SDS-OFI-AAAA-NNNNN, DOE 07/11/2026): ambos aceitos e guardados COMO PUBLICADOS.
 PAT_PROCESSO = re.compile(r"\b([A-Z]{2,6})\s*-\s*(PSE|PRC|OFI)\s*-\s*(\d{4})\s*([/-])\s*(\d{3,9})\b")
 PAT_RESENHA = re.compile(r"\bRESENHA\s*(?:N[O°.]*)?\s*:?\s*(\d{1,5})\s*/\s*(20\d{2})((?:\s*[-/]\s*[A-Z]{2,10})*)")
@@ -283,6 +284,26 @@ def _continuacao_repetida(linhas: list[Linha], anterior: tuple[int, str, int], i
     return linhas[i].pagina != linhas[marco].pagina or "CONTINUA" in linhas[i].norm
 
 
+# "por delegação de competência constante na" + quebra de linha + "Portaria nº 2374/GS, datada de 18/07/88": a portaria
+# citada no preâmbulo não é o cabeçalho de uma portaria vizinha. Sem isto a resenha acabava no meio da frase e saía sem
+# tema (013/2026 e 019/2026 do DOE de 13/01/2026; a 019 sumia sem pendência).
+PAT_FIM_DE_FRASE_CITANDO = re.compile(r"\b(?:NA|NO|PELA|PELO|DA|DO|DE|COM\s+A|CONFORME|CONSTANTE)\s*$")
+
+
+PAT_SIGLA_COM_LETRA_ESPURIA = re.compile(r"(?<=[-/])[Il1|](?=(?:DEREH|GEDIV|SEAD)\b)")
+# "/DEREHIGS": a barra entre duas siglas conhecidas lida como letra (337/2026, DOE 11/06/2026).
+PAT_BARRA_LIDA_COMO_LETRA = re.compile(r"(?<=DEREH|GEDIV)[Il1|](?=(?:GS|SEAD|DEREH)\b)|(?<=SEAD)[Il1|](?=(?:GS|DEREH)\b)")
+
+
+PAT_ATO_NORMATIVO_COM_DATA = re.compile(
+    r"^(?:RESOLUCAO|LEI|LEI\s+COMPLEMENTAR|DECRETO|INSTRUCAO\s+NORMATIVA)\s+N[O°º.]*\s*\d{1,5}\s*,?\s*"
+    r"DE\s+\d{1,2}\s+DE\s+[A-Z]+\s+DE\s+20\d{2}")
+
+
+def _citacao_quebrada(anterior: str, linha: str) -> bool:
+    return bool(PAT_FIM_DE_FRASE_CITANDO.search(anterior)) and not re.search(r"ESTA\s+PORTARIA\s+ENTRA\s+EM\s+VIGOR", linha)
+
+
 def _fim(linhas: list[Linha], inicio: int, marco: int, proximo: int, tipo: str) -> tuple[int, str | None]:
     """Fim (exclusivo) do ato e eventual pendência de delimitação."""
     teto = MAX_LINHAS_RESENHA if tipo == "RESENHA" else MAX_LINHAS_PORTARIA
@@ -295,10 +316,13 @@ def _fim(linhas: list[Linha], inicio: int, marco: int, proximo: int, tipo: str) 
             return j, None
         if tipo == "RESENHA" and _chave_do_cabecalho(n) == _chave_do_cabecalho(linhas[marco].norm):
             continue                     # cabeçalho do próprio ato repetido na continuação (ver _continuacao_repetida)
-        if tipo == "RESENHA" and j > marco + 1 and PAT_PORTARIA_VIZINHA.search(n):
+        if tipo == "RESENHA" and j > marco + 1 and PAT_PORTARIA_VIZINHA.search(n) and not _citacao_quebrada(linhas[j - 1].norm, n):
             return j, None
         if tipo == "RESENHA" and ja_teve_processo and re.search(r"\bNO\s+USO\s+DAS?\s+ATRIBUICOES\b", n):
             return j, None
+        if (tipo == "RESENHA" and ja_teve_processo and PAT_ATO_NORMATIVO_COM_DATA.match(n)
+                and not _citacao_quebrada(linhas[j - 1].norm, n)):
+            return j, "a resenha termina em um ato normativo datado; conferir se não há linhas faltando"
         if tipo == "RESENHA" and ja_teve_processo and re.match(r"^\W*REPUB[LI1]{1,3}CA(?:D[AO]S?|C(?:AO|OES)|NDO|R|-SE)\b", n):
             return j + 1, None
         # Cabeçalho de outra unidade no meio do texto (por exemplo, com o número da resenha ilegível):
@@ -322,6 +346,7 @@ def _cauda_do_ato(linhas: list[Linha], fim: int, proximo: int, limite: int = 6) 
         n = linhas[j].norm
         if (PAT_OUTRA_SECRETARIA.match(n) or _resenha_no_cabecalho(n) or _portaria_no_cabecalho(n)
                 or PAT_PORTARIA_VIZINHA.search(n)
+                or PAT_ATO_NORMATIVO_COM_DATA.match(n)
                 or n.startswith(("GOVERNO DO", "SECRETARIA DE ESTADO"))
                 or (PAT_OUTRA_GERENCIA.match(n) and not PAT_GEDIV.search(n))):
             break
@@ -685,6 +710,24 @@ def _marcos_da_linha(norm: str) -> list[_Marco]:
     return []
 
 
+PAT_MATRICULA_NO_CABECALHO = re.compile(r"\bMATR[IÍ1L]CU[LI1]A\b", re.I)
+PAT_ROTULO_PROCESSO = re.compile(r"^(?:N\s*[º°O]\.?\s*)?(?:D[OE]\s+)?PROCESSO$", re.I)
+PAT_ROTULO_DOCUMENTO = re.compile(r"^(?:N\s*[º°O0]\.?\s*)?(?:D[OE]\s+)?DOCUMENTO$", re.I)
+PAT_ROTULO_DOCUMENTO_MISTO = re.compile(r"^(?:N\s*[º°O0]\.?\s*)?(?:D[OE]\s+)?DOCUMENTO\b.{0,28}\bPROCESSO\b", re.I)
+PAT_DOCUMENTO_LITERAL = re.compile(PAT_PROCESSO.pattern, re.I)
+
+
+
+def _rotulo_da_primeira_coluna(corpo: list[Linha], i: int) -> str | None:
+    """Rótulo impresso da coluna à esquerda de "Matrícula" no cabeçalho da grade que governa a linha `i`: o cabeçalho
+    mais próximo acima dela, no mesmo ato. Sem cabeçalho acima, None."""
+    for linha in reversed(corpo[:i]):
+        m = PAT_MATRICULA_NO_CABECALHO.search(linha.texto)
+        if m and not PAT_MATRICULA.search(linha.texto):
+            return re.sub(r"\s+", " ", linha.texto[:m.start()]).strip(" |¦│┃")
+    return None
+
+
 def _titulo_de_merito(norm: str) -> str | None:
     achado = PAT_TITULO_MERITO.match(norm)
     return ("INDEFERIDO" if achado.group(1) else "DEFERIDO") if achado else None
@@ -709,6 +752,7 @@ def _decisoes(ato: Ato, corpo: list[Linha], chave_arquivo: str) -> list[Decisao]
     preambulo_tabela = " ".join(l.norm for l in corpo[:marcos[0][0]]) if marcos else ""
     misto = PAT_MERITO.search(preambulo_tabela) and ato.resultado == "NAO_INFORMADO"
     decisoes, repeticoes = [], {}
+    ultima_ancora = None
     for n, (i, achado) in enumerate(marcos):
         linha = corpo[i]
         proxima_linha = marcos[n + 1][0] if n + 1 < len(marcos) else len(corpo)
@@ -801,6 +845,23 @@ def _decisoes(ato: Ato, corpo: list[Linha], chave_arquivo: str) -> list[Decisao]
             detalhe = {**detalhe, "linha_quebrada": "nome e cargo podem continuar na linha seguinte; conferir no PDF"
                        if ato.eixo == C.PROGRESSAO else "há texto na linha seguinte que pode pertencer a esta decisão; conferir no PDF"}
         pendencias = []
+        processo = achado.processo
+        # O padrão de dígitos não decide a semântica da célula. Só muda quando
+        # há rótulo próprio no bloco, literal no início e matrícula na mesma linha.
+        if processo and achado.inicio == 0:
+            rotulo = _rotulo_da_primeira_coluna(corpo, i) or ""
+            documento = PAT_ROTULO_DOCUMENTO.fullmatch(rotulo)
+            misto_doc_processo = PAT_ROTULO_DOCUMENTO_MISTO.match(rotulo)
+            literal = PAT_DOCUMENTO_LITERAL.match(linha.texto)
+            mat_na_linha = PAT_MATRICULA_LINHA.match(primeira)
+            if ((documento or misto_doc_processo) and literal and mat_na_linha
+                    and matricula and _normalizar_matricula_lida(mat_na_linha.group(1)) == matricula):
+                processo = None
+                if documento:
+                    detalhe["numero_documento_impresso"] = literal.group(0)
+                    pendencias.append("Nº do Documento é impresso nesta grade; Processo não publicado")
+                else:
+                    pendencias.append("rótulos Documento e Processo sem separação espacial segura; Processo em revisão")
         if achado.processo is None:
             pendencias.append("processo não reconhecido na linha; registrado como ausente, sem número presumido"
                               + (f" (grafia publicada: {achado.lido})" if achado.lido else ""))
@@ -815,21 +876,21 @@ def _decisoes(ato: Ato, corpo: list[Linha], chave_arquivo: str) -> list[Decisao]
             pendencias.append("resultado misto no ato (deferimento e indeferimento); resultado desta decisão não identificado")
         if proprio is None and bloco.get(i):
             detalhe = {**detalhe, "resultado_do_bloco": bloco[i]}
-        processo = achado.processo
         anterior = decisoes[-1] if decisoes else None
-        if (anterior and anterior.pagina != linha.pagina and anterior.processo == processo and anterior.matricula == matricula
-                and anterior.servidor == servidor and (processo or matricula)):
+        if (anterior and anterior.pagina != linha.pagina and ultima_ancora == achado.processo and anterior.matricula == matricula
+                and anterior.servidor == servidor and (achado.processo or matricula)):
             # A mesma linha repetida no alto da página seguinte (continuação): contada uma vez.
             anterior.detalhe.setdefault("pendencias", []).append(
                 f"linha repetida na continuação (p. {linha.pagina}); contada uma vez, conferir no PDF")
             continue
         if pendencias:
             detalhe = {**detalhe, "pendencias": pendencias}
-        chave = processo or f"SEM_PROCESSO:{matricula or ''}"
+        chave = achado.processo or f"SEM_PROCESSO:{matricula or ''}"
         ordem = repeticoes[chave] = repeticoes.get(chave, 0) + 1
         trecho = " ⏎ ".join(l.texto for l in corpo[i:i + 1 + len(continuacao)])[:400]
         decisoes.append(Decisao(_id(chave_arquivo, ato.id, chave if processo is None else processo, ordem), ato.id, linha.pagina,
                                 processo, servidor, matricula, lotacao, cargo, detalhe, resultado, trecho))
+        ultima_ancora = achado.processo
     return decisoes
 
 
@@ -896,8 +957,18 @@ def _tema_progressao(tema: dict, preambulo: str, texto: str, forma: str) -> dict
     return tema
 
 
-def classificar(paginas, chave_arquivo: str = "") -> Resultado:
+# Declaração de quem emite o ato, não mera menção à lotação nem citação de parecer.
+_ISSUER_FUNDAC = re.compile(
+    r"^[OA]\s+(?:DIRETO[RA]+[ -]+)?PRESIDENTE\s+DA\s+FUNDACAO\s+"
+    r"(?:(?:DO|DE)\s+)?DESENVOLVIMENTO\s+DA\s+CRIANCA\s+E\s+DO\s+ADOLESCENTE\b"
+)
+
+
+
+def classificar(paginas, chave_arquivo: str = "", *, pdf_evidencia=None) -> Resultado:
     """paginas: sequência de (número da página, texto). chave_arquivo: SHA-256 do PDF, para ids estáveis."""
+    if pdf_evidencia is not None:
+        paginas = list(paginas)
     linhas = _linhas(paginas)
     resultado = Resultado()
     ids_usados: dict[str, int] = {}
@@ -912,6 +983,15 @@ def classificar(paginas, chave_arquivo: str = "") -> Resultado:
         cabecalho = _resenha_no_cabecalho(linhas[marco].norm) if tipo == "RESENHA" else _portaria_no_cabecalho(linhas[marco].norm)
         numero = f"{int(cabecalho.group(1))}/{cabecalho.group(2)}"
         sufixo = re.sub(r"\s+", "", cabecalho.group(3)) or None
+        sigla_corrigida = False
+        if sufixo:
+            # OCR de página em imagem pode ler a barra como uma letra a mais ("/IDEREH"): não é outra gerência.
+            # A sigla é corrigida e o ato leva pendência; nunca é descartado em silêncio (334/2026, DOE 11/06/2026).
+            corrigido = PAT_BARRA_LIDA_COMO_LETRA.sub("/", PAT_SIGLA_COM_LETRA_ESPURIA.sub("", sufixo))
+            sigla_corrigida = corrigido != sufixo
+            if sigla_corrigida:
+                norm = norm.replace(sufixo, corrigido, 1) if sufixo in norm else f"{norm} {corrigido}"
+                sufixo = corrigido
 
         gediv = PAT_GEDIV.search(norm)
         outra_sigla = bool(sufixo and re.search(r"[-/](?!DEREH\b|GS\b|SEAD\b|SAD\b|GEDIV\b)[A-Z]{3,10}", sufixo))
@@ -927,6 +1007,14 @@ def classificar(paginas, chave_arquivo: str = "") -> Resultado:
         def excluir(motivo: str, expressao: str, vinculo_ato: str) -> None:
             resultado.fora_escopo.append(ForaEscopo(_id(chave_arquivo, "FORA_ESCOPO", tipo, numero, pagina), tipo, numero, pagina,
                                                     titulo, motivo, expressao[:120], vinculo_ato))
+
+        # Confirme a declaração no começo do próprio ato, na página do título.
+        abertura = [l.norm for l in linhas[marco + 1:min(fim, marco + 6)] if l.pagina == pagina]
+        emissor_externo = next((m for n in range(min(3, len(abertura)))
+                                if (m := _ISSUER_FUNDAC.match(" ".join(abertura[n:])))), None)
+        if emissor_externo:
+            excluir(EX.OUTRO_ORGAO, emissor_externo.group(), NAO_EXPRESSO)
+            continue
 
         if not gediv:
             dereh = PAT_DEREH.search(norm)
@@ -999,6 +1087,8 @@ def classificar(paginas, chave_arquivo: str = "") -> Resultado:
             ato.pendencias.append("cabeçalho do ato repetido na mesma página; instâncias reconciliadas, conferir no PDF")
         if pendencia:
             ato.pendencias.append(pendencia)
+        if sigla_corrigida:
+            ato.pendencias.append("sigla do cabeçalho lida com um caractere a mais (leitura por imagem); conferir no PDF")
         if vinculo == NAO_EXPRESSO:
             ato.pendencias.append("vínculo com a GEDIV não expresso no ato (apenas DEREH); confirmar no PDF")
         if ato.pagina_final != ato.pagina:
@@ -1012,6 +1102,14 @@ def classificar(paginas, chave_arquivo: str = "") -> Resultado:
             citadas = sorted({f"{int(a)}/{b}" for a, b in PAT_REF_RESENHA.findall(norm)} - ({numero} if tipo == "RESENHA" and natureza != C.REPUBLICACAO else set()))
             processos = sorted({_processo(m) for m in PAT_PROCESSO.finditer(norm)} | set(PAT_PROCESSO_ANTIGO.findall(norm)))
             publicacoes = sorted({f"{a}-{m}-{d}" for d, m, a in PAT_PUBLICACAO_CITADA.findall(norm)})
+            # O fecho pode separar o carimbo do corpo. Só aceitar uma data inequívoca
+            # na cauda delimitada, com o marcador próprio de republicação.
+            if (natureza == C.REPUBLICACAO and subtipo == "POR_INCORRECAO" and not publicacoes
+                    and re.search(r"\bPUBLICAD[OA] NO D[.0OE ]+EDICAO DO DIA", cauda)
+                    and len(PAT_ORIGINAL_NUMERICA.findall(cauda)) == 1
+                    and re.search(r"\bREPUBLICAD[OA] POR INCORRECAO\b", cauda)
+                    and original and original == _data_original(cauda)):
+                publicacoes = [original]
             id_ev_base = _id(chave_arquivo, "EVENTO", natureza, tipo, numero, pagina)
             oc_ev = ids_usados[id_ev_base] = ids_usados.get(id_ev_base, 0) + 1
             id_ev = id_ev_base if oc_ev == 1 else _id(chave_arquivo, "EVENTO", natureza, tipo, numero, pagina, oc_ev)
@@ -1047,12 +1145,24 @@ def classificar(paginas, chave_arquivo: str = "") -> Resultado:
                 ato.pendencias.append("linha de tabela sem atribuição segura a uma pessoa; conferir no PDF")
             if any("resultado misto" in " ".join(d.detalhe.get("pendencias", [])) for d in decisoes):
                 ato.pendencias.append("resultado misto (deferimento e indeferimento) sem indicação por linha; conferir")
+            if natureza == C.REPUBLICACAO:
+                # Descontar apenas as ocorrências identificadas como Documento na grade.
+                documentos = Counter(d.detalhe["numero_documento_impresso"] for d in decisoes
+                                     if d.detalhe.get("numero_documento_impresso"))
+                if documentos:
+                    ocorrencias = Counter(_processo(m) for m in PAT_PROCESSO.finditer(norm))
+                    evento = resultado.eventos[-1]
+                    evento.processos_citados = [p for p in evento.processos_citados
+                                                if p not in documentos or ocorrencias[p] > documentos[p]]
             resultado.decisoes += decisoes
             resultado.atos.append(ato)
         elif natureza != C.ORIGINAL:
             resultado.atos.append(ato)
 
     _atos_normativos(linhas, cobertas, chave_arquivo, resultado)
+    if pdf_evidencia is not None:
+        from .evidencia_grade import registrar
+        registrar(resultado, paginas, chave_arquivo, pdf_evidencia)
     return resultado
 
 

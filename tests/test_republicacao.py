@@ -1,4 +1,4 @@
-"""D-19: republicação conta UMA vez (data do original, conteúdo corrigido), carimbo tolerante ao OCR e classe lida como
+"""D-19: republicação conta UMA vez (data e identidade do original, efeito validado separadamente), carimbo tolerante ao OCR e classe lida como
 letra. Dados FICTÍCIOS."""
 from __future__ import annotations
 
@@ -93,27 +93,35 @@ class TesteContaUmaVez(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         linhas = originais(banco)
         processos = sorted(l["processo"] for l in linhas)
-        self.assertEqual(processos, ["SAD-PSE-2026/90001", "SAD-PSE-2026/90002", "SAD-PSE-2026/90003"])   # 2 + 1 acréscimo
-        self.assertEqual(len(set(processos)), len(processos))                                            # sem duplicidade
+        self.assertEqual(processos, ["SAD-PSE-2026/90001", "SAD-PSE-2026/90002"])
+        self.assertEqual(len(set(processos)), len(processos))
         self.assertTrue(all(l["data"] == "2026-04-11" for l in linhas))
-        self.assertTrue(all(l["republicada"] for l in linhas))
-        por_proc = {l["processo"]: l for l in linhas}
-        self.assertTrue(por_proc["SAD-PSE-2026/90001"]["original_no_acervo"])
-        self.assertFalse(por_proc["SAD-PSE-2026/90003"]["original_no_acervo"])                           # acréscimo
+        self.assertTrue(all(l["detalhe"]["classe_anterior"] == "A" for l in linhas))
+        reps = [l for l in indicadores._linhas(banco) if l["natureza"] == C.REPUBLICACAO]
+        self.assertEqual(len(reps), 3)
+        self.assertTrue(all(l["data"] == "2026-04-15" for l in reps))
         banco.fechar()
 
-    def test_so_a_republicacao_no_acervo_conta_com_a_data_do_carimbo(self):
+    def test_revisar_so_republicacao_nao_cria_decisao(self):
         tmp, banco = banco_com([(REPUBLICADO, "2026-04-15")])
         self.addCleanup(tmp.cleanup)
         linhas = originais(banco)
-        self.assertEqual(len(linhas), 3)
-        self.assertTrue(all(l["data"] == "2026-04-11" and not l["original_no_acervo"] for l in linhas))
+        self.assertEqual(linhas, [])
+        from observatorio.revisao import servico as S
+        reps = indicadores._linhas(banco)
+        self.assertEqual(len(reps), 3)
+        self.assertTrue(all(r["data_original"] == "2026-04-11" for r in reps))
+        S.revisar_decisoes(banco, [r["id"] for r in reps], S.CONFERIR, "TESTE", "Revisão documental sintética",
+                           confirma_fonte=True, confirma_vinculo=True)
+        p = indicadores.painel(banco, {"escopo": "conferido"}, indicadores.GERENCIA_PERFIL)
+        self.assertEqual((p["indicadores"]["decisoes"], p["indicadores"]["refeitos"]), (0, 0))
+        self.assertEqual(len(indicadores._linhas(banco)), 3)
         banco.fechar()
 
     def test_classe_de_destino_aparece_no_painel(self):
         tmp, banco = banco_com([(REPUBLICADO, "2026-04-15")])
         self.addCleanup(tmp.cleanup)
-        destinos = sorted(l["nivel_info"]["classe_posterior"] for l in originais(banco))
+        destinos = sorted(l["nivel_info"]["classe_posterior"] for l in indicadores._linhas(banco) if l["natureza"] == C.REPUBLICACAO)
         self.assertEqual(destinos, ["B", "D", "E"])
         banco.fechar()
 
@@ -125,7 +133,7 @@ class TesteContaUmaVez(unittest.TestCase):
         banco.con.execute("UPDATE decisao SET validacao = 'CONFERIDO', revisor = 'revisora' WHERE id = ?", (alvo,))
         banco.con.commit()
         linhas = {l["processo"]: l for l in originais(banco)}
-        self.assertEqual(len(linhas), 3)
+        self.assertEqual(len(linhas), 2)
         self.assertEqual(linhas["SAD-PSE-2026/90001"]["validacao"], "CONFERIDO")
         banco.fechar()
 
@@ -138,7 +146,8 @@ class TesteRelatorio(unittest.TestCase):
         banco.fechar()
         r = R.gerar(tmp.name)
         self.assertEqual((r["atos_republicados"], r["decisoes_duplicadas_apos_consolidar"]), (1, 0))
-        self.assertEqual(r["decisoes_contadas_apos_consolidar"], 3)
+        self.assertEqual(r["decisoes_contadas_apos_consolidar"], 2)
+        self.assertEqual(r["republicadas_sem_original_no_acervo"], 1)
         self.assertEqual(r["republicadas_com_original_no_acervo"], 2)
         self.assertTrue(all(isinstance(v, (int, str)) for v in r.values()))
 
@@ -152,7 +161,9 @@ class TesteConsolidarSintetico(unittest.TestCase):
              "pendencias": '["republicado por incorreção; publicação original em 2026-03-02"]'},
             {**base, "id": "c", "resenha": "11", "processo": "P9", "natureza": "ORIGINAL", "data": "2026-03-03"},
         ]
-        r = republicacao.consolidar(linhas)
+        todas = republicacao.consolidar(linhas)
+        self.assertEqual([x["id"] for x in todas], ["a", "b", "c"])
+        r = [x for x in todas if x["natureza"] == C.ORIGINAL]
         self.assertEqual(sorted(x["resenha"] for x in r), ["10", "11"])
         self.assertEqual(next(x for x in r if x["resenha"] == "10")["data"], "2026-03-02")
         self.assertNotIn("republicada", next(x for x in r if x["resenha"] == "11"))

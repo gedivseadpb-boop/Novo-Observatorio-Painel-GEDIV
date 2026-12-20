@@ -70,7 +70,7 @@ class TesteD28RepublicacaoCompleta(unittest.TestCase):
             PROC.classificar_pendentes(banco)
             linhas = indicadores._linhas(banco)
             por_res = {l["resenha"]: l for l in linhas}
-            self.assertEqual(por_res["910/2099"]["data"], "2099-05-10")
+            self.assertEqual(por_res["910/2099"]["data"], "2099-05-15")
             self.assertEqual(por_res["910/2099"]["data_original"], "2099-05-10")
             self.assertEqual(por_res["911/2099"]["data_original"], "N/A")
         finally:

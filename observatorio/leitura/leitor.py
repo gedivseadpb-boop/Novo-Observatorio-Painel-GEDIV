@@ -41,7 +41,7 @@ from pathlib import Path
 
 from ..nucleo.acervo import Acervo
 from ..nucleo.banco import Banco
-from . import ocr, tabela_ocr
+from . import ocr, tabela_ocr, tabela_raster
 from .pagina import Palavra, identificar_edicao, ler_pagina
 
 VERSAO = "0.8"           # 0.4: cache liberado por página; 0.5: OCR de tabela pela grade vetorial;
@@ -315,6 +315,17 @@ def _ocr_com_conferencia(pagina, resolucao: int, origem: tuple[float, float] = (
             confiancas.append(float(conf))
             caixas.append((x, y, x + w, y + h))
     sem_leitura = 0
+    # Tabelas desenhadas na imagem: lidas célula por célula, com conferência (o OCR corrido pula linhas da grade).
+    tabelas = tabela_raster.ler_tabelas(pagina, imagem, resolucao, origem)
+    lidas = [t for t in tabelas if t[0]]
+    for _, _, _, duvidas in tabelas:
+        sem_leitura += duvidas
+    if lidas:
+        dentro = lambda p: any(c[0] <= (p.x0 + p.x1) / 2 <= c[2] and c[1] <= p.topo <= c[3] for _, _, c, _ in lidas)
+        mantidas = [i for i, p in enumerate(palavras) if not dentro(p)]
+        palavras = [palavras[i] for i in mantidas] + [p for t in lidas for p in t[0]]
+        confiancas = [confiancas[i] for i in mantidas] + [c for t in lidas for c in t[1]]
+        caixas = [caixas[i] for i in mantidas] + [tuple((v - origem[k % 2]) / escala for k, v in enumerate(t[2])) for t in lidas]
     for x0, y0, x1, y1 in faixas_sem_leitura(imagem, caixas):
         margem = 4
         recorte = imagem.crop((max(0, x0 - margem), max(0, y0 - margem), min(imagem.size[0], x1 + margem), min(imagem.size[1], y1 + margem)))
@@ -415,6 +426,9 @@ def _reler_trechos_ilegiveis(numero: int, pagina, brutas: list[dict], regioes=()
     palavras += lidas_por_bloco
     if not confiancas:
         return None
+    regioes = list(regioes) + [b for b in _imagens_sem_texto(pagina, brutas)
+                              if not any(b[0] < a[2] and b[2] > a[0] and b[1] < a[3] and b[3] > a[1]
+                                         for a in [*areas, *regioes])]
     if regioes:
         extras, confiancas_das_regioes, faltam = _ler_regioes_sem_texto(pagina, brutas, list(regioes))
         palavras += extras
@@ -507,9 +521,44 @@ def _decodificar_classes(brutas: list) -> list:
     return saida
 
 
+
+def _remontar_linhas_entrelacadas(pagina, brutas: list) -> list:
+    """Duas linhas de tabela vizinhas lidas como uma só viram letras soltas ("S A D - P S E ..."): o agrupamento por
+    altura do pdfplumber encadeia linhas próximas quando outra coluna tem texto entre elas, e as letras das duas linhas
+    se intercalam pela posição horizontal. Caso 045/2026 (DOE de 06/02/2026, p. 7): duas decisões sumiam sem pendência.
+
+    Só remonta letras que o próprio critério do pdfplumber juntaria numa palavra (mesma altura exata e caixa encostada
+    ou sobreposta à anterior), usando só os caracteres daquela altura. Nada é inferido: o texto é o mesmo do PDF."""
+    from collections import defaultdict
+    from pdfplumber.utils import extract_words
+
+    soltas = defaultdict(list)
+    for w in brutas:
+        if len(w["text"]) == 1 and w.get("upright", True):
+            soltas[round(float(w["top"]), 2)].append(w)
+    alvos = []
+    for topo, ws in soltas.items():
+        ws.sort(key=lambda w: w["x0"])
+        encostadas = sum(1 for a, b in zip(ws, ws[1:]) if a["x0"] <= b["x0"] <= a["x1"] + 0.01)
+        if len(ws) >= 8 and encostadas >= 6:
+            alvos.append(topo)
+    if not alvos:
+        return brutas
+    saida = list(brutas)
+    for topo in alvos:
+        chars = [c for c in pagina.chars if abs(float(c["top"]) - topo) < 0.01 and c.get("upright", True)]
+        if not chars:
+            continue
+        novas = extract_words(chars, x_tolerance_ratio=TOLERANCIA_X_PROPORCIONAL)
+        # Todas as palavras desta altura saem e voltam remontadas só com os caracteres desta altura (outra coluna na
+        # mesma altura também volta, pelo mesmo critério); as palavras nunca misturam alturas diferentes.
+        saida = [w for w in saida if round(float(w["top"]), 2) != topo] + novas
+    return saida
+
+
 def _ler_uma_pagina(numero: int, pagina) -> dict:
     largura = float(pagina.width)
-    brutas = _decodificar_classes(pagina.extract_words(x_tolerance_ratio=TOLERANCIA_X_PROPORCIONAL))
+    brutas = _decodificar_classes(_remontar_linhas_entrelacadas(pagina, pagina.extract_words(x_tolerance_ratio=TOLERANCIA_X_PROPORCIONAL)))
     _marcar_fontes_suspeitas(pagina, brutas)
     # Etapa 05.3.5: regiões de texto em contorno. As que não têm texto nativo legível dentro vão ao OCR; as palavras
     # ilegíveis ("(cid:N)") que estiverem dentro delas saem já aqui, para não desviarem a página para a releitura de
@@ -564,7 +613,7 @@ def _ler_uma_pagina(numero: int, pagina) -> dict:
 def _pagina_com_ocr_esgotado(numero: int, pagina) -> dict:
     """O OCR não respondeu a tempo: fica o texto nativo que houver, e a página vira pendência para nova tentativa
     (`processar(..., refazer_pendentes=True)`). O robô segue para a página seguinte em vez de travar."""
-    brutas = pagina.extract_words(x_tolerance_ratio=TOLERANCIA_X_PROPORCIONAL)
+    brutas = _remontar_linhas_entrelacadas(pagina, pagina.extract_words(x_tolerance_ratio=TOLERANCIA_X_PROPORCIONAL))
     palavras = [Palavra(float(w["x0"]), float(w["x1"]), float(w["top"]), w["text"]) for w in brutas]
     texto, colunas = ler_pagina(palavras, float(pagina.width)) if palavras else ("", 0)
     return {"numero": numero, "metodo": "TEXTO" if palavras else "NENHUM", "colunas": colunas, "texto": texto,

@@ -383,7 +383,7 @@ def _linhas(banco: Banco) -> list[dict]:
         linha["pendencias"] = json.loads(linha["pendencias"] or "[]")
         linha["nivel_info"] = classificar_nivel_vertical(linha)
         linhas.append(linha)
-    # D-19: uma decisão republicada conta uma vez, com a data da publicação original e o conteúdo corrigido.
+    # D-19: preservar versões documentais. Só eventos validados afetam a projeção.
     return republicacao.consolidar(linhas)
 
 

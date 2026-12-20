@@ -53,7 +53,7 @@ def _pedir(url: str, *, metodo: str = "GET", dados: bytes | None = None, cabecal
 
 def localizar() -> dict:
     q = f"name = '{NOME_NO_DRIVE}' and trashed = false"
-    url = API + "?" + urllib.parse.urlencode({"q": q, "fields": "files(id,version,size,md5Checksum)",
+    url = API + "?" + urllib.parse.urlencode({"q": q, "fields": "files(id,version,size,md5Checksum,parents)",
                                               "supportsAllDrives": "true", "includeItemsFromAllDrives": "true"})
     with _pedir(url) as r:
         achados = json.loads(r.read()).get("files", [])

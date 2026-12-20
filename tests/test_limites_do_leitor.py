@@ -241,6 +241,7 @@ class TesteOcrParcialEmPaginaMista(unittest.TestCase):
 
         class Pagina:
             width, height = 595.0, 842.0
+            images = []          # página real do pdfplumber sempre tem .images (o leitor V7 consulta)
 
             def crop(self, caixa):
                 return proprio.recorte([40, 80, 120])

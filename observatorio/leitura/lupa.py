@@ -10,7 +10,7 @@ resenha e só aceita uma leitura quando tudo fecha:
 2. Colunas: cada modelo de tabela (layout) tem as suas colunas. A lupa lê a linha da tabela (``trecho``) de novo,
    coluna por coluna, e separa o que a leitura colou (cargo grudado no nome, "Tempo Público Estadual" no nome,
    datas no campo cargo, campos trocados no abono da FUNDAC).
-3. Formatos: processo (ex.: SAD-PSE-2026/10693), matrícula (6 a 8 dígitos, mascarada ou não), nome só com letras.
+3. Formatos: processo (ex.: SAD-PSE-2099/00000), matrícula (6 a 8 dígitos, mascarada ou não), nome só com letras.
 4. Matemática: datas válidas e em ordem; no TS-02 o total de dias tem de bater com o período; classes e níveis da
    progressão na ordem certa; dias com zero lido como letra "o" são consertados.
 5. Mesma linha: processo, matrícula e nome têm de estar na MESMA linha da tabela (e não em qualquer ponto da página).

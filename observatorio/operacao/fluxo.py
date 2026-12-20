@@ -99,7 +99,7 @@ def executar(pasta_dados: str | Path, origem: str | Path | None = None, data: da
                                **coletor.importar_manual(banco, acervo, arquivo.read_bytes(), quando,
                                                          url or f"manual:{arquivo.name}", arquivo.name)})
         leitura = leitor.processar(banco, acervo, refazer_pendentes=refazer_pendentes)
-        classificacao = processo.classificar_pendentes(banco)
+        classificacao = processo.classificar_pendentes(banco, acervo=acervo)
         try:                                          # D-49: resenhas de mesmo número em edição/eixo diferentes
             banco.separar_todas_as_resenhas_homonimas()   # idempotente; se cair, desfaz e roda na próxima vez
         except Exception:                             # noqa: BLE001

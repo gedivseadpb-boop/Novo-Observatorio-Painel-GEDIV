@@ -142,7 +142,9 @@ class TesteWorkflowPages(unittest.TestCase):
     """O workflow do Pages publica só o pacote oficial, e só com disparo manual explícito."""
 
     def setUp(self):
-        self.yml = (RAIZ / ".github" / "workflows" / "pages.yml").read_text(encoding="utf-8")
+        ativo = RAIZ / ".github" / "workflows" / "pages.yml"
+        inativo = RAIZ / "referencia-inativa" / "workflows-github" / "pages.yml"   # pacote portátil: automação desligada
+        self.yml = (ativo if ativo.is_file() else inativo).read_text(encoding="utf-8")
 
     def test_usa_pacote_oficial_e_nao_a_previa_sintetica(self):
         self.assertIn("scripts/preparar_pacote_oficial_pages.py", self.yml)

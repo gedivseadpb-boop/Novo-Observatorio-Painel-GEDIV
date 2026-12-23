@@ -1,0 +1,437 @@
+{
+ "fonte": "auditoria visual independente de janeiro de 2026 (com adendos de 21/12/2026); só números",
+ "linhas": [
+  {
+   "edicao": "2026-01-06",
+   "resenha": "6",
+   "eixo": "TEMPO_SERVICO",
+   "materia": "TS-04 desistência",
+   "linhas_fisicas": "1",
+   "linhas_distintas": "1",
+   "onde_na_auditoria": "Gabarito 06–10/01, dia 06"
+  },
+  {
+   "edicao": "2026-01-06",
+   "resenha": "5",
+   "eixo": "PROGRESSAO",
+   "materia": "horizontal GAJ indeferida",
+   "linhas_fisicas": "3",
+   "linhas_distintas": "3",
+   "onde_na_auditoria": "Gabarito 06–10/01, dia 06"
+  },
+  {
+   "edicao": "2026-01-07",
+   "resenha": "1",
+   "eixo": "TEMPO_SERVICO",
+   "materia": "Abono",
+   "linhas_fisicas": "18",
+   "linhas_distintas": "18",
+   "onde_na_auditoria": "Gabarito 06–10/01, dia 07"
+  },
+  {
+   "edicao": "2026-01-07",
+   "resenha": "8",
+   "eixo": "PROGRESSAO",
+   "materia": "vertical GAJ",
+   "linhas_fisicas": "6",
+   "linhas_distintas": "6",
+   "onde_na_auditoria": "Gabarito 06–10/01, dia 07"
+  },
+  {
+   "edicao": "2026-01-07",
+   "resenha": "9",
+   "eixo": "PROGRESSAO",
+   "materia": "horizontal GAJ republicada sem original",
+   "linhas_fisicas": "4",
+   "linhas_distintas": "3",
+   "onde_na_auditoria": "Gabarito 06–10/01, dia 07 (1 duplicata física na virada)"
+  },
+  {
+   "edicao": "2026-01-07",
+   "resenha": "12",
+   "eixo": "PROGRESSAO",
+   "materia": "vertical Plena GAJ",
+   "linhas_fisicas": "1",
+   "linhas_distintas": "1",
+   "onde_na_auditoria": "Gabarito 06–10/01, dia 07"
+  },
+  {
+   "edicao": "2026-01-07",
+   "resenha": "7",
+   "eixo": "TEMPO_SERVICO",
+   "materia": "TS-01 indeferida",
+   "linhas_fisicas": "3",
+   "linhas_distintas": "3",
+   "onde_na_auditoria": "Gabarito 06–10/01, dia 07"
+  },
+  {
+   "edicao": "2026-01-07",
+   "resenha": "9",
+   "eixo": "TEMPO_SERVICO",
+   "materia": "TS-04 desistência",
+   "linhas_fisicas": "1",
+   "linhas_distintas": "1",
+   "onde_na_auditoria": "Gabarito 06–10/01, dia 07"
+  },
+  {
+   "edicao": "2026-01-08",
+   "resenha": "14",
+   "eixo": "TEMPO_SERVICO",
+   "materia": "TS-05 licença especial",
+   "linhas_fisicas": "1",
+   "linhas_distintas": "1",
+   "onde_na_auditoria": "Gabarito 06–10/01, dia 08"
+  },
+  {
+   "edicao": "2026-01-09",
+   "resenha": "2",
+   "eixo": "PROGRESSAO",
+   "materia": "horizontal",
+   "linhas_fisicas": "12",
+   "linhas_distintas": "12",
+   "onde_na_auditoria": "Gabarito 06–10/01, dia 09"
+  },
+  {
+   "edicao": "2026-01-09",
+   "resenha": "3",
+   "eixo": "PROGRESSAO",
+   "materia": "horizontal",
+   "linhas_fisicas": "17",
+   "linhas_distintas": "17",
+   "onde_na_auditoria": "Gabarito 06–10/01, dia 09"
+  },
+  {
+   "edicao": "2026-01-09",
+   "resenha": "4",
+   "eixo": "PROGRESSAO",
+   "materia": "horizontal",
+   "linhas_fisicas": "1",
+   "linhas_distintas": "1",
+   "onde_na_auditoria": "Gabarito 06–10/01, dia 09"
+  },
+  {
+   "edicao": "2026-01-09",
+   "resenha": "6",
+   "eixo": "PROGRESSAO",
+   "materia": "horizontal",
+   "linhas_fisicas": "5",
+   "linhas_distintas": "5",
+   "onde_na_auditoria": "Gabarito 06–10/01, dia 09"
+  },
+  {
+   "edicao": "2026-01-09",
+   "resenha": "14",
+   "eixo": "PROGRESSAO",
+   "materia": "horizontal FAP I→III",
+   "linhas_fisicas": "1",
+   "linhas_distintas": "1",
+   "onde_na_auditoria": "Gabarito 06–10/01, dia 09"
+  },
+  {
+   "edicao": "2026-01-09",
+   "resenha": "15",
+   "eixo": "PROGRESSAO",
+   "materia": "horizontal SEI III→VII",
+   "linhas_fisicas": "1",
+   "linhas_distintas": "1",
+   "onde_na_auditoria": "Gabarito 06–10/01, dia 09"
+  },
+  {
+   "edicao": "2026-01-09",
+   "resenha": "21",
+   "eixo": "PROGRESSAO",
+   "materia": "horizontal (021/2025)",
+   "linhas_fisicas": "9",
+   "linhas_distintas": "9",
+   "onde_na_auditoria": "Gabarito 06–10/01, dia 09"
+  },
+  {
+   "edicao": "2026-01-09",
+   "resenha": "16",
+   "eixo": "PROGRESSAO",
+   "materia": "vertical Saúde",
+   "linhas_fisicas": "2",
+   "linhas_distintas": "2",
+   "onde_na_auditoria": "Gabarito 06–10/01, dia 09"
+  },
+  {
+   "edicao": "2026-01-09",
+   "resenha": "17",
+   "eixo": "PROGRESSAO",
+   "materia": "vertical",
+   "linhas_fisicas": "1",
+   "linhas_distintas": "1",
+   "onde_na_auditoria": "Gabarito 06–10/01, dia 09"
+  },
+  {
+   "edicao": "2026-01-10",
+   "resenha": "13",
+   "eixo": "TEMPO_SERVICO",
+   "materia": "Abono",
+   "linhas_fisicas": "6",
+   "linhas_distintas": "6",
+   "onde_na_auditoria": "Gabarito 06–10/01, dia 10"
+  },
+  {
+   "edicao": "2026-01-10",
+   "resenha": "22",
+   "eixo": "TEMPO_SERVICO",
+   "materia": "TS-01 republicada (022→007)",
+   "linhas_fisicas": "3",
+   "linhas_distintas": "3",
+   "onde_na_auditoria": "Gabarito 06–10/01, dia 10"
+  },
+  {
+   "edicao": "2026-01-10",
+   "resenha": "20",
+   "eixo": "TEMPO_SERVICO",
+   "materia": "TS-04 desistência",
+   "linhas_fisicas": "1",
+   "linhas_distintas": "1",
+   "onde_na_auditoria": "Gabarito 06–10/01, dia 10"
+  },
+  {
+   "edicao": "2026-01-13",
+   "resenha": "31",
+   "eixo": "PROGRESSAO",
+   "materia": "horizontal MAG",
+   "linhas_fisicas": "2",
+   "linhas_distintas": "2",
+   "onde_na_auditoria": "13–17/01, tabela GEDIV"
+  },
+  {
+   "edicao": "2026-01-13",
+   "resenha": "20",
+   "eixo": "PROGRESSAO",
+   "materia": "vertical GAJ",
+   "linhas_fisicas": "5",
+   "linhas_distintas": "5",
+   "onde_na_auditoria": "13–17/01, tabela GEDIV"
+  },
+  {
+   "edicao": "2026-01-13",
+   "resenha": "22",
+   "eixo": "PROGRESSAO",
+   "materia": "vertical Fazenda",
+   "linhas_fisicas": "2",
+   "linhas_distintas": "2",
+   "onde_na_auditoria": "13–17/01, tabela GEDIV"
+  },
+  {
+   "edicao": "2026-01-13",
+   "resenha": "23",
+   "eixo": "PROGRESSAO",
+   "materia": "horizontal Saúde",
+   "linhas_fisicas": "8",
+   "linhas_distintas": "8",
+   "onde_na_auditoria": "13–17/01, tabela GEDIV"
+  },
+  {
+   "edicao": "2026-01-13",
+   "resenha": "29",
+   "eixo": "PROGRESSAO",
+   "materia": "vertical Educação (6D→7E)",
+   "linhas_fisicas": "18",
+   "linhas_distintas": "18",
+   "onde_na_auditoria": "13–17/01, tabela GEDIV"
+  },
+  {
+   "edicao": "2026-01-13",
+   "resenha": "24",
+   "eixo": "PROGRESSAO",
+   "materia": "horizontal",
+   "linhas_fisicas": "5",
+   "linhas_distintas": "5",
+   "onde_na_auditoria": "13–17/01, tabela GEDIV"
+  },
+  {
+   "edicao": "2026-01-13",
+   "resenha": "25",
+   "eixo": "PROGRESSAO",
+   "materia": "vertical",
+   "linhas_fisicas": "1",
+   "linhas_distintas": "1",
+   "onde_na_auditoria": "13–17/01, tabela GEDIV"
+  },
+  {
+   "edicao": "2026-01-13",
+   "resenha": "27",
+   "eixo": "PROGRESSAO",
+   "materia": "vertical Saúde",
+   "linhas_fisicas": "3",
+   "linhas_distintas": "3",
+   "onde_na_auditoria": "13–17/01, tabela GEDIV"
+  },
+  {
+   "edicao": "2026-01-13",
+   "resenha": "30",
+   "eixo": "PROGRESSAO",
+   "materia": "horizontal MAG",
+   "linhas_fisicas": "8",
+   "linhas_distintas": "8",
+   "onde_na_auditoria": "13–17/01, tabela GEDIV"
+  },
+  {
+   "edicao": "2026-01-13",
+   "resenha": "28",
+   "eixo": "PROGRESSAO",
+   "materia": "vertical Educação",
+   "linhas_fisicas": "15",
+   "linhas_distintas": "15",
+   "onde_na_auditoria": "13–17/01, tabela GEDIV"
+  },
+  {
+   "edicao": "2026-01-13",
+   "resenha": "10",
+   "eixo": "PROGRESSAO",
+   "materia": "vertical Saúde indeferida",
+   "linhas_fisicas": "4",
+   "linhas_distintas": "4",
+   "onde_na_auditoria": "13–17/01, tabela GEDIV"
+  },
+  {
+   "edicao": "2026-01-13",
+   "resenha": "11",
+   "eixo": "PROGRESSAO",
+   "materia": "vertical Fazenda indeferida",
+   "linhas_fisicas": "1",
+   "linhas_distintas": "1",
+   "onde_na_auditoria": "13–17/01, tabela GEDIV"
+  },
+  {
+   "edicao": "2026-01-13",
+   "resenha": "13",
+   "eixo": "PROGRESSAO",
+   "materia": "horizontal GAJ",
+   "linhas_fisicas": "1",
+   "linhas_distintas": "1",
+   "onde_na_auditoria": "13–17/01, tabela GEDIV"
+  },
+  {
+   "edicao": "2026-01-13",
+   "resenha": "19",
+   "eixo": "PROGRESSAO",
+   "materia": "vertical GAJ",
+   "linhas_fisicas": "15",
+   "linhas_distintas": "15",
+   "onde_na_auditoria": "13–17/01, tabela GEDIV"
+  },
+  {
+   "edicao": "2026-01-13",
+   "resenha": "2",
+   "eixo": "TEMPO_SERVICO",
+   "materia": "Abono indeferido (7D→8E)",
+   "linhas_fisicas": "4",
+   "linhas_distintas": "4",
+   "onde_na_auditoria": "13–17/01, tabela GEDIV"
+  },
+  {
+   "edicao": "2026-01-14",
+   "resenha": "25",
+   "eixo": "TEMPO_SERVICO",
+   "materia": "desaverbação",
+   "linhas_fisicas": "1",
+   "linhas_distintas": "1",
+   "onde_na_auditoria": "13–17/01, tabela GEDIV"
+  },
+  {
+   "edicao": "2026-01-14",
+   "resenha": "28",
+   "eixo": "TEMPO_SERVICO",
+   "materia": "TS-03 licença particular",
+   "linhas_fisicas": "1",
+   "linhas_distintas": "1",
+   "onde_na_auditoria": "Conciliação 21/12 (adendo)"
+  },
+  {
+   "edicao": "2026-01-16",
+   "resenha": "21",
+   "eixo": "TEMPO_SERVICO",
+   "materia": "TS-01 anotação indeferida",
+   "linhas_fisicas": "4",
+   "linhas_distintas": "4",
+   "onde_na_auditoria": "13–17/01, tabela GEDIV"
+  },
+  {
+   "edicao": "2026-01-16",
+   "resenha": "31",
+   "eixo": "TEMPO_SERVICO",
+   "materia": "TS-04 desistência",
+   "linhas_fisicas": "1",
+   "linhas_distintas": "1",
+   "onde_na_auditoria": "13–17/01, tabela GEDIV"
+  },
+  {
+   "edicao": "2026-01-16",
+   "resenha": "34",
+   "eixo": "PROGRESSAO",
+   "materia": "vertical MAG indeferida",
+   "linhas_fisicas": "5",
+   "linhas_distintas": "5",
+   "onde_na_auditoria": "13–17/01, tabela GEDIV"
+  },
+  {
+   "edicao": "2026-01-17",
+   "resenha": "32",
+   "eixo": "TEMPO_SERVICO",
+   "materia": "desaverbação indeferida",
+   "linhas_fisicas": "1",
+   "linhas_distintas": "1",
+   "onde_na_auditoria": "13–17/01, tabela GEDIV"
+  },
+  {
+   "edicao": "2026-01-20",
+   "resenha": "26",
+   "eixo": "PROGRESSAO",
+   "materia": "vertical GAJ indeferida",
+   "linhas_fisicas": "25",
+   "linhas_distintas": "25",
+   "onde_na_auditoria": "20–23/01, dia 20"
+  },
+  {
+   "edicao": "2026-01-20",
+   "resenha": "33",
+   "eixo": "TEMPO_SERVICO",
+   "materia": "licença especial",
+   "linhas_fisicas": "1",
+   "linhas_distintas": "1",
+   "onde_na_auditoria": "20–23/01, dia 20"
+  },
+  {
+   "edicao": "2026-01-23",
+   "resenha": "36",
+   "eixo": "TEMPO_SERVICO",
+   "materia": "TS-01",
+   "linhas_fisicas": "3",
+   "linhas_distintas": "3",
+   "onde_na_auditoria": "Placar por edição, 23/01"
+  },
+  {
+   "edicao": "2026-01-24",
+   "resenha": "44",
+   "eixo": "TEMPO_SERVICO",
+   "materia": "TS-03 indeferida",
+   "linhas_fisicas": "1",
+   "linhas_distintas": "1",
+   "onde_na_auditoria": "24–29/01, dia 24"
+  },
+  {
+   "edicao": "2026-01-31",
+   "resenha": "62",
+   "eixo": "PROGRESSAO",
+   "materia": "vertical MAG indeferida",
+   "linhas_fisicas": "4",
+   "linhas_distintas": "4",
+   "onde_na_auditoria": "30–31/01, tabela"
+  },
+  {
+   "edicao": "2026-01-31",
+   "resenha": "60",
+   "eixo": "PROGRESSAO",
+   "materia": "vertical MAG indeferida",
+   "linhas_fisicas": "10",
+   "linhas_distintas": "10",
+   "onde_na_auditoria": "30–31/01, tabela"
+  }
+ ]
+}

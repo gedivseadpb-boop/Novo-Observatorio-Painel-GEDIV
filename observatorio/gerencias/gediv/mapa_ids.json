@@ -1,0 +1,53 @@
+{
+ "sobre": "IDs que mudaram entre versões do código, para rastrear códigos antigos (inclusive os do painel oficial) sem migrar nada. Só códigos; nenhum dado pessoal.",
+ "mudancas": [
+  {
+   "tipo": "ato",
+   "antes": "67cad56ec859b172aaac",
+   "depois": [
+    "1544e4898ca1bbd0f58c"
+   ],
+   "natureza_antes": "ORIGINAL",
+   "natureza_depois": [
+    "REPUBLICACAO"
+   ],
+   "edicao": "2026-01-07",
+   "pagina": 2,
+   "motivo": "f8e1f4c: o quadro do expediente do jornal deixou de fechar a 009 horizontal de 07/01 p.2; o carimbo 'Republicado por Incorreção' passou a ser lido e o ato virou REPUBLICACAO (o ID do ato inclui a natureza)"
+  },
+  {
+   "tipo": "ato",
+   "antes": "5434bc677617e38ede3a",
+   "depois": [
+    "67cad56ec859b172aaac"
+   ],
+   "natureza_antes": "ORIGINAL",
+   "natureza_depois": [
+    "ORIGINAL"
+   ],
+   "edicao": "2026-01-07",
+   "pagina": 2,
+   "motivo": "f8e1f4c: o quadro do expediente do jornal deixou de fechar a 009 horizontal de 07/01 p.2; o carimbo 'Republicado por Incorreção' passou a ser lido e o ato virou REPUBLICACAO (o ID do ato inclui a natureza)"
+  },
+  {
+   "tipo": "decisao",
+   "antes": "13e4514c7bc468eff246",
+   "depois": [
+    "325541a8720e1a602bd8"
+   ],
+   "edicao": "2026-01-07",
+   "pagina": 2,
+   "motivo": "f8e1f4c: o quadro do expediente do jornal deixou de fechar a 009 horizontal de 07/01 p.2; o carimbo 'Republicado por Incorreção' passou a ser lido e o ato virou REPUBLICACAO (o ID do ato inclui a natureza)"
+  },
+  {
+   "tipo": "decisao",
+   "antes": "77e32a3913be9e00477e",
+   "depois": [
+    "4e9cd98f7bf888fdbebf"
+   ],
+   "edicao": "2026-01-07",
+   "pagina": 2,
+   "motivo": "f8e1f4c: o quadro do expediente do jornal deixou de fechar a 009 horizontal de 07/01 p.2; o carimbo 'Republicado por Incorreção' passou a ser lido e o ato virou REPUBLICACAO (o ID do ato inclui a natureza)"
+  }
+ ]
+}

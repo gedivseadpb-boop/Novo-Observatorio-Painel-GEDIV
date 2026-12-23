@@ -1,0 +1,12 @@
+# Faixas, não versões exatas: o ambiente da Dot não encontrou cryptography==46.0.7 e nada foi instalado (22/12/2026).
+# As versões exatas do teste do Claude estão em versoes-testadas.txt, só para comparação.
+pdfplumber>=0.11,<1
+pytesseract>=0.3.10,<1
+pypdf>=4,<7
+openpyxl>=3.1,<4
+pillow>=10
+# Só para a tela e para os testes automáticos (com --sem-navegador e --sem-suite, dispensáveis):
+playwright>=1.40
+cryptography>=41
+reportlab>=4,<6
+fonttools>=4,<5

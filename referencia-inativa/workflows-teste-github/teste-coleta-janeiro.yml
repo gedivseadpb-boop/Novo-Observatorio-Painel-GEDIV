@@ -1,0 +1,27 @@
+# DISPARO ÚNICO DE TESTE (autorizado pela responsável em 20/12/2026). Só manual (workflow_dispatch): sem agendamento
+# e sem gatilho de push. Coleta janeiro/2026 em A União pela porta Supabase e roda a versão consolidada até Excel/CSV
+# no próprio executor. Sem Google Drive, sem Cloudflare, sem segredos: usa apenas a identidade OIDC do repositório.
+# Nada é enviado como artefato do job (repositório público); os registros trazem só contagens e SHA-256.
+name: Teste único — coleta e leitura de janeiro (consolidada)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  janeiro:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: OCR local gratuito (Tesseract, português)
+        run: sudo apt-get update -q && sudo apt-get install -y -q tesseract-ocr tesseract-ocr-por
+      - name: Dependências
+        run: python -m pip install -q -r requirements.txt openpyxl
+      - name: Coleta pela porta e rodada completa (sem gravar fora do executor)
+        env:
+          GEDIV_PORTA_URL: https://${{ vars.SUPABASE_PROJECT_REF }}.supabase.co/functions/v1/porta
+        run: bash scripts/rodada_teste/coleta_online_janeiro.sh

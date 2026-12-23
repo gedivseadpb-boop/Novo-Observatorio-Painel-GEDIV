@@ -1,0 +1,1 @@
+PILOTO-10D retorno do Claude, revisao r4, 22/12/2026. Commit da copia privada: 447b8b82060d19a8ad4d4abe032312674509c62e. Base: 6338852 (codigo de janeiro). Nao e a R06 545d203 nem o pacote do piloto.

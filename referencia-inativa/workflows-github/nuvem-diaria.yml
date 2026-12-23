@@ -1,0 +1,75 @@
+name: Observatório na nuvem (leitura 2x por dia)
+
+# Roda sozinho às 09h04 e 14h04 (Brasília), sem o computador da responsável.
+# Usa o programa do ramo "claude/nuvem": baixa a base do Drive, lê o Diário Oficial pela porta de São Paulo,
+# atualiza a planilha do painel no Drive e o painel na Cloudflare, e regrava a base. Não guarda os diários.
+# Enquanto a base não estiver no Drive, só avisa "aguardando a base" e termina sem fazer nada.
+# O registro desta execução é público: mostra só etapas, códigos e contagens.
+on:
+  schedule:
+    - cron: "4 12 * * *"   # 09h04 em Brasília
+    - cron: "4 17 * * *"   # 14h04 em Brasília
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+  actions: write
+
+concurrency:
+  group: observatorio-nuvem
+  cancel-in-progress: false
+
+jobs:
+  leitura:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    env:
+      PYTHONIOENCODING: utf-8
+      TZ: America/Sao_Paulo
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: claude/nuvem
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Tesseract com idioma português (OCR)
+        run: sudo apt-get update -q && sudo apt-get install -y -q tesseract-ocr tesseract-ocr-por
+
+      - name: Bibliotecas da leitura de PDF
+        run: python -m pip install -q -r requirements.txt
+
+      - name: Google - entrar sem arquivo de chave
+        id: google
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_SA_EMAIL }}
+          token_format: access_token
+          access_token_lifetime: 3600s
+          access_token_scopes: https://www.googleapis.com/auth/drive
+
+      - name: Ler o Diário, atualizar planilha e painel, guardar a base
+        env:
+          GOOGLE_TOKEN: ${{ steps.google.outputs.access_token }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          GEDIV_PORTA_URL: https://${{ vars.SUPABASE_PROJECT_REF }}.supabase.co/functions/v1/porta
+        run: |
+          set +e
+          python nuvem/producao/rodar.py 2> "$RUNNER_TEMP/erros.txt"
+          CODIGO=$?
+          set -e
+          # Mensagens de erro podem conter dados: o registro público mostra só o tipo do erro.
+          grep -ohE '^[A-Za-z_.]*(Error|Exception|ErroEstado|ErroNuvem|ErroRede)\b' "$RUNNER_TEMP/erros.txt" | sort | uniq -c || true
+          grep -hE '^(base baixada|base regravada|FALHOU)' "$RUNNER_TEMP/erros.txt" | sed -E 's/[0-9a-zA-Z_-]{25,}/<id>/g' || true
+          exit $CODIGO
+
+      - name: Manter o horário ligado (o GitHub desliga horários parados há 60 dias)
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/nuvem-diaria.yml/enable" > /dev/null && echo "horário mantido"

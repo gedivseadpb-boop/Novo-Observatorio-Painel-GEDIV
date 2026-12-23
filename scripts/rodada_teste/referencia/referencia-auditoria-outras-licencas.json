@@ -1,0 +1,122 @@
+{
+ "fonte": "auditoria visual independente de janeiro de 2026 (com adendos de 21/12/2026); só números",
+ "linhas": [
+  {
+   "edicao": "2026-01-06",
+   "resenhas": "7",
+   "maternidade": "5",
+   "paternidade": "2",
+   "total": "7",
+   "divisao_explicita": "sim",
+   "onde_na_auditoria": "Gabarito 06–10/01, dia 06"
+  },
+  {
+   "edicao": "2026-01-08",
+   "resenhas": "15+8+16",
+   "maternidade": "5",
+   "paternidade": "2",
+   "total": "7",
+   "divisao_explicita": "sim",
+   "onde_na_auditoria": "Gabarito 06–10/01, dia 08 (conjunto 016, 015 e 008)"
+  },
+  {
+   "edicao": "2026-01-09",
+   "resenhas": "17+18",
+   "maternidade": "13",
+   "paternidade": "2",
+   "total": "15",
+   "divisao_explicita": "sim",
+   "onde_na_auditoria": "Gabarito 06–10/01, dia 09 (15 físicas)"
+  },
+  {
+   "edicao": "2026-01-10",
+   "resenhas": "23+24",
+   "maternidade": "3",
+   "paternidade": "1",
+   "total": "4",
+   "divisao_explicita": "sim",
+   "onde_na_auditoria": "Gabarito 06–10/01, dia 10"
+  },
+  {
+   "edicao": "2026-01-13",
+   "resenhas": "27",
+   "maternidade": "1",
+   "paternidade": "0",
+   "total": "1",
+   "divisao_explicita": "sim",
+   "onde_na_auditoria": "13–17/01, Outras Licenças (corrigido na conciliação de 21/12: faltava no CSV)"
+  },
+  {
+   "edicao": "2026-01-14",
+   "resenhas": "29",
+   "maternidade": "1",
+   "paternidade": "0",
+   "total": "1",
+   "divisao_explicita": "sim",
+   "onde_na_auditoria": "13–17/01, Outras Licenças"
+  },
+  {
+   "edicao": "2026-01-16",
+   "resenhas": "35",
+   "maternidade": "0",
+   "paternidade": "1",
+   "total": "1",
+   "divisao_explicita": "sim",
+   "onde_na_auditoria": "13–17/01, Outras Licenças"
+  },
+  {
+   "edicao": "2026-01-21",
+   "resenhas": "38+39+40+41+42",
+   "maternidade": "6",
+   "paternidade": "0",
+   "total": "6",
+   "divisao_explicita": "sim",
+   "onde_na_auditoria": "20–23/01, dia 21 (6 maternidade)"
+  },
+  {
+   "edicao": "2026-01-22",
+   "resenhas": "45+47",
+   "maternidade": "",
+   "paternidade": "",
+   "total": "7",
+   "divisao_explicita": "não",
+   "onde_na_auditoria": "20–23/01, dia 22 (045: 6 mat/pat, 047: 1 mat) — divisão M/P da 045 não explícita"
+  },
+  {
+   "edicao": "2026-01-23",
+   "resenhas": "49+50+51",
+   "maternidade": "",
+   "paternidade": "",
+   "total": "8",
+   "divisao_explicita": "não",
+   "onde_na_auditoria": "20–23/01, dia 23 (049 1, 050 1, 051 6) — divisão M/P da 050 não explícita"
+  },
+  {
+   "edicao": "2026-01-24",
+   "resenhas": "54",
+   "maternidade": "2",
+   "paternidade": "0",
+   "total": "2",
+   "divisao_explicita": "sim",
+   "onde_na_auditoria": "24–29/01, dia 24 (corrigido na conciliação de 21/12)"
+  },
+  {
+   "edicao": "2026-01-28",
+   "resenhas": "57+58",
+   "maternidade": "3",
+   "paternidade": "1",
+   "total": "4",
+   "divisao_explicita": "sim",
+   "onde_na_auditoria": "24–29/01, dia 28"
+  },
+  {
+   "edicao": "2026-01-31",
+   "resenhas": "63+64+65",
+   "maternidade": "10",
+   "paternidade": "1",
+   "total": "11",
+   "divisao_explicita": "sim",
+   "onde_na_auditoria": "30–31/01 (065 corrigida para 5 na conciliação de 21/12)"
+  }
+ ]
+}

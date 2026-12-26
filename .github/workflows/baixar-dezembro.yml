@@ -1,7 +1,7 @@
-# DISPARO ÚNICO: baixa pela porta do Supabase só os Diários de dezembro que faltam. Roda num push a ESTE ramo. Sem horário marcado.
+# DISPARO ÚNICO: baixa pela porta do Supabase só o Diário pedido (agora, o de 26/12/2026). Roda num push a ESTE ramo. Sem horário marcado.
 # Usa o programa de coleta que já funciona no ramo claude/nuvem. Não toca na base, no painel, no Drive nem no robô diário.
 # O pacote com os PDFs (Diário Oficial, já público) some do GitHub em 1 dia.
-name: Baixar Diários que faltam de dezembro (disparo único)
+name: Baixar o Diário de 26 de dezembro (disparo único)
 on:
   push:
     branches: [claude/baixar-dezembro-20261225]
@@ -24,11 +24,11 @@ jobs:
         with:
           python-version: "3.13"
       - run: python -m pip install -q -r requirements.txt
-      - name: Baixar de 11 a 24 de dezembro
+      - name: Baixar 26 de dezembro
         env:
           GEDIV_PORTA_URL: https://${{ vars.SUPABASE_PROJECT_REF }}.supabase.co/functions/v1/porta
-        run: python -m observatorio.operacao coletar-intervalo --fonte auniao --inicio 2026-12-11 --fim 2026-12-24 --limite 15 --dados "$RUNNER_TEMP/dados" || echo "codigo $?"
-      - name: Separar os dias que faltam
+        run: python -m observatorio.operacao coletar-intervalo --fonte auniao --inicio 2026-12-26 --fim 2026-12-26 --limite 15 --dados "$RUNNER_TEMP/dados" || echo "codigo $?"
+      - name: Separar o dia pedido
         run: |
           cat > "$RUNNER_TEMP/separar.py" <<'PY'
           """Copia os PDFs baixados, com a data no nome, e mostra só data, tipo e tamanho. Falha se faltar algum dia pedido."""
@@ -49,7 +49,7 @@ jobs:
           print("FALTARAM:", ", ".join(sorted(dias - achados)) or "nenhum")
           sys.exit(1 if dias - achados else 0)
           PY
-          python "$RUNNER_TEMP/separar.py" "$RUNNER_TEMP/dados" "$RUNNER_TEMP/pdfs" 2026-12-11,2026-12-12,2026-12-15,2026-12-16,2026-12-17,2026-12-19,2026-12-22,2026-12-23,2026-12-24
+          python "$RUNNER_TEMP/separar.py" "$RUNNER_TEMP/dados" "$RUNNER_TEMP/pdfs" 2026-12-26
       - uses: actions/upload-artifact@v7
         if: always()
         with:

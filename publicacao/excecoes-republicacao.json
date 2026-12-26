@@ -1,0 +1,14 @@
+{
+ "excecoes": [
+  {
+   "gerencia": "GEDIV",
+   "numero": "9/2026",
+   "data": "2026-01-07",
+   "linhas": 3,
+   "pares_sha256": "fd581dd8c7b08bbf07e207d3845bbde959d058cc01be2a19170b3b8802d981f9",
+   "decisao": "DEC-50",
+   "aprovada_em": "2026-12-23"
+  }
+ ],
+ "observacao": "Republicações sem original localizada que a responsável aprovou contar uma vez, ato por ato. Não é regra geral. Só ela acrescenta. A original encontrada derruba a exceção."
+}

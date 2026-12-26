@@ -1,0 +1,30 @@
+# Versoes exatas com que o ano de 2026 foi lido e os testes passaram. A instalacao usa estas (ver requirements.txt).
+# Trocar uma versao so depois de rodar o portao e reler Diarios de comparacao. Tesseract testado: 5.3.4 (programa do sistema).
+certifi==2026.10.18
+cffi==2.1.1
+charset-normalizer==3.5.1
+colorlog==6.12.0
+cryptography==50.0.1
+flatbuffers==25.12.19
+idna==3.20
+numpy==2.5.3; python_version >= "3.12"
+omegaconf==2.4.0
+onnxruntime==1.29.0
+opencv-python-headless==5.1.0.95
+packaging==26.3
+pdfminer.six==20260107
+pdfplumber==0.11.11
+pillow==13.0.0
+protobuf==7.36.1
+pyclipper==1.4.0
+pycparser==3.0
+pypdf==6.17.0
+pypdfium2==5.15.2
+pytesseract==0.3.13
+pyyaml==6.0.3
+rapidocr==3.10.1
+requests==2.34.2
+shapely==2.2.0
+six==1.17.0
+tqdm==4.70.2
+urllib3==2.8.0

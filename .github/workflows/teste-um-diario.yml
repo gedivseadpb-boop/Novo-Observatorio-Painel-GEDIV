@@ -1,0 +1,55 @@
+# TESTE: baixa pela porta do Supabase um Diário só e lê com a versão deste ramo. Roda num envio a ESTE ramo, sem horário marcado.
+# Não entra no Google, no Cloudflare nem no painel: não há passo nem chave para isso. A base é nova e some com a máquina.
+# O registro desta execução é público: mostra só etapas, códigos e contagens. O único anexo é o PDF do Diário, que já é público: some em 30 dias.
+name: Teste da C34 com um Diário
+on:
+  push:
+    branches: [claude/teste-c34-um-diario-20261226]
+permissions:
+  contents: read
+concurrency:
+  group: teste-c34-um-diario
+  cancel-in-progress: false
+jobs:
+  ler:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      id-token: write   # só para se identificar à porta do Supabase
+    env:
+      PYTHONIOENCODING: utf-8
+      TZ: America/Sao_Paulo
+      OMP_THREAD_LIMIT: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Leitores do sistema (Tesseract em português e Poppler)
+        run: sudo apt-get update -q && sudo apt-get install -y -q tesseract-ocr tesseract-ocr-por poppler-utils
+      - name: Bibliotecas
+        run: python -m pip install -q -r requirements.txt
+      - name: Baixar e ler o Diário de 15/12/2026
+        env:
+          GEDIV_PORTA_URL: https://${{ vars.SUPABASE_PROJECT_REF }}.supabase.co/functions/v1/porta
+          GEDIV_COPIA_PDF_DIR: ${{ runner.temp }}/diarios
+        run: |
+          set +e
+          python scripts/rodada_teste/um_diario.py --dia 2026-12-15 --saida "$RUNNER_TEMP/teste" 2> "$RUNNER_TEMP/erros.txt"
+          CODIGO=$?
+          set -e
+          # Mensagem de erro pode conter dado: o registro público mostra só o tipo do erro e o lugar do código.
+          grep -ohE '^[A-Za-z_.]*(Error|Exception|Erro[A-Za-z]*)\b' "$RUNNER_TEMP/erros.txt" | sort | uniq -c || true
+          grep -oE '(observatorio|scripts)/[a-z_/]+\.py", line [0-9]+, in [A-Za-z_0-9<>]+$' "$RUNNER_TEMP/erros.txt" | tail -12 || true
+          exit $CODIGO
+      - name: Guardar o PDF do Diário por 30 dias
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        with:
+          name: diario-oficial-${{ github.run_id }}
+          path: ${{ runner.temp }}/diarios/*.pdf   # só o PDF; nunca base, planilha ou registro
+          retention-days: 30
+          if-no-files-found: error

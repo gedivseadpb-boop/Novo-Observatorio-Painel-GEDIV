@@ -1,0 +1,13 @@
+[project]
+name = "novo-observatorio-painel-gediv"
+version = "1.0.0"
+description = "Painel Diário Oficial | GEDIV — observatório do Diário Oficial da Paraíba"
+requires-python = ">=3.10"
+dependencies = []  # coleta e sonda usam somente a biblioteca padrão do Python
+
+[project.optional-dependencies]
+# as mesmas faixas do requirements.txt; as versões exatas, testadas, estão em versoes-testadas.txt
+leitura = ["pdfplumber>=0.11,<1", "pytesseract>=0.3.10,<1", "pypdf>=4,<7", "pypdfium2>=5,<6", "pillow>=12,<14", "numpy>=2,<3"]
+lupa = ["rapidocr>=3.10,<4", "onnxruntime>=1.29,<2"]
+backup = ["cryptography>=42,<51"]
+paddleocr = ["paddleocr==3.7.0", "paddlex==3.7.2", "paddlepaddle==3.2.0", "pypdfium2>=4.30,<6", "psutil>=7,<8"]

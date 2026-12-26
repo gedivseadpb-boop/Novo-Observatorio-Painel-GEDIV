@@ -20,14 +20,15 @@ CAMPOS = ("a.tipo a.numero a.sufixo a.pagina a.data_expediente a.natureza a.eixo
           "d.servidor d.matricula d.lotacao d.cargo d.detalhe d.resultado d.validacao").split()
 
 
-def resumo(base: Path) -> dict:
+def resumo(base: Path, dia: date) -> dict:
     con = sqlite3.connect(f"file:{base.as_posix()}?mode=ro", uri=True)
     try:
-        pubs = con.execute("SELECT estado, sha256 FROM publicacao ORDER BY ordem").fetchall()
+        pubs = con.execute("SELECT estado, sha256 FROM publicacao WHERE data_publicacao = ? ORDER BY ordem", (dia.isoformat(),)).fetchall()
+        outros = con.execute("SELECT count(*), count(sha256) FROM publicacao WHERE data_publicacao <> ?", (dia.isoformat(),)).fetchone()
         linhas = con.execute(f"SELECT {', '.join(CAMPOS)} FROM decisao d JOIN ato a ON a.id=d.ato_id WHERE d.vigente=1 AND a.gerencia='GEDIV'").fetchall()
         natureza, valid = CAMPOS.index("a.natureza"), CAMPOS.index("d.validacao")
         marcas = {c: hashlib.sha256(json.dumps(sorted(str(l[i]) for l in linhas), ensure_ascii=False).encode()).hexdigest()[:12] for i, c in enumerate(CAMPOS)}
-        return {"diarios": [[e, (s or "")[:16]] for e, s in pubs], "decisoes": len(linhas), "originais": sum(l[natureza] == "ORIGINAL" for l in linhas),
+        return {"diarios": [[e, (s or "")[:16]] for e, s in pubs], "outros_dias_na_lista_do_site": outros[0], "outros_dias_baixados": outros[1], "decisoes": len(linhas), "originais": sum(l[natureza] == "ORIGINAL" for l in linhas),
                 "situacao": {str(v): sum(l[valid] == v for l in linhas) for v in sorted({l[valid] for l in linhas}, key=str)},
                 "resenhas": len({l[1] for l in linhas}), "licencas": con.execute("SELECT count(*) FROM outra_licenca").fetchone()[0],
                 "digital": hashlib.sha256(json.dumps(sorted(map(str, linhas)), ensure_ascii=False).encode()).hexdigest()[:32], "campos": marcas}
@@ -70,7 +71,7 @@ def main() -> int:
     t = time.time()
     with open(a.saida / "registro.txt", "w", encoding="utf-8") as f, contextlib.redirect_stdout(f):
         r = rotina.executar(dados, hoje=a.dia)
-    s = resumo(dados / "observatorio.sqlite3")
+    s = resumo(dados / "observatorio.sqlite3", a.dia)
     print("TEMPO", round(time.time() - t), "s", json.dumps({k: v for k, v in tempo.items() if v >= 2}))
     print("ETAPAS COM AVISO", json.dumps({e["etapa"]: e["codigo"] for e in r["etapas"] if e["codigo"] not in (0, None)}))
     copia = Path(os.environ.get("GEDIV_COPIA_PDF_DIR") or "-")
@@ -78,7 +79,7 @@ def main() -> int:
     print("RESULTADO", json.dumps(s, ensure_ascii=False))
     if not s["diarios"]:
         print("O Diário deste dia não veio."); return 1
-    return 0 if all(re.fullmatch("[0-9a-f]{16}", h) for _, h in s["diarios"]) and s["decisoes"] else 1
+    return 0 if all(re.fullmatch("[0-9a-f]{16}", h) for _, h in s["diarios"]) and s["decisoes"] and not s["outros_dias_baixados"] else 1
 
 
 if __name__ == "__main__":

@@ -10,7 +10,7 @@ from observatorio.nucleo import banco as B
 
 p = argparse.ArgumentParser(); p.add_argument("--saida", type=Path, required=True); a = p.parse_args()
 a.saida.mkdir(parents=True)
-banco, fonte = B.Banco(a.saida / "observatorio.sqlite3"), F.FONTES["auniao"]
+banco, fonte = B.Banco(a.saida / "observatorio.sqlite3"), F.FONTES["auniao"]()
 politica = C.politica_da(fonte, None)
 itens, parcial = C._ler_listagem(fonte, politica, C.Guarda(banco, fonte.sigla), fonte.url_mes(2026, 2))
 print("TOTAL", len(itens), "PARCIAL", parcial)

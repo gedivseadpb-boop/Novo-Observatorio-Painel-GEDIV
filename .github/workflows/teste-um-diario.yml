@@ -18,7 +18,7 @@ jobs:
       fail-fast: false     # dia sem Diário não impede os outros
       max-parallel: 2
       matrix:
-        dia: ["2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31"]
+        dia: ["2026-12-31", "2027-01-01"]
     permissions:
       contents: read
       id-token: write   # só para se identificar à porta do Supabase

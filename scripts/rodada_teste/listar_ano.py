@@ -1,7 +1,8 @@
-"""Lista do site, sem baixar nada: edições que aparecem na pasta de um mês com data de outro mês. Só nomes e endereços públicos.
+"""Lista do site, sem baixar nada: as edições das pastas de dezembro e janeiro e as de "Edições recentes". Só nomes e endereços públicos.
 
     python scripts/rodada_teste/listar_ano.py --saida PASTA"""
 import argparse, sys
+from datetime import date
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -12,8 +13,12 @@ p = argparse.ArgumentParser(); p.add_argument("--saida", type=Path, required=Tru
 a.saida.mkdir(parents=True)
 banco, fonte = B.Banco(a.saida / "observatorio.sqlite3"), F.FONTES["auniao"]()
 politica = C.politica_da(fonte, None)
-itens, parcial = C._ler_listagem(fonte, politica, C.Guarda(banco, fonte.sigla), fonte.url_mes(2026, 2))
-print("TOTAL", len(itens), "PARCIAL", parcial)
-for i in itens.values():
-    if i.data is None or i.data.month != 2:
-        print("DIARIO", i.data, i.tipo, i.ordem, i.rotulo, i.url, sep="|")
+for onde, endereco in (("dezembro", fonte.url_mes(2026, 12)), ("janeiro", fonte.url_mes(2027, 1)), ("recentes", fonte.url_recentes())):
+    try:
+        itens, parcial = C._ler_listagem(fonte, politica, C.Guarda(banco, fonte.sigla), endereco)
+    except Exception as erro:       # a pasta do ano novo pode ainda não existir
+        print("LISTA", onde, "sem resposta:", type(erro).__name__); continue
+    print("LISTA", onde, len(itens), "PARCIAL", parcial)
+    for i in sorted(itens.values(), key=lambda i: str(i.data)):
+        if i.data is None or i.data >= date(2026, 12, 28):
+            print("DIARIO", onde, i.data, i.tipo, i.ordem, i.rotulo, i.url, sep="|")

@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   lista:
-    if: false   # só quando for preciso ver a lista do ano
+    if: true
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -37,7 +37,7 @@ jobs:
       fail-fast: false     # dia sem Diário não impede os outros
       max-parallel: 2
       matrix:
-        dia: ["2026-12-31", "2027-01-01", "2027-01-02"]
+        dia: ["2026-12-30", "2026-12-31"]
     permissions:
       contents: read
       id-token: write   # só para se identificar à porta do Supabase
